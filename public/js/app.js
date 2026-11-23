@@ -212,20 +212,27 @@
 
   const STATUS_LABEL = { queued: 'Waiting for imaging', 'in-progress': 'In imaging' };
 
+  function matchesSearch(p) {
+    const q = $('patient-search').value.trim().toLowerCase();
+    return !q || p.name.toLowerCase().includes(q);
+  }
+
   function renderList() {
     const list = $('patient-list');
     list.replaceChildren();
 
-    // Queue order: in imaging first, then waiting (oldest request first), then no request.
-    const rank = (p) => (!p.order ? 2 : p.order.status === 'in-progress' ? 0 : 1);
+    // Queue order: in imaging, waiting (oldest request first), no request yet
+    // (newest arrival first), then imaging done.
+    const rank = (p) => (p.order ? (p.order.status === 'in-progress' ? 0 : 1) : p.completedAt ? 3 : 2);
     const sorted = [...state.patients].sort((a, b) =>
       rank(a) - rank(b) ||
-      (a.order?.requestedAt || a.addedAt) - (b.order?.requestedAt || b.addedAt));
+      (a.order ? a.order.requestedAt - b.order.requestedAt : b.addedAt - a.addedAt));
 
     let queuePos = 0;
     for (const p of sorted) {
       const status = p.order?.status;
       if (status === 'queued') queuePos += 1;
+      if (!matchesSearch(p)) continue;
 
       const item = el('li', {
         class: `patient ${p.id === state.selectedId ? 'active' : ''} ${status ? `status-${status}` : ''}`,
@@ -237,8 +244,11 @@
         status
           ? el('span', { class: `badge badge-${status}`,
               textContent: status === 'queued' ? `#${queuePos} · ${STATUS_LABEL[status]}` : STATUS_LABEL[status] })
-          : el('span', { class: 'badge', textContent: 'No request' }));
+          : p.completedAt
+            ? el('span', { class: 'badge badge-done', textContent: '✓ Imaging done' })
+            : null);
       item.append(head);
+      if (p.caseStatus) item.append(el('div', { class: 'case-status', textContent: p.caseStatus }));
 
       if (p.order) {
         const tests = el('ul', { class: 'patient-tests' });
@@ -263,15 +273,14 @@
         if (status === 'in-progress') actions.append(actionButton('Back to queue', () => setStatus(p, 'queued'), 'secondary'));
         actions.append(actionButton('Complete', () => completePatient(p), 'done'));
         item.append(actions);
-      } else {
-        const actions = el('div', { class: 'patient-actions' });
-        actions.append(actionButton('Remove', () => removePatient(p), 'secondary'));
-        item.append(actions);
       }
       list.append(item);
     }
 
     $('patient-empty').hidden = state.patients.length > 0;
+    if (state.patients.length && !list.children.length) {
+      list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
+    }
     const queued = state.patients.filter((p) => p.order?.status === 'queued').length;
     const inProg = state.patients.filter((p) => p.order?.status === 'in-progress').length;
     $('stat-queued').textContent = `${queued} waiting`;
@@ -290,27 +299,11 @@
 
   async function completePatient(p) {
     const dest = destinationLabel[p.order.destination];
-    if (!confirm(`Mark ${p.name} complete and send to ${dest}?\nThey will be removed from the list.`)) return;
-    try { await api('DELETE', `/api/patients/${p.id}`); } catch (err) { alert(err.message); }
+    if (!confirm(`Imaging done for ${p.name}? Send them to: ${dest}.`)) return;
+    try { await api('POST', `/api/patients/${p.id}/complete`); } catch (err) { alert(err.message); }
   }
 
-  async function removePatient(p) {
-    if (!confirm(`Remove ${p.name} from the list?`)) return;
-    try { await api('DELETE', `/api/patients/${p.id}`); } catch (err) { alert(err.message); }
-  }
-
-  $('add-patient').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('patient-name');
-    try {
-      const patient = await api('POST', '/api/patients', { name: input.value });
-      input.value = '';
-      state.patients.push(patient);
-      selectPatient(patient.id);
-    } catch (err) {
-      alert(err.message);
-    }
-  });
+  $('patient-search').addEventListener('input', renderList);
 
   // ---------------------------------------------------------------------
   // Live updates

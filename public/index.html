@@ -20,13 +20,10 @@
         <!-- LEFT: patient list -->
         <aside class="left-side">
             <h2>Patients</h2>
-            <form id="add-patient" class="add-patient" autocomplete="off">
-                <input id="patient-name" type="text" maxlength="40"
-                       placeholder="First name + last initial (e.g. Jane D.)" required>
-                <button type="submit">Add</button>
-            </form>
+            <input id="patient-search" class="patient-search" type="search"
+                   placeholder="Search patients" autocomplete="off">
             <ul id="patient-list" class="patient-list"></ul>
-            <p id="patient-empty" class="empty">No patients yet.</p>
+            <p id="patient-empty" class="empty">Waiting for patients from EVisionCare…</p>
         </aside>
 
         <!-- RIGHT: imaging request -->

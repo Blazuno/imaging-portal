@@ -5,7 +5,8 @@
   "description": "Milton Eye Care imaging request portal (local web server)",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "fake-ext": "node scripts/fake-extension.js"
   },
   "engines": {
     "node": ">=18"

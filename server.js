@@ -14,7 +14,12 @@ const crypto = require('crypto');
 const HOST = process.env.HOST || 'localhost';
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
+
+// Shared secret the EVisionCare extension must send in the X-Extension-Token
+// header. Set EXTENSION_TOKEN to keep it stable across restarts; otherwise a
+// random one is generated at startup and printed to the console.
+const EXTENSION_TOKEN = process.env.EXTENSION_TOKEN || crypto.randomBytes(16).toString('hex');
 
 // ---------------------------------------------------------------------------
 // Imaging catalogue (the single source of truth for what can be ordered)
@@ -27,7 +32,11 @@ const STATUSES = ['queued', 'in-progress'];
 // ---------------------------------------------------------------------------
 // In-memory state
 // ---------------------------------------------------------------------------
-/** @type {Map<string, {id:string,name:string,addedAt:number,order:object|null}>} */
+/**
+ * Patients come from the EVisionCare extension (see syncFromExtension).
+ * @type {Map<string, {id:string, ref:string, name:string, caseStatus:string,
+ *   addedAt:number, order:object|null, completedAt:number|null}>}
+ */
 const patients = new Map();
 
 function newId() {
@@ -35,7 +44,67 @@ function newId() {
 }
 
 function snapshot() {
-  return { patients: [...patients.values()] };
+  // `ref` is the extension's identifier and is not needed by the browser.
+  return { patients: [...patients.values()].map(({ ref, ...p }) => p) };
+}
+
+/**
+ * Applies a full patient list sent by the extension.
+ * - New patients are added, existing ones get their name/case status refreshed.
+ * - Patients no longer in the list are dropped, unless they still have an
+ *   imaging request waiting or in progress (they stay until it is completed).
+ * Returns true if anything changed.
+ */
+function syncFromExtension(list) {
+  if (!Array.isArray(list)) throw Object.assign(new Error('Expected { patients: [...] }.'), { status: 400 });
+  if (list.length > 500) throw Object.assign(new Error('Too many patients.'), { status: 413 });
+
+  const byRef = new Map([...patients.values()].map((p) => [p.ref, p]));
+  const seen = new Set();
+  let changed = false;
+
+  for (const raw of list) {
+    const name = cleanText(raw && raw.name, 40);
+    if (!name) continue;
+    const ref = cleanText(raw.ref, 100) || `name:${name.toLowerCase()}`;
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    const caseStatus = cleanText(raw.caseStatus, 40);
+
+    const existing = byRef.get(ref);
+    if (existing) {
+      if (existing.name !== name || existing.caseStatus !== caseStatus) {
+        existing.name = name;
+        existing.caseStatus = caseStatus;
+        changed = true;
+      }
+    } else {
+      const patient = {
+        id: newId(), ref, name, caseStatus, addedAt: Date.now(),
+        order: null, completedAt: null, pendingRemoval: false,
+      };
+      patients.set(patient.id, patient);
+      changed = true;
+    }
+  }
+
+  for (const p of patients.values()) {
+    const gone = !seen.has(p.ref);
+    if (gone && !p.order) {
+      patients.delete(p.id);
+      changed = true;
+    } else if (p.pendingRemoval !== gone) {
+      p.pendingRemoval = gone; // left EVisionCare but imaging still pending
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function tokenMatches(value) {
+  const a = Buffer.from(String(value || ''));
+  const b = Buffer.from(EXTENSION_TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 // ---------------------------------------------------------------------------
@@ -191,25 +260,32 @@ async function handleApi(req, res, pathname) {
   // GET /api/state
   if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshot());
 
-  if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
-
-  // POST /api/patients  { name }
-  if (req.method === 'POST' && parts.length === 2) {
+  // POST /api/extension/patients  { patients: [{ name, caseStatus, ref }] }
+  // Called by the EVisionCare extension with the full current patient list.
+  if (parts[1] === 'extension' && parts[2] === 'patients') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.writeHead(204).end();
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed.' });
+    if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });
     const body = await readJson(req);
-    const name = cleanText(body.name, 40);
-    if (!name) return sendJson(res, 400, { error: 'Enter the patient\'s first name and last initial.' });
-    const patient = { id: newId(), name, addedAt: Date.now(), order: null };
-    patients.set(patient.id, patient);
-    broadcast();
-    return sendJson(res, 201, patient);
+    if (syncFromExtension(body.patients)) broadcast();
+    return sendJson(res, 200, { ok: true, count: patients.size });
   }
+
+  if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
 
   const patient = patients.get(parts[2]);
   if (!patient) return sendJson(res, 404, { error: 'Patient not found.' });
 
-  // DELETE /api/patients/:id   (also used when imaging is complete)
-  if (req.method === 'DELETE' && parts.length === 3) {
-    patients.delete(patient.id);
+  // POST /api/patients/:id/complete -> imaging finished: discard the request
+  if (req.method === 'POST' && parts[3] === 'complete') {
+    if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
+    patient.order = null;
+    patient.completedAt = Date.now();
+    // If EVisionCare no longer lists them, they can go now.
+    if (patient.pendingRemoval) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -237,8 +313,9 @@ async function handleApi(req, res, pathname) {
   // DELETE /api/patients/:id/order -> cancel the imaging request
   if (req.method === 'DELETE' && parts[3] === 'order') {
     patient.order = null;
+    if (patient.pendingRemoval) patients.delete(patient.id);
     broadcast();
-    return sendJson(res, 200, patient);
+    return sendJson(res, 200, { ok: true });
   }
 
   // PATCH /api/patients/:id/order  { status }
@@ -269,4 +346,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`MEC Imaging Portal running at http://${HOST}:${PORT}`);
+  if (!process.env.EXTENSION_TOKEN) console.log(`Extension token (set EXTENSION_TOKEN to fix it): ${EXTENSION_TOKEN}`);
 });
