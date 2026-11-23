@@ -1,0 +1,82 @@
+// Imaging options that doctors can request.
+// Shared by the browser (window.CATALOGUE) and the server (require).
+// To add/rename a test, edit it here only.
+(function (root) {
+  const CATALOGUE = {
+    sections: [
+      {
+        id: 'clarus',
+        title: 'CLARUS',
+        notes: true,
+        tests: [
+          { id: 'uwf', label: 'UWF' },
+          { id: 'wf', label: 'WF' },
+        ],
+      },
+      {
+        id: 'oct',
+        title: 'OCT',
+        notes: true,
+        tests: [
+          { id: 'wellness', label: 'Wellness' },
+          { id: 'macula', label: 'Macula' },
+          { id: 'optic-disc', label: 'Optic Disc' },
+          { id: 'anterior-radial', label: 'Anterior Radial' },
+          { id: 'anterior-line', label: 'Anterior Line' },
+        ],
+      },
+      {
+        id: 'vf',
+        title: 'VF',
+        notes: true,
+        tests: [
+          {
+            id: 'threshold',
+            label: 'Threshold',
+            // Each group is one "bracket": pick one choice from each.
+            groups: [
+              {
+                id: 'pattern',
+                choices: [
+                  { id: '24-2', label: '24-2' },
+                  { id: '10-2', label: '10-2' },
+                ],
+              },
+              {
+                id: 'strategy',
+                choices: [
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'fast', label: 'Fast' },
+                  { id: 'faster', label: 'Faster' },
+                ],
+              },
+            ],
+          },
+          { id: 'neuro-full-120', label: 'Neuro Full 120' },
+          { id: 'binocular-esterman', label: 'Binocular Esterman' },
+        ],
+      },
+      {
+        id: 'ar',
+        title: 'AR',
+        notes: false,
+        tests: [{ id: 'autorefractor', label: 'Autorefractor' }],
+      },
+      {
+        id: 'myah',
+        title: 'MYAH',
+        notes: false,
+        tests: [{ id: 'myah', label: 'MYAH' }],
+      },
+    ],
+    destinations: [
+      { id: 'waiting-room', label: 'Waiting room' },
+      { id: 'see-after', label: 'See after' },
+      { id: 'checkout', label: 'Checkout' },
+    ],
+    doctors: ['Dr. Delos Santos', 'Dr. Grewal', 'Dr. Khan', 'Dr. Lesage', 'Dr. Ohri'],
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = CATALOGUE;
+  else root.CATALOGUE = CATALOGUE;
+})(this);

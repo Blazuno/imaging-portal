@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEC Imaging Portal</title>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <header class="topbar">
+        <h1>MEC Imaging Portal</h1>
+        <div class="topbar-stats">
+            <span id="stat-queued">0 waiting</span>
+            <span id="stat-progress">0 in imaging</span>
+            <span id="connection" class="conn conn-off">Connecting…</span>
+        </div>
+    </header>
+
+    <div class="split-container">
+        <!-- LEFT: patient list -->
+        <aside class="left-side">
+            <h2>Patients</h2>
+            <form id="add-patient" class="add-patient" autocomplete="off">
+                <input id="patient-name" type="text" maxlength="40"
+                       placeholder="First name + last initial (e.g. Jane D.)" required>
+                <button type="submit">Add</button>
+            </form>
+            <ul id="patient-list" class="patient-list"></ul>
+            <p id="patient-empty" class="empty">No patients yet.</p>
+        </aside>
+
+        <!-- RIGHT: imaging request -->
+        <main class="right-side">
+            <div id="no-selection" class="empty big">Select a patient on the left to request imaging.</div>
+
+            <form id="order-form" class="order-form" hidden>
+                <div class="order-head">
+                    <h2>Imaging for <span id="order-patient"></span></h2>
+                    <label class="doctor">
+                        Requested by
+                        <select id="doctor"></select>
+                    </label>
+                </div>
+
+                <div id="sections" class="sections"></div>
+
+                <fieldset class="destination">
+                    <legend>Where to send patient after</legend>
+                    <div id="destinations" class="pill-row"></div>
+                </fieldset>
+
+                <p id="form-error" class="form-error" role="alert"></p>
+
+                <div class="actions">
+                    <button type="button" id="cancel-order" class="secondary" hidden>Cancel request</button>
+                    <button type="submit" id="submit-order">Send to imaging</button>
+                </div>
+            </form>
+        </main>
+    </div>
+
+    <script src="js/catalogue.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
