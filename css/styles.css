@@ -1,26 +1,39 @@
-/* Reset default browser margins so it touches the screen edges */
-* {
+*, *::before, *::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
 .split-container {
-  display: flex;       
-  height: 100vh;       
+  display: flex;
+  height: 100vh;
+}
 
 .left-side, .right-side {
-  flex: 1;             
+  flex: 1;
   padding: 2rem;
 }
 
-
 .left-side {
   background-color: #f4f4f9;
-  border-right: 2px solid #ccc; 
+  border-right: 2px solid #ccc;
 }
 
 .right-side {
   background-color: #ffffff;
 }
 
+.px-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.px {
+  width: 100%;
+}
+
+.action-btn {
+  width: 100%;
+  padding: 10px 12px;
+  cursor: pointer;
+}
