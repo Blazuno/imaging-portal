@@ -39,6 +39,9 @@ const STATUSES = ['queued', 'in-progress'];
  */
 const patients = new Map();
 
+// Queue order: every request gets an increasing position; reordering swaps them.
+let nextPosition = 1;
+
 function newId() {
   return crypto.randomBytes(8).toString('hex');
 }
@@ -219,7 +222,8 @@ const MIME = {
 };
 
 function serveStatic(req, res, pathname) {
-  const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '');
+  const aliases = { '/': 'index.html', '/tech': 'tech.html' };
+  const rel = aliases[pathname] || decodeURIComponent(pathname).replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403).end('Forbidden');
@@ -274,6 +278,21 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, count: patients.size });
   }
 
+  // PUT /api/queue  { ids: [...] }  -> reorder waiting patients.
+  // `ids` may be a subset (e.g. one machine's tab): those patients are
+  // rearranged among the queue slots they already hold; others don't move.
+  if (req.method === 'PUT' && parts[1] === 'queue' && parts.length === 2) {
+    const body = await readJson(req);
+    if (!Array.isArray(body.ids) || body.ids.length > 500) return sendJson(res, 400, { error: 'Expected { ids: [...] }.' });
+    const moving = [...new Set(body.ids)]
+      .map((id) => patients.get(id))
+      .filter((p) => p && p.order && p.order.status === 'queued');
+    const slots = moving.map((p) => p.order.position).sort((a, b) => a - b);
+    moving.forEach((p, i) => { p.order.position = slots[i]; });
+    broadcast();
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
 
   const patient = patients.get(parts[2]);
@@ -303,6 +322,7 @@ async function handleApi(req, res, pathname) {
     patient.order = {
       ...order,
       status: previous ? previous.status : 'queued',
+      position: previous ? previous.position : nextPosition++,
       requestedAt: previous ? previous.requestedAt : Date.now(),
       updatedAt: Date.now(),
     };

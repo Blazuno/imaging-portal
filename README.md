@@ -45,9 +45,16 @@ Content-Type: application/json
 
 The server reconciles the list each time: new patients are added and existing ones are updated. Patients missing from the list are removed, unless they still have an imaging request open; they stay until imaging is marked complete.
 
-## Layout
+## Pages
 
-- **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. Imaging staff use **Start imaging** and **Complete** here.
+- **Doctor view:** http://localhost:3000/ — request imaging and see the queue.
+- **Imaging room view:** http://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
+
+Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
+
+## Doctor view layout
+
+- **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial, plus case status), with a search box and each patient's queue position.
 - **Right:** imaging request for the selected patient:
   - **CLARUS:** UWF, WF, written instructions
@@ -64,10 +71,13 @@ Every open browser updates live through Server-Sent Events.
 
 ```
 server.js              Node http server: static files, JSON API, live updates
-public/index.html      Page layout
+public/index.html      Doctor view
+public/tech.html       Imaging room view (technicians)
 public/css/styles.css  Styles
 public/js/catalogue.js Imaging options, doctors, destinations (edit this to change the options)
-public/js/app.js       Browser logic
+public/js/common.js    Shared helpers and the queue component (tabs, reorder, arrows)
+public/js/app.js       Doctor view logic
+public/js/tech.js      Imaging room view logic
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 ```
 

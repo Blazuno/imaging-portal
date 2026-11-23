@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEC Imaging Room</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="tech-page">
+    <header class="topbar">
+        <div class="brand">
+            <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
+            <h1>Imaging Room</h1>
+        </div>
+        <div class="topbar-stats">
+            <span id="stat-queued">0 waiting</span>
+            <span id="stat-progress">0 in imaging</span>
+            <a href="/" class="view-link">Doctor view →</a>
+            <span id="connection" class="conn conn-off">Connecting…</span>
+        </div>
+    </header>
+
+    <section id="queue-bar" class="queue-bar" aria-label="Imaging queue">
+        <div class="queue-top">
+            <h2>Imaging queue</h2>
+            <div class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
+            <span class="queue-hint">Drag a waiting patient (or use ▲ ▼) to change the order</span>
+        </div>
+        <ol class="queue grid"></ol>
+        <p class="queue-empty empty">No one is waiting for imaging.</p>
+    </section>
+
+    <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/tech.js"></script>
+</body>
+</html>

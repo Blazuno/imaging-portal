@@ -16,17 +16,23 @@
         <div class="topbar-stats">
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
+            <a href="/tech" class="view-link">Imaging room view →</a>
             <span id="connection" class="conn conn-off">Connecting…</span>
         </div>
     </header>
 
-    <section class="queue-bar" aria-label="Imaging queue">
+    <section id="queue-bar" class="queue-bar" aria-label="Imaging queue">
         <div class="queue-top">
             <h2>Imaging queue</h2>
-            <div id="queue-tabs" class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
+            <div class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
+            <span class="queue-hint">Drag a waiting patient (or use ◀ ▶) to change the order</span>
         </div>
-        <ol id="queue" class="queue"></ol>
-        <p id="queue-empty" class="empty">No one is waiting for imaging.</p>
+        <div class="queue-scroller">
+            <button type="button" class="queue-arrow prev" aria-label="Scroll queue left" hidden>‹</button>
+            <ol class="queue row"></ol>
+            <button type="button" class="queue-arrow next" aria-label="Scroll queue right" hidden>›<span class="more"></span></button>
+        </div>
+        <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
 
     <div class="split-container">
@@ -70,6 +76,7 @@
     </div>
 
     <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>
