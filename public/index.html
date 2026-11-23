@@ -21,7 +21,10 @@
     </header>
 
     <section class="queue-bar" aria-label="Imaging queue">
-        <h2>Imaging queue</h2>
+        <div class="queue-top">
+            <h2>Imaging queue</h2>
+            <div id="queue-tabs" class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
+        </div>
         <ol id="queue" class="queue"></ol>
         <p id="queue-empty" class="empty">No one is waiting for imaging.</p>
     </section>

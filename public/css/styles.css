@@ -82,16 +82,45 @@ input:disabled, select:disabled { opacity: 0.45; }
 
 /* ---------------- Imaging queue strip ---------------- */
 .queue-bar {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 0.75rem 1.5rem;
+  padding: 0.6rem 1.5rem 0.75rem;
   background: var(--mec-navy);
   color: #fff;
 }
+.queue-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.6rem;
+}
+.queue-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.queue-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: transparent;
+  color: var(--mec-sky);
+  border: 1px solid rgba(166, 205, 238, 0.45);
+  border-radius: 999px;
+}
+.queue-tab:hover { background: rgba(255, 255, 255, 0.08); filter: none; }
+.queue-tab.active { background: #fff; color: var(--mec-navy); border-color: #fff; }
+.tab-count {
+  min-width: 1.4em;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  text-align: center;
+  border-radius: 999px;
+  background: rgba(166, 205, 238, 0.25);
+}
+.queue-tab.active .tab-count { background: var(--mec-blue); color: #fff; }
+.patient-tests .other-machine { opacity: 0.4; }
 .queue-bar h2 {
-  flex: 0 0 auto;
-  margin: 0.4rem 0 0;
+  margin: 0;
   font-size: 0.95rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -104,8 +133,6 @@ input:disabled, select:disabled { opacity: 0.45; }
   gap: 0.75rem;
   overflow-x: auto;
   padding-bottom: 0.25rem;
-  flex: 1;
-  min-width: 0;
 }
 .queue-card {
   flex: 0 0 260px;

@@ -15,8 +15,9 @@
     return node;
   };
 
-  const state = { patients: [], selectedId: null };
+  const state = { patients: [], selectedId: null, machine: 'all' };
   const DOCTOR_KEY = 'mec-imaging-doctor';
+  const MACHINE_KEY = 'mec-imaging-machine';
 
   // ---------------------------------------------------------------------
   // Lookups
@@ -269,18 +270,59 @@
       list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
     }
 
-    renderQueue(queue, queuePos);
+    renderQueue();
 
     const inProg = queue.filter((p) => p.order.status === 'in-progress').length;
     $('stat-queued').textContent = `${queue.length - inProg} waiting`;
     $('stat-progress').textContent = `${inProg} in imaging`;
   }
 
+  // ---- Top: machine tabs
+  const hasMachine = (p, machine) => machine === 'all' || p.order.sections.some((s) => s.id === machine);
+
+  function buildTabs() {
+    try {
+      const saved = localStorage.getItem(MACHINE_KEY);
+      if (saved && (saved === 'all' || sectionById[saved])) state.machine = saved;
+    } catch { /* ignore */ }
+
+    const tabs = $('queue-tabs');
+    const all = [{ id: 'all', title: 'All' }, ...CATALOGUE.sections];
+    for (const m of all) {
+      const tab = el('button', { type: 'button', class: 'queue-tab', role: 'tab', dataset: { machine: m.id } },
+        el('span', { textContent: m.title }), el('span', { class: 'tab-count', textContent: '0' }));
+      tab.addEventListener('click', () => {
+        state.machine = m.id;
+        try { localStorage.setItem(MACHINE_KEY, m.id); } catch { /* ignore */ }
+        renderQueue();
+      });
+      tabs.append(tab);
+    }
+  }
+
   // ---- Top: imaging queue
-  function renderQueue(queue, queuePos) {
+  function renderQueue() {
+    const fullQueue = queueOrder();
+
+    // Tab counts and active state.
+    for (const tab of $('queue-tabs').children) {
+      const id = tab.dataset.machine;
+      const active = id === state.machine;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', String(active));
+      tab.querySelector('.tab-count').textContent = fullQueue.filter((p) => hasMachine(p, id)).length;
+    }
+
+    const queue = fullQueue.filter((p) => hasMachine(p, state.machine));
+    const queuePos = new Map();
+    queue.filter((p) => p.order.status === 'queued').forEach((p, i) => queuePos.set(p.id, i + 1));
+
     const strip = $('queue');
     strip.replaceChildren();
     $('queue-empty').hidden = queue.length > 0;
+    $('queue-empty').textContent = state.machine === 'all'
+      ? 'No one is waiting for imaging.'
+      : `No one is waiting for ${sectionById[state.machine].title}.`;
 
     for (const p of queue) {
       const status = p.order.status;
@@ -296,15 +338,19 @@
           textContent: status === 'in-progress' ? 'In imaging' : minutesSince(p.order.requestedAt) })));
 
       const tests = el('ul', { class: 'patient-tests' });
-      for (const sec of p.order.sections) {
+      // With a machine selected, list its tests first and grey out the rest.
+      const sections = [...p.order.sections].sort((a, b) =>
+        (b.id === state.machine) - (a.id === state.machine));
+      for (const sec of sections) {
+        const other = state.machine !== 'all' && sec.id !== state.machine ? 'other-machine' : '';
         for (const t of sec.tests) {
-          tests.append(el('li', {},
+          tests.append(el('li', { class: other },
             el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
             ` ${testLabel(sec.id, t)}`,
             t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
         }
         if (sec.notes) {
-          tests.append(el('li', { class: 'note' },
+          tests.append(el('li', { class: `note ${other}` },
             el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
         }
       }
@@ -322,8 +368,7 @@
   }
 
   // Keep the "waiting X min" labels fresh.
-  setInterval(() => renderQueue(queueOrder(), new Map(
-    queueOrder().filter((p) => p.order.status === 'queued').map((p, i) => [p.id, i + 1]))), 30000);
+  setInterval(renderQueue, 30000);
 
   function actionButton(text, onClick, variant = '') {
     const b = el('button', { type: 'button', class: `small ${variant}`, textContent: text });
@@ -369,5 +414,7 @@
   }
 
   buildForm();
+  buildTabs();
+  renderQueue();
   connect();
 })();
