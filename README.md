@@ -47,7 +47,8 @@ The server reconciles the list each time: new patients are added and existing on
 
 ## Layout
 
-- **Left:** patient list supplied by the EVisionCare extension (first name and last initial, plus case status), with a search box, queue position and status. Imaging staff use **Start imaging** and **Complete** here.
+- **Top:** the imaging queue. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. Imaging staff use **Start imaging** and **Complete** here.
+- **Left:** patient list supplied by the EVisionCare extension (first name and last initial, plus case status), with a search box and each patient's queue position.
 - **Right:** imaging request for the selected patient:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions

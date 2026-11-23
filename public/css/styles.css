@@ -6,17 +6,25 @@
 }
 
 :root {
-  --bg: #f4f4f9;
+  /* Milton Eye Care logo colours */
+  --mec-navy: #393c7f;
+  --mec-blue: #3387c5;
+  --mec-sky: #a6cdee;
+  --mec-grey: #c4c5c7;
+
+  --bg: #f2f4f8;
   --panel: #ffffff;
-  --border: #d7d9e0;
-  --text: #1f2330;
-  --muted: #6b7080;
-  --accent: #1f6feb;
-  --accent-soft: #e6efff;
-  --queued: #b26a00;
-  --queued-soft: #fff4e0;
-  --progress: #0a7d4f;
-  --progress-soft: #e3f6ee;
+  --border: #d9dbe3;
+  --text: #22244a;
+  --muted: #676a85;
+  --accent: var(--mec-blue);
+  --accent-soft: #e5f0fa;
+  --queued: var(--mec-blue);
+  --queued-soft: #e5f0fa;
+  --progress: var(--mec-navy);
+  --progress-soft: #e6e7f3;
+  --done: #2e7d5b;
+  --done-soft: #e3f4ec;
   --danger: #c62828;
   --radius: 8px;
 }
@@ -45,7 +53,8 @@ button {
   padding: 0.5rem 1rem;
 }
 button.secondary { background: #fff; color: var(--accent); }
-button.done { background: var(--progress); border-color: var(--progress); }
+button:hover { filter: brightness(1.08); }
+button.done { background: var(--mec-navy); border-color: var(--mec-navy); }
 button.small { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
 
 input[type="text"], input[type="search"], input[type="time"], select, textarea {
@@ -62,14 +71,71 @@ input:disabled, select:disabled { opacity: 0.45; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 1.5rem;
+  padding: 0.5rem 1.5rem;
   background: var(--panel);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 4px solid var(--mec-navy);
 }
-.topbar h1 { font-size: 1.25rem; }
+.brand { display: flex; align-items: center; gap: 0.75rem; }
+.logo { height: 48px; width: auto; }
+.topbar h1 { font-size: 1.3rem; color: var(--mec-navy); letter-spacing: 0.02em; }
+.topbar-stats span:not(.conn) { font-weight: 600; color: var(--mec-navy); }
+
+/* ---------------- Imaging queue strip ---------------- */
+.queue-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--mec-navy);
+  color: #fff;
+}
+.queue-bar h2 {
+  flex: 0 0 auto;
+  margin: 0.4rem 0 0;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mec-sky);
+}
+.queue-bar .empty { color: var(--mec-sky); margin: 0.4rem 0 0; }
+.queue {
+  list-style: none;
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+.queue-card {
+  flex: 0 0 260px;
+  background: #fff;
+  color: var(--text);
+  border-radius: var(--radius);
+  border-top: 5px solid var(--mec-blue);
+  padding: 0.6rem 0.75rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+.queue-card.status-in-progress { border-top-color: var(--mec-sky); box-shadow: 0 0 0 2px var(--mec-sky); }
+.queue-card.active { outline: 3px solid var(--mec-sky); }
+.queue-head { display: flex; align-items: center; gap: 0.5rem; }
+.queue-head strong { flex: 1; }
+.queue-pos {
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--mec-blue);
+  color: #fff;
+}
+.status-in-progress .queue-pos { background: var(--mec-navy); }
+.queue-wait { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+.queue-card .patient-actions { margin-top: auto; padding-top: 0.5rem; }
 .topbar-stats { display: flex; gap: 1rem; font-size: 0.9rem; color: var(--muted); }
 .conn { font-weight: 600; }
-.conn-on { color: var(--progress); }
+.conn-on { color: var(--done); }
 .conn-off { color: var(--danger); }
 
 /* ---------------- Split layout ---------------- */
@@ -95,7 +161,7 @@ input:disabled, select:disabled { opacity: 0.45; }
   background-color: var(--panel);
 }
 
-h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: var(--mec-navy); }
 
 .empty { color: var(--muted); font-style: italic; margin-top: 1rem; }
 .empty.big { font-size: 1.1rem; text-align: center; margin-top: 4rem; }
@@ -103,7 +169,7 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
 /* ---------------- Patient list ---------------- */
 .patient-search { width: 100%; margin-bottom: 1rem; }
 .case-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
-.badge-done { background: var(--progress-soft); color: var(--progress); }
+.badge-done { background: var(--done-soft); color: var(--done); }
 .patient-list > li.empty { cursor: default; }
 
 .patient-list { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }
@@ -118,8 +184,8 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
 }
 .patient:hover { border-color: var(--accent); }
 .patient.active { outline: 2px solid var(--accent); }
-.patient.status-queued { border-left-color: var(--queued); }
-.patient.status-in-progress { border-left-color: var(--progress); }
+.patient.status-queued { border-left-color: var(--mec-blue); }
+.patient.status-in-progress { border-left-color: var(--mec-navy); }
 
 .patient-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 
@@ -173,7 +239,7 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
   border-radius: var(--radius);
   padding: 0.75rem 1rem 1rem;
 }
-.section-card legend { font-weight: 700; padding: 0 0.4rem; letter-spacing: 0.03em; }
+.section-card legend { font-weight: 800; padding: 0 0.4rem; letter-spacing: 0.04em; color: var(--mec-navy); }
 
 .test-row {
   display: flex;
@@ -217,7 +283,7 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
   padding: 0.75rem 1rem 1rem;
   margin-top: 1rem;
 }
-.destination legend { font-weight: 700; padding: 0 0.4rem; }
+.destination legend { font-weight: 800; padding: 0 0.4rem; color: var(--mec-navy); }
 
 .form-error { color: var(--danger); min-height: 1.4em; margin-top: 0.75rem; }
 

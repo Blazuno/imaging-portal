@@ -217,63 +217,50 @@
     return !q || p.name.toLowerCase().includes(q);
   }
 
+  // Imaging queue: in imaging first, then waiting by request time.
+  function queueOrder() {
+    return state.patients
+      .filter((p) => p.order)
+      .sort((a, b) =>
+        (a.order.status === 'in-progress' ? 0 : 1) - (b.order.status === 'in-progress' ? 0 : 1) ||
+        a.order.requestedAt - b.order.requestedAt);
+  }
+
+  function minutesSince(ts) {
+    const m = Math.floor((Date.now() - ts) / 60000);
+    return m < 1 ? 'just now' : `${m} min`;
+  }
+
   function renderList() {
+    const queue = queueOrder();
+    const queuePos = new Map();
+    queue.filter((p) => p.order.status === 'queued').forEach((p, i) => queuePos.set(p.id, i + 1));
+
+    // ---- Left: patient list (in queue first, then newest arrivals, then done)
     const list = $('patient-list');
     list.replaceChildren();
-
-    // Queue order: in imaging, waiting (oldest request first), no request yet
-    // (newest arrival first), then imaging done.
-    const rank = (p) => (p.order ? (p.order.status === 'in-progress' ? 0 : 1) : p.completedAt ? 3 : 2);
+    const rank = (p) => (p.order ? 0 : p.completedAt ? 2 : 1);
+    const queueIndex = new Map(queue.map((p, i) => [p.id, i]));
     const sorted = [...state.patients].sort((a, b) =>
       rank(a) - rank(b) ||
-      (a.order ? a.order.requestedAt - b.order.requestedAt : b.addedAt - a.addedAt));
+      (a.order ? queueIndex.get(a.id) - queueIndex.get(b.id) : b.addedAt - a.addedAt));
 
-    let queuePos = 0;
     for (const p of sorted) {
-      const status = p.order?.status;
-      if (status === 'queued') queuePos += 1;
       if (!matchesSearch(p)) continue;
-
+      const status = p.order?.status;
       const item = el('li', {
         class: `patient ${p.id === state.selectedId ? 'active' : ''} ${status ? `status-${status}` : ''}`,
       });
       item.addEventListener('click', () => selectPatient(p.id));
-
-      const head = el('div', { class: 'patient-head' },
+      item.append(el('div', { class: 'patient-head' },
         el('strong', { textContent: p.name }),
         status
           ? el('span', { class: `badge badge-${status}`,
-              textContent: status === 'queued' ? `#${queuePos} · ${STATUS_LABEL[status]}` : STATUS_LABEL[status] })
+              textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
           : p.completedAt
             ? el('span', { class: 'badge badge-done', textContent: '✓ Imaging done' })
-            : null);
-      item.append(head);
+            : null));
       if (p.caseStatus) item.append(el('div', { class: 'case-status', textContent: p.caseStatus }));
-
-      if (p.order) {
-        const tests = el('ul', { class: 'patient-tests' });
-        for (const s of p.order.sections) {
-          for (const t of s.tests) {
-            tests.append(el('li', {},
-              el('span', { class: 'tag', textContent: sectionById[s.id].title }),
-              ` ${testLabel(s.id, t)}`,
-              t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
-          }
-          if (s.notes) {
-            tests.append(el('li', { class: 'note' },
-              el('span', { class: 'tag', textContent: sectionById[s.id].title }), ` “${s.notes}”`));
-          }
-        }
-        item.append(tests);
-        item.append(el('div', { class: 'patient-meta',
-          textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` }));
-
-        const actions = el('div', { class: 'patient-actions' });
-        if (status === 'queued') actions.append(actionButton('Start imaging', () => setStatus(p, 'in-progress')));
-        if (status === 'in-progress') actions.append(actionButton('Back to queue', () => setStatus(p, 'queued'), 'secondary'));
-        actions.append(actionButton('Complete', () => completePatient(p), 'done'));
-        item.append(actions);
-      }
       list.append(item);
     }
 
@@ -281,11 +268,62 @@
     if (state.patients.length && !list.children.length) {
       list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
     }
-    const queued = state.patients.filter((p) => p.order?.status === 'queued').length;
-    const inProg = state.patients.filter((p) => p.order?.status === 'in-progress').length;
-    $('stat-queued').textContent = `${queued} waiting`;
+
+    renderQueue(queue, queuePos);
+
+    const inProg = queue.filter((p) => p.order.status === 'in-progress').length;
+    $('stat-queued').textContent = `${queue.length - inProg} waiting`;
     $('stat-progress').textContent = `${inProg} in imaging`;
   }
+
+  // ---- Top: imaging queue
+  function renderQueue(queue, queuePos) {
+    const strip = $('queue');
+    strip.replaceChildren();
+    $('queue-empty').hidden = queue.length > 0;
+
+    for (const p of queue) {
+      const status = p.order.status;
+      const card = el('li', {
+        class: `queue-card status-${status} ${p.id === state.selectedId ? 'active' : ''}`,
+      });
+      card.addEventListener('click', () => selectPatient(p.id));
+
+      card.append(el('div', { class: 'queue-head' },
+        el('span', { class: 'queue-pos', textContent: status === 'in-progress' ? 'NOW' : `#${queuePos.get(p.id)}` }),
+        el('strong', { textContent: p.name }),
+        el('span', { class: 'queue-wait', title: 'Time since requested',
+          textContent: status === 'in-progress' ? 'In imaging' : minutesSince(p.order.requestedAt) })));
+
+      const tests = el('ul', { class: 'patient-tests' });
+      for (const sec of p.order.sections) {
+        for (const t of sec.tests) {
+          tests.append(el('li', {},
+            el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
+            ` ${testLabel(sec.id, t)}`,
+            t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
+        }
+        if (sec.notes) {
+          tests.append(el('li', { class: 'note' },
+            el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
+        }
+      }
+      card.append(tests);
+      card.append(el('div', { class: 'patient-meta',
+        textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` }));
+
+      const actions = el('div', { class: 'patient-actions' });
+      if (status === 'queued') actions.append(actionButton('Start imaging', () => setStatus(p, 'in-progress')));
+      if (status === 'in-progress') actions.append(actionButton('Back to queue', () => setStatus(p, 'queued'), 'secondary'));
+      actions.append(actionButton('Complete', () => completePatient(p), 'done'));
+      card.append(actions);
+      strip.append(card);
+    }
+  }
+
+  // Keep the "waiting X min" labels fresh.
+  setInterval(() => renderQueue(queueOrder(), new Map(
+    queueOrder().filter((p) => p.order.status === 'queued').map((p, i) => [p.id, i + 1]))), 30000);
 
   function actionButton(text, onClick, variant = '') {
     const b = el('button', { type: 'button', class: `small ${variant}`, textContent: text });

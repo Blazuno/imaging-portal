@@ -4,17 +4,27 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MEC Imaging Portal</title>
+    <link rel="icon" href="img/mec-logo.png">
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
     <header class="topbar">
-        <h1>MEC Imaging Portal</h1>
+        <div class="brand">
+            <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
+            <h1>Imaging Portal</h1>
+        </div>
         <div class="topbar-stats">
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
             <span id="connection" class="conn conn-off">Connecting…</span>
         </div>
     </header>
+
+    <section class="queue-bar" aria-label="Imaging queue">
+        <h2>Imaging queue</h2>
+        <ol id="queue" class="queue"></ol>
+        <p id="queue-empty" class="empty">No one is waiting for imaging.</p>
+    </section>
 
     <div class="split-container">
         <!-- LEFT: patient list -->
