@@ -2,7 +2,29 @@
 
 A local web app for Milton Eye Care doctors to request imaging, and for the imaging room to see a live queue.
 
-## Run
+## Starting the portal (for clinic staff)
+
+On the host computer, double-click the **Imaging Portal** shortcut on the desktop.
+
+- A blue window opens, then the portal opens in the browser after a few seconds.
+- **Keep the blue window open.** You can minimize it, but closing it stops the portal for everyone.
+- If the portal ever crashes, the window restarts it automatically after 10 seconds.
+- If it says the portal is **already running**, it's open in another window; close the new one.
+- **To restart it**, for example for the weekly restart: close the blue window, then double-click the shortcut again.
+- Other computers use the address shown in the blue window under "On other computers", e.g. `https://192.168.1.25:3000`.
+
+### First-time setup on the host computer (IT)
+
+1. Install [Node.js](https://nodejs.org) (LTS). You can untick "tools for native modules"; they aren't needed.
+2. Copy this folder to the computer.
+3. Double-click **`Create Desktop Shortcut.bat`** once. This puts the **Imaging Portal** shortcut on the desktop.
+4. Start the portal with the shortcut. If Windows Firewall asks, allow **Private networks**, so other clinic computers can connect.
+5. Install the clinic certificate on each computer (see HTTPS below).
+6. **Extension token:** copy it from `data/extension-token.txt` into the extension's Options. It's created on the first start and stays the same after that.
+
+The launcher's settings (port, whether other computers can connect) are at the top of `Start Imaging Portal.bat`.
+
+## Run (developers)
 
 Requires Node.js 18+. There are no dependencies to install.
 
@@ -14,7 +36,7 @@ Options (environment variables):
 
 - `PORT` (default `3000`)
 - `HOST` (default `localhost`). Set `HOST=0.0.0.0` so other computers in the clinic can connect to the host machine.
-- `EXTENSION_TOKEN`: the shared secret the EVisionCare extension must send. If it isn't set, a random one is generated and printed on every start.
+- `EXTENSION_TOKEN`: the shared secret the EVisionCare extension must send. If it isn't set, one is created on first start and kept in `data/extension-token.txt`.
 - `HTTPS` (default on). `HTTPS=0` turns encryption off. Only do that for testing on a single computer.
 - `HTTP_PORT` (optional, e.g. `80`). Plain `http://` visits to this port are redirected to the HTTPS address.
 - `TLS_HOSTS` (optional). Extra names or private IPs to put on the certificate, comma separated.
@@ -139,6 +161,8 @@ public/settings.html   Settings (change password)
 auth.js                Accounts, password hashing, sessions
 tls.js                 HTTPS certificates (clinic CA + server certificate)
 scripts/reset-password.js  Reset an account to the default password
+Start Imaging Portal.bat     Windows launcher (double-click to start)
+Create Desktop Shortcut.bat  Puts an "Imaging Portal" shortcut on the desktop
 data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing

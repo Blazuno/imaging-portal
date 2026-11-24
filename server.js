@@ -24,9 +24,21 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY_BYTES = 64 * 1024;
 
 // Shared secret the EVisionCare extension must send in the X-Extension-Token
-// header. Set EXTENSION_TOKEN to keep it stable across restarts; otherwise a
-// random one is generated at startup and printed to the console.
-const EXTENSION_TOKEN = process.env.EXTENSION_TOKEN || crypto.randomBytes(16).toString('hex');
+// header. Uses EXTENSION_TOKEN if set; otherwise one is created on first start
+// and kept in data/extension-token.txt, so it stays the same across restarts.
+const TOKEN_FILE = path.join(__dirname, 'data', 'extension-token.txt');
+function loadExtensionToken() {
+  if (process.env.EXTENSION_TOKEN) return process.env.EXTENSION_TOKEN;
+  try {
+    const saved = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+    if (saved) return saved;
+  } catch { /* first start */ }
+  const token = crypto.randomBytes(18).toString('base64url');
+  fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(TOKEN_FILE, `${token}\n`, { mode: 0o600 });
+  return token;
+}
+const EXTENSION_TOKEN = loadExtensionToken();
 
 // ---------------------------------------------------------------------------
 // Imaging catalogue (the single source of truth for what can be ordered)
@@ -542,20 +554,59 @@ if (USE_HTTPS) {
   server = http.createServer(handleRequest);
 }
 
+// Friendly messages for the people starting the portal.
+server.on('error', (err) => {
+  console.error('');
+  if (err.code === 'EADDRINUSE') {
+    console.error(`  The Imaging Portal is ALREADY RUNNING on this computer (port ${PORT} is in use).`);
+    console.error('  Look for its other window. You can close this one.');
+    process.exit(2); // the launcher stops instead of retrying
+  }
+  if (err.code === 'EACCES') {
+    console.error(`  Windows didn't allow the portal to use port ${PORT}. Ask IT to check the settings.`);
+    process.exit(2);
+  }
+  console.error('  The Imaging Portal could not start:', err.message);
+  process.exit(1);
+});
+
+function lanAddresses() {
+  if (tlsInfo) return tlsInfo.hosts.ips.filter((ip) => !ip.startsWith('127.'));
+  const out = [];
+  for (const list of Object.values(require('os').networkInterfaces())) {
+    for (const a of list || []) if ((a.family === 'IPv4' || a.family === 4) && !a.internal) out.push(a.address);
+  }
+  return out;
+}
+
 server.listen(PORT, HOST, () => {
   const scheme = USE_HTTPS ? 'https' : 'http';
-  console.log(`MEC Imaging Portal running at ${scheme}://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  const line = '='.repeat(64);
+  const shared = HOST === '0.0.0.0' || HOST === '::';
+  const lan = shared ? lanAddresses() : [];
+  console.log('');
+  console.log(line);
+  console.log('  MEC Imaging Portal is RUNNING');
+  console.log('  Keep this window open (you can minimize it).');
+  console.log('  Closing this window stops the portal for everyone.');
+  console.log('');
+  console.log(`  On this computer:     ${scheme}://localhost:${PORT}`);
+  for (const ip of lan) console.log(`  On other computers:   ${scheme}://${ip}:${PORT}`);
+  if (!shared) console.log('  Other computers can\'t connect (HOST is set to this computer only).');
+  console.log(line);
+  console.log('');
+
   if (tlsInfo) {
     if (tlsInfo.created) console.log('Created the clinic HTTPS certificate authority. Install it on each computer (see README).');
     if (tlsInfo.renewed) console.log(`HTTPS certificate issued (${tlsInfo.renewed}).`);
-    console.log(`  Covers: ${[...tlsInfo.hosts.names, ...tlsInfo.hosts.ips].join(', ')}`);
+    console.log(`  Certificate covers: ${[...tlsInfo.hosts.names, ...tlsInfo.hosts.ips].join(', ')}`);
     if (tlsInfo.skipped.length) console.log(`  Not covered (computer was renamed after the CA was made): ${tlsInfo.skipped.join(', ')}`);
     console.log(`  CA certificate: ${tlsInfo.caCertPath}  (or download from ${scheme}://<this computer>:${PORT}/ca.crt)`);
     console.log(`  CA fingerprint (SHA-256): ${tlsInfo.caFingerprint}`);
   } else {
     console.log('HTTPS is OFF (HTTPS=0). Passwords and patient names are not encrypted on the network.');
   }
-  if (!process.env.EXTENSION_TOKEN) console.log(`Extension token (set EXTENSION_TOKEN to fix it): ${EXTENSION_TOKEN}`);
+  if (!process.env.EXTENSION_TOKEN) console.log(`  Extension token (for the extension's Options): see ${TOKEN_FILE}`);
   if (accountChanges.removed.length) console.log(`Removed accounts: ${accountChanges.removed.join(', ')}`);
   if (accountChanges.created.length) {
     console.log(`New accounts: ${accountChanges.created.join(', ')}`);
