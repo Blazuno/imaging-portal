@@ -20,7 +20,7 @@ On the host computer, double-click the **Imaging Portal** shortcut on the deskto
 3. Double-click **`Create Desktop Shortcut.bat`** once. This puts the **Imaging Portal** shortcut on the desktop.
 4. Start the portal with the shortcut. If Windows Firewall asks, allow **Private networks**, so other clinic computers can connect.
 5. Install the clinic certificate on each computer (see HTTPS below).
-6. **Extension token:** copy it from `data/extension-token.txt` into the extension's Options. It's created on the first start and stays the same after that.
+6. **Extension token:** the portal reads it from `data/extension-token.txt`, which is created on the first start. It must match "Extension token" in the extension's Options. Either copy the file's token into the extension, or open the file in Notepad, replace its contents with the token you already set in the extension, save, and restart the portal. Spaces and blank lines around the token are ignored.
 
 The launcher's settings (port, whether other computers can connect) are at the top of `Start Imaging Portal.bat`.
 
@@ -36,7 +36,7 @@ Options (environment variables):
 
 - `PORT` (default `3000`)
 - `HOST` (default `localhost`). Set `HOST=0.0.0.0` so other computers in the clinic can connect to the host machine.
-- `EXTENSION_TOKEN`: the shared secret the EVisionCare extension must send. If it isn't set, one is created on first start and kept in `data/extension-token.txt`.
+- `EXTENSION_TOKEN`: the shared secret the EVisionCare extension must send. Normally it's left unset and the token is read from `data/extension-token.txt`, which you can edit. If that file is missing, one is created on first start.
 - `HTTPS` (default on). `HTTPS=0` turns encryption off. Only do that for testing on a single computer.
 - `HTTP_PORT` (optional, e.g. `80`). Plain `http://` visits to this port are redirected to the HTTPS address.
 - `TLS_HOSTS` (optional). Extra names or private IPs to put on the certificate, comma separated.
