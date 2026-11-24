@@ -253,6 +253,8 @@ function ensureCertificates() {
     cert: fs.readFileSync(FILES.cert),
     caCertPath: FILES.caCert,
     caFingerprint: ca.fingerprint256,
+    // What Windows shows as the certificate's "Thumbprint" (SHA-1).
+    caThumbprint: ca.fingerprint.replace(/:/g, '').match(/.{1,4}/g).join(' '),
     created,
     renewed: reason,
     hosts,

@@ -52,7 +52,22 @@ The portal uses HTTPS (TLS 1.2+), so passwords and patient names are encrypted o
 
 ### One-time setup on each clinic computer (Windows)
 
-Browsers will show a "Not secure" warning until the computer trusts the clinic CA.
+Chrome and Edge show **"Not secure"** until the computer trusts the clinic CA. The connection is still encrypted; the browser just can't yet confirm it's really the clinic's portal.
+
+**Easiest:** copy **`Install Clinic Certificate.bat`** to the computer and double-click it.
+
+- On the host computer it uses the certificate directly. On other computers it asks for the portal's address (e.g. `192.168.1.25`) and downloads the certificate.
+- Windows then asks *"Do you want to install this certificate?"* Check that the **Thumbprint** matches the one in the portal's blue window, then click **Yes**.
+- Close all Chrome/Edge windows and reopen the portal. It should show a padlock.
+- It installs for the current Windows user, with no administrator rights needed. Repeat it for each Windows user account that uses the portal.
+
+**Still "Not secure"? Check these:**
+
+- Chrome/Edge weren't fully closed. Close every window, including ones in the system tray.
+- The portal was opened by an address not listed in its blue window. Use exactly those addresses.
+- The certificate was installed by hand into the wrong store. Use the `.bat`, or follow the manual steps below.
+
+**Manual install, instead of the `.bat`:**
 
 1. **Get the certificate:** open `https://<host computer>:3000/ca.crt` and click through the warning this one time. The login page also has a "Download the clinic security certificate" link. Or copy `data/tls/ca.crt` from the host computer.
 2. **Check it's the real one:** compare its SHA-256 fingerprint with the one the server prints when it starts. Double-click the file, then **Details**, then **Thumbprint**.
@@ -94,6 +109,25 @@ Everyone logs in. The accounts are created automatically the first time the serv
 - **Wrong passwords:** after 5 wrong attempts, that username is locked for a minute on that computer.
 
 To add or remove an account, edit `SEED_ACCOUNTS` in `auth.js` and restart the server. Accounts removed from the list are deleted from `data/users.json`.
+
+## Audit log (PHIPA s.10.1)
+
+Every action is recorded in `data/audit/audit-YYYY-MM.log`, one entry per line, with the time, the user and the computer's IP address:
+
+- **Sign-in activity:** logins, failed logins, lockouts, logouts, password changes and resets.
+- **Imaging activity:** imaging requested or changed (which tests, times and destination), cancelled, started, returned to the queue and completed. Queue reordering is also logged.
+- **EVisionCare sync:** patients received from or discarded by the extension.
+- **Server starts.**
+
+**No patient names are logged.** A patient appears only as the portal's random ID for that visit. Written instructions are noted as "written instructions" but their text isn't copied, since it could contain health details.
+
+**Tamper checks:** each entry includes a fingerprint of the previous one. If any entry is edited or removed from the middle, the check catches it. Run it with:
+
+```bash
+npm run verify-audit
+```
+
+Removing the *most recent* entries can't be detected this way. Back up `data/audit/` regularly, and keep it with the rest of `data/` when moving the server. Only the account running the server can read the files.
 
 ## Each doctor sees their own patients
 
@@ -160,19 +194,21 @@ public/login.html      Login page
 public/settings.html   Settings (change password)
 auth.js                Accounts, password hashing, sessions
 tls.js                 HTTPS certificates (clinic CA + server certificate)
+audit.js               Audit log (PHIPA s.10.1)
+scripts/verify-audit.js  Checks the audit log hasn't been altered
 scripts/reset-password.js  Reset an account to the default password
 Start Imaging Portal.bat     Windows launcher (double-click to start)
 Create Desktop Shortcut.bat  Puts an "Imaging Portal" shortcut on the desktop
+Install Clinic Certificate.bat  Makes Chrome/Edge trust the portal (run once per computer)
 data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)
+data/audit/            Audit log files (not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 extension/             The EVisionCare browser extension
 ```
 
 ## Privacy (PHIPA)
 
-Patient data is held **in memory only**. Nothing is written to disk. The imaging request is discarded when it is marked complete, and the patient is discarded when EVisionCare no longer lists them. Restarting the server clears everything.
+Patient data is held **in memory only**. Patient names are never written to disk. The imaging request is discarded when it is marked complete, and the patient is discarded when EVisionCare no longer lists them. Restarting the server clears everything.
 
-## Not built yet (from the proposal)
-
-- Audit logging (s.10.1)
+The audit log is the only lasting record of activity. It identifies patients only by a random per-visit ID (see Audit log).

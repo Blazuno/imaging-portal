@@ -14,6 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 const auth = require('./auth');
 const certs = require('./tls');
+const audit = require('./audit');
 
 const HOST = process.env.HOST || 'localhost';
 // HTTPS is on unless HTTPS=0. HTTP_PORT (optional) redirects plain http:// visits.
@@ -97,6 +98,28 @@ function snapshotFor(user) {
  *   imaging request waiting or in progress (they stay until it is completed).
  * Returns true if anything changed.
  */
+/**
+ * What was requested, for the audit log: test types, times and destination.
+ * Free-text instructions are not copied (they could contain health details);
+ * the log only notes that there were some.
+ */
+function orderSummary(order) {
+  if (!order) return null;
+  const tests = [];
+  for (const sec of order.sections) {
+    const def = CATALOGUE.sections.find((s) => s.id === sec.id);
+    for (const t of sec.tests) {
+      const tdef = def.tests.find((x) => x.id === t.id);
+      const opts = (tdef.groups || []).map((g) => g.choices.find((c) => c.id === t.options[g.id]).label);
+      tests.push(`${def.title} ${[tdef.label, ...opts].join(' ')}${t.time ? ` @ ${t.time}` : ''}`);
+    }
+    if (sec.notes) tests.push(`${def.title} written instructions`);
+  }
+  return { tests, destination: order.destination };
+}
+
+const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+
 function syncFromExtension(list) {
   if (!Array.isArray(list)) throw Object.assign(new Error('Expected { patients: [...] }.'), { status: 400 });
   if (list.length > 500) throw Object.assign(new Error('Too many patients.'), { status: 413 });
@@ -104,6 +127,8 @@ function syncFromExtension(list) {
   const byRef = new Map([...patients.values()].map((p) => [p.ref, p]));
   const seen = new Set();
   let changed = false;
+  const added = [];
+  const removed = [];
 
   for (const raw of list) {
     const name = cleanText(raw && raw.name, 40);
@@ -128,6 +153,7 @@ function syncFromExtension(list) {
         order: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
+      added.push(patient.id);
       changed = true;
     }
   }
@@ -136,12 +162,15 @@ function syncFromExtension(list) {
     const gone = !seen.has(p.ref);
     if (gone && !p.order) {
       patients.delete(p.id);
+      removed.push(p.id);
       changed = true;
     } else if (p.pendingRemoval !== gone) {
       p.pendingRemoval = gone; // left EVisionCare but imaging still pending
       changed = true;
     }
   }
+  if (added.length) audit.log('patients.received', { user: 'evisioncare-extension', details: { patients: added } });
+  if (removed.length) audit.log('patients.discarded', { user: 'evisioncare-extension', details: { patients: removed } });
   return changed;
 }
 
@@ -367,7 +396,12 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && parts[1] === 'login') {
     const body = await readJson(req);
     const result = auth.login(body.username, body.password, req.socket.remoteAddress);
-    if (result.error) return sendJson(res, result.status, { error: result.error });
+    if (result.error) {
+      const attempted = String(body.username || '').trim().toLowerCase().slice(0, 40);
+      audit.log(result.status === 429 ? 'login.locked' : 'login.failed', { user: attempted, ip: clientIp(req) });
+      return sendJson(res, result.status, { error: result.error });
+    }
+    audit.log('login', { user: result.user.username, ip: clientIp(req) });
     const token = auth.createSession(result.user.username);
     res.setHeader('Set-Cookie', auth.sessionCookie(token, !!req.socket.encrypted));
     return sendJson(res, 200, { user: auth.publicUser(result.user) });
@@ -380,6 +414,7 @@ async function handleApi(req, res, pathname) {
   // POST /api/logout
   if (req.method === 'POST' && parts[1] === 'logout') {
     auth.endSession(session.token);
+    audit.log('logout', { user: user.username, ip: clientIp(req) });
     closeStreams([session.token]);
     res.setHeader('Set-Cookie', auth.clearCookie());
     return sendJson(res, 200, { ok: true });
@@ -392,7 +427,11 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && parts[1] === 'password') {
     const body = await readJson(req);
     const error = auth.changePassword(user.username, body.current, body.next);
-    if (error) return sendJson(res, 400, { error });
+    if (error) {
+      audit.log('password.change-failed', { user: user.username, ip: clientIp(req) });
+      return sendJson(res, 400, { error });
+    }
+    audit.log('password.changed', { user: user.username, ip: clientIp(req) });
     // Log this account out on every other computer.
     closeStreams(auth.endUserSessions(user.username, session.token));
     return sendJson(res, 200, { user: auth.publicUser(user) });
@@ -429,6 +468,9 @@ async function handleApi(req, res, pathname) {
       .filter((p) => p && p.order && p.order.status === 'queued');
     const slots = moving.map((p) => p.order.position).sort((a, b) => a - b);
     moving.forEach((p, i) => { p.order.position = slots[i]; });
+    if (moving.length) {
+      audit.log('queue.reorder', { user: user.username, ip: clientIp(req), details: { order: moving.map((p) => p.id) } });
+    }
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -441,6 +483,10 @@ async function handleApi(req, res, pathname) {
   // POST /api/patients/:id/complete -> imaging finished: discard the request
   if (req.method === 'POST' && parts[3] === 'complete') {
     if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
+    audit.log('imaging.completed', {
+      user: user.username, ip: clientIp(req), patient: patient.id,
+      details: { destination: patient.order.destination },
+    });
     patient.order = null;
     // If EVisionCare no longer lists them, they can go now.
     if (patient.pendingRemoval) patients.delete(patient.id);
@@ -471,12 +517,18 @@ async function handleApi(req, res, pathname) {
       requestedAt: previous ? previous.requestedAt : Date.now(),
       updatedAt: Date.now(),
     };
+    audit.log(previous ? 'imaging.request-changed' : 'imaging.requested', {
+      user: user.username, ip: clientIp(req), patient: patient.id, details: orderSummary(patient.order),
+    });
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
 
   // DELETE /api/patients/:id/order -> cancel the imaging request
   if (req.method === 'DELETE' && parts[3] === 'order') {
+    if (patient.order) {
+      audit.log('imaging.request-cancelled', { user: user.username, ip: clientIp(req), patient: patient.id });
+    }
     patient.order = null;
     if (patient.pendingRemoval) patients.delete(patient.id);
     broadcast();
@@ -488,6 +540,11 @@ async function handleApi(req, res, pathname) {
     if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
     const body = await readJson(req);
     if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'Unknown status.' });
+    if (patient.order.status !== body.status) {
+      audit.log(body.status === 'in-progress' ? 'imaging.started' : 'imaging.returned-to-queue', {
+        user: user.username, ip: clientIp(req), patient: patient.id,
+      });
+    }
     patient.order.status = body.status;
     patient.order.updatedAt = Date.now();
     broadcast();
@@ -525,6 +582,7 @@ async function handleRequest(req, res) {
 }
 
 const accountChanges = auth.loadUsers();
+audit.log('server.start', { user: 'system', details: { accountsCreated: accountChanges.created, accountsRemoved: accountChanges.removed } });
 
 let tlsInfo = null;
 let server;
@@ -602,6 +660,8 @@ server.listen(PORT, HOST, () => {
     console.log(`  Certificate covers: ${[...tlsInfo.hosts.names, ...tlsInfo.hosts.ips].join(', ')}`);
     if (tlsInfo.skipped.length) console.log(`  Not covered (computer was renamed after the CA was made): ${tlsInfo.skipped.join(', ')}`);
     console.log(`  CA certificate: ${tlsInfo.caCertPath}  (or download from ${scheme}://<this computer>:${PORT}/ca.crt)`);
+    console.log(`  Clinic certificate thumbprint: ${tlsInfo.caThumbprint}`);
+    console.log('    (when installing it, Windows shows this same thumbprint; it must match)');
     console.log(`  CA fingerprint (SHA-256): ${tlsInfo.caFingerprint}`);
   } else {
     console.log('HTTPS is OFF (HTTPS=0). Passwords and patient names are not encrypted on the network.');

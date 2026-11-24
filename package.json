@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.js",
     "fake-ext": "node scripts/fake-extension.js",
-    "reset-password": "node scripts/reset-password.js"
+    "reset-password": "node scripts/reset-password.js",
+    "verify-audit": "node scripts/verify-audit.js"
   },
   "engines": {
     "node": ">=18"
