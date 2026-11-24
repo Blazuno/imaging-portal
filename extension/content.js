@@ -15,6 +15,12 @@
 (function () {
   'use strict';
 
+  // Don't run twice in the same page (the background script also adds this
+  // script to eVisionCare tabs that were already open when it was installed).
+  if (window.__mecConnectorAlive && window.__mecConnectorAlive()) return;
+  const alive = () => { try { return !!chrome.runtime.id; } catch { return false; } };
+  window.__mecConnectorAlive = alive;
+
   const SCAN_MS = 5000; // check the grid every 5 s
   const HEARTBEAT_MS = 30000; // resend even if unchanged (e.g. after a portal restart)
 
@@ -107,8 +113,17 @@
   }
 
   /** Updates the cache with the visible page and returns the combined list. */
-  async function readGrid() {
+  /** The dashboard's patient grid, or null if this page doesn't show it. */
+  function findGrid() {
     const grid = document.querySelector('.patient-datagrid');
+    if (grid) return grid;
+    // Fallback in case the class name changes: a datagrid with name + doctor columns.
+    return [...document.querySelectorAll('clr-datagrid, .datagrid-host')]
+      .find((g) => g.querySelector('.column-name') && g.querySelector('.column-drname')) || null;
+  }
+
+  async function readGrid() {
+    const grid = findGrid();
     if (!grid) return null; // not on the dashboard (or not loaded): send nothing
 
     const info = pageInfo(grid);
@@ -160,12 +175,34 @@
     });
   } catch { /* ignore */ }
 
+  // Tell the extension what this page shows, so its popup can explain problems.
+  let lastReport = '';
+  let lastReportAt = 0;
+  function report(found, rows) {
+    // Frames inside the page only report when they hold the patient list.
+    if (!found && window !== window.top) return;
+    const key = `${found}|${rows}`;
+    if (key === lastReport && Date.now() - lastReportAt < HEARTBEAT_MS) return;
+    lastReport = key;
+    lastReportAt = Date.now();
+    chrome.runtime.sendMessage({ type: 'seen', found, rows, page: location.pathname }, () => void chrome.runtime.lastError);
+  }
+
   let busy = false;
+  let timer = null;
+  let observer = null;
   async function scan() {
+    if (!alive()) {
+      // The extension was reloaded or removed: this copy stops.
+      clearInterval(timer);
+      if (observer) observer.disconnect();
+      return;
+    }
     if (busy || !salt) return;
     busy = true;
     try {
       const patients = await readGrid();
+      report(!!patients, patients ? patients.length : 0);
       if (!patients) return;
       const payload = JSON.stringify(patients);
       if (payload === lastPayload && Date.now() - lastSentAt < HEARTBEAT_MS) return;
@@ -178,11 +215,12 @@
   }
 
   // Scan on a timer, and soon after the grid changes.
-  setInterval(scan, SCAN_MS);
+  timer = setInterval(scan, SCAN_MS);
   let debounce = null;
-  new MutationObserver(() => {
+  observer = new MutationObserver(() => {
     clearTimeout(debounce);
     debounce = setTimeout(scan, 800);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   scan();
 })();

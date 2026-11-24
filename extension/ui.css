@@ -6,7 +6,8 @@ label { display: flex; flex-direction: column; gap: .3rem; font-weight: 600; fon
 input, select { font: inherit; font-weight: 400; padding: .45rem .55rem; border: 1px solid #d9dbe3; border-radius: 6px; }
 small { font-weight: 400; color: #676a85; }
 button { font: inherit; padding: .55rem; border: 0; border-radius: 8px; background: #3387c5; color: #fff; cursor: pointer; }
-.msg { margin: 0; font-size: .9rem; }
+.msg { margin: 0 0 .5rem; font-size: .9rem; }
+[hidden] { display: none !important; }
 .msg.ok { color: #2e7d5b; }
 .msg.error { color: #c62828; }
 .popup { width: 280px; padding: 1rem; background: #fff; }

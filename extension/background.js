@@ -18,7 +18,19 @@ async function upgradeSavedUrl() {
     await chrome.storage.local.set({ portalUrl: toHttps(portalUrl) });
   }
 }
-chrome.runtime.onInstalled.addListener(() => { upgradeSavedUrl(); });
+// When the extension is installed or reloaded, eVisionCare tabs that are
+// already open don't get the page script until refreshed. Add it to them now.
+async function addToOpenTabs() {
+  const tabs = await chrome.tabs.query({ url: 'https://miltoneyecare.2on-myevc.com/*' });
+  for (const tab of tabs) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['content.js'] }).catch(() => {});
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  upgradeSavedUrl();
+  addToOpenTabs();
+});
 
 async function settings() {
   await upgradeSavedUrl();
@@ -51,6 +63,15 @@ async function send(patients) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg && msg.type === 'seen') {
+    // What the eVisionCare page shows (no patient data): for the popup.
+    // "Found" and "not found" reports are kept apart: if the dashboard sits
+    // inside another page, the outer page reports "not found" at the same
+    // time the inner one reports "found". The popup prefers a recent "found".
+    const seen = { time: Date.now(), found: !!msg.found, rows: Number(msg.rows) || 0, page: String(msg.page || '').slice(0, 100) };
+    chrome.storage.local.set(seen.found ? { lastFound: seen } : { lastNotFound: seen });
+    return false;
+  }
   if (msg && msg.type === 'sync' && Array.isArray(msg.patients)) {
     send(msg.patients).then(reply);
     return true; // reply asynchronously

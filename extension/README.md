@@ -30,6 +30,11 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
    - **Name order:** leave as **First Last** unless eVisionCare shows "Last First".
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **✓ Sent N patients**.
 
+**Checking it works:** click the extension's icon. The popup shows two lines:
+
+1. **Whether it can see the EVisionCare patient list.** If not, it says why: EVisionCare isn't open, or it's open on a page other than the Dashboard.
+2. **Whether the portal received the list,** or the error if sending failed (portal not running, wrong token, certificate not installed).
+
 **Updating:** after pulling a new version, open `chrome://extensions` and click the extension's reload button. Unpacked extensions don't update by themselves. A portal address saved as `http://…` from before HTTPS is switched to `https://…` automatically.
 
 Only one computer needs the extension: the one that keeps the eVisionCare dashboard open. That could be the front desk or the host computer.
