@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  portalUrl: 'http://localhost:3000', token: '', nameOrder: 'first-last', excludedStatuses: 'Closed', excludedDoctors: 'Rep',
+  portalUrl: 'https://localhost:3000', token: '', nameOrder: 'first-last', excludedStatuses: 'Closed', excludedDoctors: 'Rep',
 };
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');

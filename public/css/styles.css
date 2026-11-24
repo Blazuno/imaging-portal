@@ -466,4 +466,6 @@ button.link-button:hover { text-decoration: underline; filter: none; }
   text-align: left;
   font-size: 0.92rem;
 }
+.auth-help { margin-top: 1.25rem; font-size: 0.8rem; color: var(--muted); }
+.auth-help a { color: var(--mec-blue); }
 .auth-footer { display: flex; justify-content: space-between; margin-top: 1.5rem; }

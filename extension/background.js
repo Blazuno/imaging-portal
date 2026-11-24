@@ -1,8 +1,8 @@
 // Sends the patient list from the eVisionCare tab to the MEC Imaging Portal.
-// (The content script can't do this itself: eVisionCare is HTTPS and the
-// portal is plain HTTP on the clinic network, which the page would block.)
+// (Sent from here rather than from the page itself, so eVisionCare's own
+// security rules don't interfere and the token never touches that page.)
 
-const DEFAULTS = { portalUrl: 'http://localhost:3000', token: '' };
+const DEFAULTS = { portalUrl: 'https://localhost:3000', token: '' };
 
 // Let the content script keep its page cache in session storage
 // (memory only, cleared when the browser closes).
@@ -28,7 +28,7 @@ async function send(patients) {
     status.ok = true;
   } catch (err) {
     status.error = err.message === 'Failed to fetch'
-      ? `Can't reach the portal at ${portalUrl}. Is the server running?`
+      ? `Can't reach the portal at ${portalUrl}. Is the server running, and is the clinic certificate installed on this computer?`
       : err.message;
   }
   await chrome.storage.local.set({ lastSync: status });

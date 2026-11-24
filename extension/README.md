@@ -25,7 +25,7 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and choose this `extension` folder.
 4. Click the extension's icon, then **Options**:
-   - **Portal address:** `http://localhost:3000`, or the host computer's address, e.g. `http://192.168.1.25:3000`. For an address other than localhost, the browser asks once for permission to contact it.
+   - **Portal address:** `https://localhost:3000`, or the host computer's address, e.g. `https://192.168.1.25:3000`. The computer must trust the clinic certificate first (see HTTPS in the main README). For an address other than localhost, the browser asks once for permission to contact it.
    - **Extension token:** the same value as `EXTENSION_TOKEN` on the portal server.
    - **Name order:** leave as **First Last** unless eVisionCare shows "Last First".
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **✓ Sent N patients**.

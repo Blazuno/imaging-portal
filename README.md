@@ -7,7 +7,7 @@ A local web app for Milton Eye Care doctors to request imaging, and for the imag
 Requires Node.js 18+. There are no dependencies to install.
 
 ```bash
-npm start            # http://localhost:3000
+npm start            # https://localhost:3000
 ```
 
 Options (environment variables):
@@ -15,6 +15,33 @@ Options (environment variables):
 - `PORT` (default `3000`)
 - `HOST` (default `localhost`). Set `HOST=0.0.0.0` so other computers in the clinic can connect to the host machine.
 - `EXTENSION_TOKEN`: the shared secret the EVisionCare extension must send. If it isn't set, a random one is generated and printed on every start.
+- `HTTPS` (default on). `HTTPS=0` turns encryption off. Only do that for testing on a single computer.
+- `HTTP_PORT` (optional, e.g. `80`). Plain `http://` visits to this port are redirected to the HTTPS address.
+- `TLS_HOSTS` (optional). Extra names or private IPs to put on the certificate, comma separated.
+
+## HTTPS (encryption)
+
+The portal uses HTTPS (TLS 1.2+), so passwords and patient names are encrypted on the clinic network. Everything stays local:
+
+- **The clinic CA:** on first start, the server creates the clinic's own certificate authority (CA) and a certificate for this computer, in `data/tls/`.
+- **What the certificate covers:** localhost, the computer's name and its private network addresses.
+- **What the CA can vouch for:** it's restricted to local names and private addresses. Even if `data/tls/ca.key` were stolen, it couldn't be used to fake a real website.
+- **Renewal:** the portal's certificate renews itself before it expires, and when the computer's network address changes. Computers don't need to reinstall anything when that happens.
+
+### One-time setup on each clinic computer (Windows)
+
+Browsers will show a "Not secure" warning until the computer trusts the clinic CA.
+
+1. **Get the certificate:** open `https://<host computer>:3000/ca.crt` and click through the warning this one time. The login page also has a "Download the clinic security certificate" link. Or copy `data/tls/ca.crt` from the host computer.
+2. **Check it's the real one:** compare its SHA-256 fingerprint with the one the server prints when it starts. Double-click the file, then **Details**, then **Thumbprint**.
+3. **Install it** in either of these ways:
+   - Double-click the file, then **Install Certificate…**, **Local Machine**, **Place all certificates in the following store**, **Trusted Root Certification Authorities**, **Finish**.
+   - Or, in a Command Prompt run as administrator: `certutil -addstore -f Root MEC-Imaging-Portal-CA.crt`.
+4. Restart Chrome/Edge. The padlock should appear with no warning.
+
+Chrome and Edge use the Windows certificate store, so the EVisionCare extension also needs this on its computer.
+
+**Back up `data/`:** it holds the accounts and the certificates. If you move the server to a new computer, copy the whole folder. If `data/tls/` is lost, a new CA is created and every computer has to install the new one.
 
 ### Testing without EVisionCare
 
@@ -76,8 +103,8 @@ The server reconciles the list each time: new patients are added and existing on
 
 ## Pages
 
-- **Doctor view:** http://localhost:3000/ — request imaging and see the queue.
-- **Imaging room view:** http://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
+- **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
+- **Imaging room view:** https://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
@@ -110,8 +137,10 @@ public/js/tech.js      Imaging room view logic
 public/login.html      Login page
 public/settings.html   Settings (change password)
 auth.js                Accounts, password hashing, sessions
+tls.js                 HTTPS certificates (clinic CA + server certificate)
 scripts/reset-password.js  Reset an account to the default password
 data/users.json        Accounts (created on first start, not in git)
+data/tls/              HTTPS certificates and keys (created on first start, not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 extension/             The EVisionCare browser extension
 ```
@@ -122,5 +151,4 @@ Patient data is held **in memory only**. Nothing is written to disk. The imaging
 
 ## Not built yet (from the proposal)
 
-- HTTPS/TLS. Until this is added, passwords and patient names travel unencrypted over the clinic network, so this should come next if other computers connect over the network.
 - Audit logging (s.10.1)

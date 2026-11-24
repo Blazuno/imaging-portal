@@ -8,12 +8,17 @@
 // The only file written is data/users.json (accounts with hashed passwords).
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const auth = require('./auth');
+const certs = require('./tls');
 
 const HOST = process.env.HOST || 'localhost';
+// HTTPS is on unless HTTPS=0. HTTP_PORT (optional) redirects plain http:// visits.
+const USE_HTTPS = process.env.HTTPS !== '0';
+const HTTP_PORT = Number(process.env.HTTP_PORT) || 0;
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY_BYTES = 64 * 1024;
@@ -269,6 +274,18 @@ function redirect(res, location) {
 
 /** Decides whether a page request may be served, or where to send the user instead. */
 function servePage(req, res, pathname) {
+  // The clinic CA certificate, so each computer can download and trust it.
+  // (It's a public certificate; the private key never leaves data/tls.)
+  if (pathname === '/ca.crt' && USE_HTTPS) {
+    return fs.readFile(certs.FILES.caCert, (err, data) => {
+      if (err) return res.writeHead(404).end('Not found');
+      res.writeHead(200, {
+        'Content-Type': 'application/x-x509-ca-cert',
+        'Content-Disposition': 'attachment; filename="MEC-Imaging-Portal-CA.crt"',
+      });
+      res.end(data);
+    });
+  }
   if (PUBLIC_PATHS.has(pathname)) {
     // Already logged in? Skip the login page.
     if ((pathname === '/login' || pathname === '/login.html') && auth.sessionFromRequest(req)) return redirect(res, '/');
@@ -479,8 +496,9 @@ function sameOrigin(req) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   const { pathname } = new URL(req.url, 'http://localhost');
+  if (USE_HTTPS) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -492,12 +510,51 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, err.status || 500, { error: err.status ? err.message : 'Server error.' });
     if (!err.status) console.error(err);
   }
-});
+}
 
 const accountChanges = auth.loadUsers();
 
+let tlsInfo = null;
+let server;
+if (USE_HTTPS) {
+  tlsInfo = certs.ensureCertificates();
+  server = https.createServer({ key: tlsInfo.key, cert: tlsInfo.cert, minVersion: 'TLSv1.2' }, handleRequest);
+  // Check daily: renew before expiry, or if this computer's address changed.
+  setInterval(() => {
+    try {
+      const next = certs.ensureCertificates();
+      if (next.renewed) {
+        server.setSecureContext({ key: next.key, cert: next.cert });
+        console.log(`HTTPS certificate renewed (${next.renewed}).`);
+      }
+    } catch (err) {
+      console.error('Certificate renewal failed:', err.message);
+    }
+  }, 24 * 3600 * 1000).unref();
+
+  if (HTTP_PORT) {
+    http.createServer((req, res) => {
+      const host = String(req.headers.host || 'localhost').replace(/:\d+$/, '');
+      res.writeHead(301, { Location: `https://${host}:${PORT}${req.url}` }).end();
+    }).listen(HTTP_PORT, HOST);
+  }
+} else {
+  server = http.createServer(handleRequest);
+}
+
 server.listen(PORT, HOST, () => {
-  console.log(`MEC Imaging Portal running at http://${HOST}:${PORT}`);
+  const scheme = USE_HTTPS ? 'https' : 'http';
+  console.log(`MEC Imaging Portal running at ${scheme}://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
+  if (tlsInfo) {
+    if (tlsInfo.created) console.log('Created the clinic HTTPS certificate authority. Install it on each computer (see README).');
+    if (tlsInfo.renewed) console.log(`HTTPS certificate issued (${tlsInfo.renewed}).`);
+    console.log(`  Covers: ${[...tlsInfo.hosts.names, ...tlsInfo.hosts.ips].join(', ')}`);
+    if (tlsInfo.skipped.length) console.log(`  Not covered (computer was renamed after the CA was made): ${tlsInfo.skipped.join(', ')}`);
+    console.log(`  CA certificate: ${tlsInfo.caCertPath}  (or download from ${scheme}://<this computer>:${PORT}/ca.crt)`);
+    console.log(`  CA fingerprint (SHA-256): ${tlsInfo.caFingerprint}`);
+  } else {
+    console.log('HTTPS is OFF (HTTPS=0). Passwords and patient names are not encrypted on the network.');
+  }
   if (!process.env.EXTENSION_TOKEN) console.log(`Extension token (set EXTENSION_TOKEN to fix it): ${EXTENSION_TOKEN}`);
   if (accountChanges.removed.length) console.log(`Removed accounts: ${accountChanges.removed.join(', ')}`);
   if (accountChanges.created.length) {

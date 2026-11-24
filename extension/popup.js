@@ -1,6 +1,6 @@
 const statusEl = document.getElementById('status');
 chrome.storage.local.get(['lastSync', 'portalUrl'], ({ lastSync, portalUrl }) => {
-  document.getElementById('open-portal').href = portalUrl || 'http://localhost:3000';
+  document.getElementById('open-portal').href = portalUrl || 'https://localhost:3000';
   if (!lastSync) return;
   const when = new Date(lastSync.time).toLocaleTimeString();
   if (lastSync.ok) {

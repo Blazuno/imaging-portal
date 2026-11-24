@@ -2,10 +2,16 @@
 // Sends a made-up patient list to the portal every few seconds, adding and
 // removing patients over time the way a real clinic day would.
 //
-//   EXTENSION_TOKEN=dev npm start           (terminal 1)
+//   EXTENSION_TOKEN=dev npm start           (terminal 1; start it first so the certificate exists)
 //   EXTENSION_TOKEN=dev npm run fake-ext    (terminal 2)
 
-const URL_ = process.env.PORTAL_URL || 'http://localhost:3000';
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+
+const URL_ = process.env.PORTAL_URL || 'https://localhost:3000';
+// Trust the clinic CA that the server created (data/tls/ca.crt).
+const CA_FILE = path.join(__dirname, '..', 'data', 'tls', 'ca.crt');
 const TOKEN = process.env.EXTENSION_TOKEN;
 const INTERVAL_MS = Number(process.env.INTERVAL_MS) || 5000;
 
@@ -39,6 +45,26 @@ function tick() {
   }
 }
 
+/** POST JSON over http or https (trusting the clinic CA for https). */
+function post(url, data) {
+  const u = new URL(url);
+  const lib = u.protocol === 'https:' ? https : require('http');
+  const options = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Extension-Token': TOKEN, 'Content-Length': Buffer.byteLength(data) },
+  };
+  if (u.protocol === 'https:' && fs.existsSync(CA_FILE)) options.ca = fs.readFileSync(CA_FILE);
+  return new Promise((resolve, reject) => {
+    const req = lib.request(u, options, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    req.on('error', reject);
+    req.end(data);
+  });
+}
+
 async function send() {
   const patients = roster.map((p) => ({
     ref: p.ref,
@@ -46,12 +72,8 @@ async function send() {
     doctor: p.doctor,
   }));
   try {
-    const res = await fetch(`${URL_}/api/extension/patients`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': TOKEN },
-      body: JSON.stringify({ patients }),
-    });
-    const body = await res.json();
+    const res = await post(`${URL_}/api/extension/patients`, JSON.stringify({ patients }));
+    const body = JSON.parse(res.body || '{}');
     console.log(new Date().toLocaleTimeString(), res.status, `${patients.length} sent`, body.error || '');
   } catch (err) {
     console.log('Portal not reachable:', err.message);
