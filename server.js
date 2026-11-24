@@ -34,8 +34,8 @@ const STATUSES = ['queued', 'in-progress'];
 // ---------------------------------------------------------------------------
 /**
  * Patients come from the EVisionCare extension (see syncFromExtension).
- * @type {Map<string, {id:string, ref:string, name:string, caseStatus:string,
- *   addedAt:number, order:object|null, completedAt:number|null}>}
+ * @type {Map<string, {id:string, ref:string, name:string,
+ *   addedAt:number, order:object|null, pendingRemoval:boolean}>}
  */
 const patients = new Map();
 
@@ -72,19 +72,17 @@ function syncFromExtension(list) {
     const ref = cleanText(raw.ref, 100) || `name:${name.toLowerCase()}`;
     if (seen.has(ref)) continue;
     seen.add(ref);
-    const caseStatus = cleanText(raw.caseStatus, 40);
 
     const existing = byRef.get(ref);
     if (existing) {
-      if (existing.name !== name || existing.caseStatus !== caseStatus) {
+      if (existing.name !== name) {
         existing.name = name;
-        existing.caseStatus = caseStatus;
         changed = true;
       }
     } else {
       const patient = {
-        id: newId(), ref, name, caseStatus, addedAt: Date.now(),
-        order: null, completedAt: null, pendingRemoval: false,
+        id: newId(), ref, name, addedAt: Date.now(),
+        order: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
       changed = true;
@@ -264,7 +262,7 @@ async function handleApi(req, res, pathname) {
   // GET /api/state
   if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshot());
 
-  // POST /api/extension/patients  { patients: [{ name, caseStatus, ref }] }
+  // POST /api/extension/patients  { patients: [{ name, ref }] }
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -302,7 +300,6 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && parts[3] === 'complete') {
     if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
     patient.order = null;
-    patient.completedAt = Date.now();
     // If EVisionCare no longer lists them, they can go now.
     if (patient.pendingRemoval) patients.delete(patient.id);
     broadcast();

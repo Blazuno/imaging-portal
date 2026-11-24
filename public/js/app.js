@@ -175,10 +175,10 @@
     const queuePos = new Map();
     queue.filter((p) => p.order.status === 'queued').forEach((p, i) => queuePos.set(p.id, i + 1));
 
-    // ---- Left: patient list (in queue first, then newest arrivals, then done)
+    // ---- Left: patient list (in queue first, then newest arrivals)
     const list = $('patient-list');
     list.replaceChildren();
-    const rank = (p) => (p.order ? 0 : p.completedAt ? 2 : 1);
+    const rank = (p) => (p.order ? 0 : 1);
     const queueIndex = new Map(queue.map((p, i) => [p.id, i]));
     const sorted = [...state.patients].sort((a, b) =>
       rank(a) - rank(b) ||
@@ -196,10 +196,7 @@
         status
           ? el('span', { class: `badge badge-${status}`,
               textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
-          : p.completedAt
-            ? el('span', { class: 'badge badge-done', textContent: '✓ Imaging done' })
-            : null));
-      if (p.caseStatus) item.append(el('div', { class: 'case-status', textContent: p.caseStatus }));
+          : null));
       list.append(item);
     }
 

@@ -15,16 +15,16 @@ if (!TOKEN) {
 }
 
 const NAMES = ['Jane D.', 'Sam K.', 'Priya S.', 'Omar H.', 'Lucy W.', 'Mateo R.', 'Grace L.', 'Ahmed N.'];
-const STATUSES = ['Checked in', 'Pretest', 'In exam', 'Ready for imaging'];
+const STEPS = 4; // how many updates a patient stays before leaving (roughly)
 
 // Each simulated patient: { ref, name, step }
-let roster = NAMES.slice(0, 4).map((name, i) => ({ ref: `case-${i + 1}`, name, step: i % STATUSES.length }));
+let roster = NAMES.slice(0, 4).map((name, i) => ({ ref: `case-${i + 1}`, name, step: i % STEPS }));
 let nextRef = roster.length + 1;
 
 function tick() {
   // Move everyone along; patients past the last step leave the clinic.
   roster.forEach((p) => { if (Math.random() < 0.3) p.step += 1; });
-  roster = roster.filter((p) => p.step < STATUSES.length + 2);
+  roster = roster.filter((p) => p.step < STEPS + 2);
   // Occasionally someone new checks in.
   if (Math.random() < 0.4 && roster.length < 8) {
     roster.push({ ref: `case-${nextRef}`, name: NAMES[(nextRef - 1) % NAMES.length], step: 0 });
@@ -36,7 +36,6 @@ async function send() {
   const patients = roster.map((p) => ({
     ref: p.ref,
     name: p.name,
-    caseStatus: STATUSES[Math.min(p.step, STATUSES.length - 1)],
   }));
   try {
     const res = await fetch(`${URL_}/api/extension/patients`, {

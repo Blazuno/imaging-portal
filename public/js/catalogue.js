@@ -54,6 +54,7 @@
           },
           { id: 'neuro-full-120', label: 'Neuro Full 120' },
           { id: 'binocular-esterman', label: 'Binocular Esterman' },
+          { id: 'monocular-esterman', label: 'Monocular Esterman' },
         ],
       },
       {

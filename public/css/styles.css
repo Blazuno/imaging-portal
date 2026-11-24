@@ -280,8 +280,6 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: var(--mec-navy); }
 
 /* ---------------- Patient list ---------------- */
 .patient-search { width: 100%; margin-bottom: 1rem; }
-.case-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.15rem; }
-.badge-done { background: var(--done-soft); color: var(--done); }
 .patient-list > li.empty { cursor: default; }
 
 .patient-list { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }

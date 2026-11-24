@@ -36,11 +36,10 @@ POST /api/extension/patients
 X-Extension-Token: <EXTENSION_TOKEN>
 Content-Type: application/json
 
-{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane D.", "caseStatus": "Pretest" } ] }
+{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane D." } ] }
 ```
 
 - `name`: first name and last initial only.
-- `caseStatus`: optional; shown under the name.
 - `ref`: optional but recommended. It is any value that stays the same for the patient during the visit, so two patients with the same name aren't mixed up. If it is missing, the name is used.
 
 The server reconciles the list each time: new patients are added and existing ones are updated. Patients missing from the list are removed, unless they still have an imaging request open; they stay until imaging is marked complete.
@@ -55,11 +54,11 @@ Both views update live, filter by machine, and let staff reorder the waiting pat
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
-- **Left:** patient list supplied by the EVisionCare extension (first name and last initial, plus case status), with a search box and each patient's queue position.
+- **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
 - **Right:** imaging request for the selected patient:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions
-  - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, written instructions
+  - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, Monocular Esterman, written instructions
   - **AR:** Autorefractor
   - **MYAH:** MYAH
   - Every test has an optional **time**
