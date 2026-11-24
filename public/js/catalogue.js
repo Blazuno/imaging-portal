@@ -75,7 +75,6 @@
       { id: 'see-after', label: 'See after' },
       { id: 'checkout', label: 'Checkout' },
     ],
-    doctors: ['Dr. Delos Santos', 'Dr. Grewal', 'Dr. Khan', 'Dr. Lesage', 'Dr. Ohri'],
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = CATALOGUE;

@@ -17,6 +17,11 @@
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
             <a href="/tech" class="view-link">Imaging room view →</a>
+            <span class="user-box">
+                <strong id="user-name"></strong>
+                <a href="/settings" class="view-link">Settings</a>
+                <button type="button" id="logout" class="link-button">Log out</button>
+            </span>
             <span id="connection" class="conn conn-off">Connecting…</span>
         </div>
     </header>
@@ -52,10 +57,7 @@
             <form id="order-form" class="order-form" hidden>
                 <div class="order-head">
                     <h2>Imaging for <span id="order-patient"></span></h2>
-                    <label class="doctor">
-                        Requested by
-                        <select id="doctor"></select>
-                    </label>
+                    <span class="doctor">Requested by <strong id="order-doctor"></strong></span>
                 </div>
 
                 <div id="sections" class="sections"></div>

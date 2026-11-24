@@ -16,7 +16,12 @@
         <div class="topbar-stats">
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
-            <a href="/" class="view-link">Doctor view →</a>
+            <a href="/" class="view-link" data-role="doctor" hidden>Doctor view →</a>
+            <span class="user-box">
+                <strong id="user-name"></strong>
+                <a href="/settings" class="view-link">Settings</a>
+                <button type="button" id="logout" class="link-button">Log out</button>
+            </span>
             <span id="connection" class="conn conn-off">Connecting…</span>
         </div>
     </header>

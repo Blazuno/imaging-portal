@@ -5,11 +5,13 @@
 //
 // PHIPA note: all patient data lives in memory only. Nothing is written to disk,
 // and a patient is discarded as soon as their imaging is marked complete.
+// The only file written is data/users.json (accounts with hashed passwords).
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const auth = require('./auth');
 
 const HOST = process.env.HOST || 'localhost';
 const PORT = Number(process.env.PORT) || 3000;
@@ -111,16 +113,27 @@ function tokenMatches(value) {
 // ---------------------------------------------------------------------------
 // Live updates (SSE)
 // ---------------------------------------------------------------------------
-const clients = new Set();
+const clients = new Map(); // response -> session token
 
 function broadcast() {
   const payload = `data: ${JSON.stringify(snapshot())}\n\n`;
-  for (const res of clients) res.write(payload);
+  for (const res of clients.keys()) res.write(payload);
+}
+
+/** Closes the live streams belonging to the given (ended) sessions. */
+function closeStreams(tokens) {
+  const ended = new Set(tokens);
+  for (const [res, token] of clients) {
+    if (ended.has(token)) {
+      res.end();
+      clients.delete(res);
+    }
+  }
 }
 
 // Keep idle connections alive through proxies.
 setInterval(() => {
-  for (const res of clients) res.write(': ping\n\n');
+  for (const res of clients.keys()) res.write(': ping\n\n');
 }, 25000).unref();
 
 // ---------------------------------------------------------------------------
@@ -171,11 +184,7 @@ function sanitizeOrder(raw) {
   const destination = DESTINATIONS.includes(raw.destination) ? raw.destination : null;
   if (!destination) throw new Error('Choose where to send the patient afterwards.');
 
-  return {
-    sections,
-    destination,
-    doctor: cleanText(raw.doctor, 60),
-  };
+  return { sections, destination };
 }
 
 // ---------------------------------------------------------------------------
@@ -219,8 +228,36 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
+// Files anyone can load without logging in (the login page and what it needs).
+const PUBLIC_PATHS = new Set(['/login', '/login.html', '/js/login.js', '/css/styles.css', '/img/mec-logo.png']);
+
+function redirect(res, location) {
+  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' }).end();
+}
+
+/** Decides whether a page request may be served, or where to send the user instead. */
+function servePage(req, res, pathname) {
+  if (PUBLIC_PATHS.has(pathname)) {
+    // Already logged in? Skip the login page.
+    if ((pathname === '/login' || pathname === '/login.html') && auth.sessionFromRequest(req)) return redirect(res, '/');
+    return serveStatic(req, res, pathname);
+  }
+  const session = auth.sessionFromRequest(req);
+  const isPage = pathname === '/' || pathname.endsWith('.html') || !path.extname(pathname);
+  if (!session) {
+    if (isPage) return redirect(res, '/login');
+    return res.writeHead(401, { 'Content-Type': 'text/plain' }).end('Login required');
+  }
+  const { user } = session;
+  const page = pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
+  if (isPage && user.mustChangePassword && page !== '/settings') return redirect(res, '/settings');
+  // The co-op account only uses the imaging room page.
+  if (isPage && user.role === 'tech' && page === '/') return redirect(res, '/tech');
+  return serveStatic(req, res, pathname);
+}
+
 function serveStatic(req, res, pathname) {
-  const aliases = { '/': 'index.html', '/tech': 'tech.html' };
+  const aliases = { '/': 'index.html', '/tech': 'tech.html', '/login': 'login.html', '/settings': 'settings.html' };
   const rel = aliases[pathname] || decodeURIComponent(pathname).replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep)) {
@@ -246,22 +283,6 @@ function serveStatic(req, res, pathname) {
 async function handleApi(req, res, pathname) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
-  // GET /api/events  -> live stream
-  if (req.method === 'GET' && parts[1] === 'events') {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-store',
-      Connection: 'keep-alive',
-    });
-    res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
-    clients.add(res);
-    req.on('close', () => clients.delete(res));
-    return;
-  }
-
-  // GET /api/state
-  if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshot());
-
   // POST /api/extension/patients  { patients: [{ name, ref }] }
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
@@ -275,6 +296,66 @@ async function handleApi(req, res, pathname) {
     if (syncFromExtension(body.patients)) broadcast();
     return sendJson(res, 200, { ok: true, count: patients.size });
   }
+
+  // ---- Everything below needs a logged-in user ----------------------------
+
+  // Reject state-changing requests sent from other websites.
+  if (req.method !== 'GET' && !sameOrigin(req)) return sendJson(res, 403, { error: 'Cross-site request blocked.' });
+
+  // POST /api/login  { username, password }
+  if (req.method === 'POST' && parts[1] === 'login') {
+    const body = await readJson(req);
+    const result = auth.login(body.username, body.password, req.socket.remoteAddress);
+    if (result.error) return sendJson(res, result.status, { error: result.error });
+    const token = auth.createSession(result.user.username);
+    res.setHeader('Set-Cookie', auth.sessionCookie(token, !!req.socket.encrypted));
+    return sendJson(res, 200, { user: auth.publicUser(result.user) });
+  }
+
+  const session = auth.sessionFromRequest(req);
+  if (!session) return sendJson(res, 401, { error: 'Please log in.', loginRequired: true });
+  const { user } = session;
+
+  // POST /api/logout
+  if (req.method === 'POST' && parts[1] === 'logout') {
+    auth.endSession(session.token);
+    closeStreams([session.token]);
+    res.setHeader('Set-Cookie', auth.clearCookie());
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // GET /api/me
+  if (req.method === 'GET' && parts[1] === 'me') return sendJson(res, 200, { user: auth.publicUser(user) });
+
+  // POST /api/password  { current, next }
+  if (req.method === 'POST' && parts[1] === 'password') {
+    const body = await readJson(req);
+    const error = auth.changePassword(user.username, body.current, body.next);
+    if (error) return sendJson(res, 400, { error });
+    // Log this account out on every other computer.
+    closeStreams(auth.endUserSessions(user.username, session.token));
+    return sendJson(res, 200, { user: auth.publicUser(user) });
+  }
+
+  if (user.mustChangePassword) {
+    return sendJson(res, 403, { error: 'Please change your password first.', mustChangePassword: true });
+  }
+
+  // GET /api/events  -> live stream
+  if (req.method === 'GET' && parts[1] === 'events') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+    });
+    res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+    clients.set(res, session.token);
+    req.on('close', () => clients.delete(res));
+    return;
+  }
+
+  // GET /api/state
+  if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshot());
 
   // PUT /api/queue  { ids: [...] }  -> reorder waiting patients.
   // `ids` may be a subset (e.g. one machine's tab): those patients are
@@ -306,6 +387,10 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // Requesting or cancelling imaging is for doctors only.
+  const doctorOnly = (req.method === 'PUT' || req.method === 'DELETE') && parts[3] === 'order';
+  if (doctorOnly && user.role !== 'doctor') return sendJson(res, 403, { error: 'Only doctors can request imaging.' });
+
   // PUT /api/patients/:id/order  -> create or replace the imaging request
   if (req.method === 'PUT' && parts[3] === 'order') {
     const body = await readJson(req);
@@ -318,6 +403,7 @@ async function handleApi(req, res, pathname) {
     const previous = patient.order;
     patient.order = {
       ...order,
+      doctor: user.displayName,
       status: previous ? previous.status : 'queued',
       position: previous ? previous.position : nextPosition++,
       requestedAt: previous ? previous.requestedAt : Date.now(),
@@ -349,19 +435,39 @@ async function handleApi(req, res, pathname) {
   return sendJson(res, 405, { error: 'Method not allowed.' });
 }
 
+/** True if the request has no Origin header or it matches this server. */
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   try {
     if (pathname.startsWith('/api/')) return await handleApi(req, res, pathname);
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Method not allowed.' });
-    serveStatic(req, res, pathname);
+    servePage(req, res, pathname);
   } catch (err) {
     if (!res.headersSent) sendJson(res, err.status || 500, { error: err.status ? err.message : 'Server error.' });
     if (!err.status) console.error(err);
   }
 });
 
+const newAccounts = auth.loadUsers();
+
 server.listen(PORT, HOST, () => {
   console.log(`MEC Imaging Portal running at http://${HOST}:${PORT}`);
   if (!process.env.EXTENSION_TOKEN) console.log(`Extension token (set EXTENSION_TOKEN to fix it): ${EXTENSION_TOKEN}`);
+  if (newAccounts.length) {
+    console.log(`New accounts: ${newAccounts.join(', ')}`);
+    console.log(`Their first password is "${auth.DEFAULT_PASSWORD}"; each must change it on first login.`);
+  }
 });

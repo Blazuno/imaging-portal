@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEC Imaging Portal – Settings</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="auth-page">
+    <main class="auth-card wide">
+        <img src="img/mec-logo.png" alt="Milton Eye Care" class="auth-logo">
+        <h1>Settings</h1>
+        <p class="account-line">Logged in as <strong id="user-name"></strong> (<span id="user-username"></span>)</p>
+
+        <div id="must-change" class="notice" hidden>
+            Welcome! Please replace the default password with your own before continuing.
+        </div>
+
+        <form id="password-form">
+            <h2>Change password</h2>
+            <label>
+                Current password
+                <input name="current" type="password" autocomplete="current-password" required>
+            </label>
+            <label>
+                New password
+                <input name="next" type="password" autocomplete="new-password" minlength="8" required>
+                <small>At least 8 characters.</small>
+            </label>
+            <label>
+                Confirm new password
+                <input name="confirm" type="password" autocomplete="new-password" minlength="8" required>
+            </label>
+            <p id="password-error" class="form-error" role="alert"></p>
+            <p id="password-ok" class="form-ok" role="status"></p>
+            <button type="submit">Save new password</button>
+        </form>
+
+        <div class="auth-footer">
+            <a id="back-link" href="/" class="view-link" hidden>← Back to portal</a>
+            <button type="button" id="logout" class="link-button">Log out</button>
+        </div>
+    </main>
+    <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/settings.js"></script>
+</body>
+</html>

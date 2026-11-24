@@ -55,8 +55,28 @@
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.loginRequired) { location.href = '/login'; throw new Error(data.error); }
+    if (res.status === 403 && data.mustChangePassword) { location.href = '/settings'; throw new Error(data.error); }
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
+  }
+
+  /**
+   * Loads the logged-in user and fills the header: their name, plus the
+   * Settings and Log out controls. Elements are optional.
+   */
+  async function initHeader() {
+    const { user } = await api('GET', '/api/me');
+    const name = $('user-name');
+    if (name) name.textContent = user.displayName;
+    const logout = $('logout');
+    if (logout) {
+      logout.addEventListener('click', async () => {
+        try { await api('POST', '/api/logout'); } finally { location.href = '/login'; }
+      });
+    }
+    document.querySelectorAll('[data-role]').forEach((n) => { n.hidden = n.dataset.role !== user.role; });
+    return user;
   }
 
   /** Opens the live update stream and calls onSnapshot with every new state. */
@@ -65,7 +85,13 @@
     const source = new EventSource('/api/events');
     source.onopen = () => { conn.textContent = 'Live'; conn.className = 'conn conn-on'; };
     source.onmessage = (e) => onSnapshot(JSON.parse(e.data));
-    source.onerror = () => { conn.textContent = 'Reconnecting…'; conn.className = 'conn conn-off'; };
+    source.onerror = () => {
+      conn.textContent = 'Reconnecting…';
+      conn.className = 'conn conn-off';
+      // If the session ended (logged out elsewhere, password changed, server
+      // restarted), api() sends the user to the login page.
+      api('GET', '/api/me').catch(() => {});
+    };
   }
 
   /** Patients with a request: in imaging first, then waiting in queue order. */
@@ -300,7 +326,7 @@
   }
 
   window.MEC = {
-    $, el, api, store, connect, sectionById, destinationLabel,
+    $, el, api, store, initHeader, connect, sectionById, destinationLabel,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
   };
 })();

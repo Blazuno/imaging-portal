@@ -2,20 +2,14 @@
 (function () {
   'use strict';
 
-  const { $, el, api, store, sectionById, queueOrder } = window.MEC;
+  const { $, el, api, sectionById, queueOrder } = window.MEC;
 
-  const state = { patients: [], selectedId: null };
-  const DOCTOR_KEY = 'mec-imaging-doctor';
+  const state = { patients: [], selectedId: null, me: null };
 
   // ---------------------------------------------------------------------
   // Build the order form from the catalogue (once)
   // ---------------------------------------------------------------------
   function buildForm() {
-    const doctorSelect = $('doctor');
-    doctorSelect.append(el('option', { value: '', textContent: '— Select doctor —' }));
-    for (const d of CATALOGUE.doctors) doctorSelect.append(el('option', { value: d, textContent: d }));
-    doctorSelect.value = store(DOCTOR_KEY) || '';
-    doctorSelect.addEventListener('change', () => store(DOCTOR_KEY, doctorSelect.value));
 
     const container = $('sections');
     for (const section of CATALOGUE.sections) {
@@ -80,7 +74,7 @@
   // Read the form into the shape the server expects.
   function readForm() {
     const form = $('order-form');
-    const order = { sections: {}, destination: form.destination.value, doctor: $('doctor').value };
+    const order = { sections: {}, destination: form.destination.value };
     for (const section of CATALOGUE.sections) {
       const s = { tests: {} };
       for (const test of section.tests) {
@@ -116,7 +110,8 @@
     form.querySelectorAll('input[name="destination"]').forEach((r) => {
       r.checked = order ? r.value === order.destination : false;
     });
-    if (order?.doctor) $('doctor').value = order.doctor;
+    // The server records whoever sends or updates the request.
+    $('order-doctor').textContent = state.me ? state.me.displayName : '';
     $('form-error').textContent = '';
     $('submit-order').textContent = order ? 'Update request' : 'Send to imaging';
     $('cancel-order').hidden = !order;
@@ -243,5 +238,8 @@
 
   buildForm();
   renderList();
-  MEC.connect(applySnapshot);
+  MEC.initHeader().then((me) => {
+    state.me = me;
+    MEC.connect(applySnapshot);
+  }).catch(() => { /* api() redirects to login */ });
 })();

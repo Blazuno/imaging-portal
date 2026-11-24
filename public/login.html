@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEC Imaging Portal – Log in</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="auth-page">
+    <main class="auth-card">
+        <img src="img/mec-logo.png" alt="Milton Eye Care" class="auth-logo">
+        <h1>Imaging Portal</h1>
+        <form id="login-form" autocomplete="on">
+            <label>
+                Username
+                <input id="username" name="username" type="text" autocomplete="username"
+                       autocapitalize="none" spellcheck="false" required autofocus>
+            </label>
+            <label>
+                Password
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </label>
+            <p id="login-error" class="form-error" role="alert"></p>
+            <button type="submit" id="login-submit">Log in</button>
+        </form>
+    </main>
+    <script src="js/login.js"></script>
+</body>
+</html>

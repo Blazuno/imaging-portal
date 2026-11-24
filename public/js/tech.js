@@ -29,5 +29,7 @@
   }
 
   render();
-  MEC.connect((data) => { patients = data.patients; render(); });
+  MEC.initHeader().then(() => {
+    MEC.connect((data) => { patients = data.patients; render(); });
+  }).catch(() => { /* api() redirects to login */ });
 })();

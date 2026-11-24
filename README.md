@@ -27,6 +27,25 @@ EXTENSION_TOKEN=dev npm run fake-ext # terminal 2
 
 On Windows PowerShell, use `$env:EXTENSION_TOKEN="dev"; npm start` instead.
 
+## Accounts and logins
+
+Everyone logs in. The accounts are created automatically the first time the server starts:
+
+| Username | Who | Can use |
+|---|---|---|
+| `delossantos`, `grewal`, `khan`, `lesage`, `ohri` | Doctors | Doctor view (request imaging) and imaging room view |
+| `coop` | Imaging technicians | Imaging room view only (acknowledge, complete, reorder) |
+
+- **First login:** every account starts with the password `changeme` (set `DEFAULT_PASSWORD` to use a different one). The first time someone logs in, they must choose their own password before they can do anything else.
+- **Changing a password later:** click **Settings** in the header. This logs that account out on every other computer.
+- **Forgotten password:** on the host computer, run `npm run reset-password -- khan` (any username), then restart the server. That account goes back to the default password and must change it at next login.
+- **Requests are signed automatically:** the doctor's name on a request comes from whoever is logged in.
+- **Storage:** passwords are stored only as salted scrypt hashes in `data/users.json`, never in plain text. That file is excluded from git. Back it up if you move the server to another computer.
+- **Sessions:** sessions last 12 hours, and restarting the server logs everyone out.
+- **Wrong passwords:** after 5 wrong attempts, that username is locked for a minute on that computer.
+
+To add an account, add a line to `SEED_ACCOUNTS` in `auth.js` and restart the server.
+
 ## Extension API
 
 The extension sends the **full current list** of clinic patients whenever it changes (or on a timer):
@@ -77,16 +96,20 @@ public/js/catalogue.js Imaging options, doctors, destinations (edit this to chan
 public/js/common.js    Shared helpers and the queue component (tabs, reorder, arrows)
 public/js/app.js       Doctor view logic
 public/js/tech.js      Imaging room view logic
+public/login.html      Login page
+public/settings.html   Settings (change password)
+auth.js                Accounts, password hashing, sessions
+scripts/reset-password.js  Reset an account to the default password
+data/users.json        Accounts (created on first start, not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 ```
 
 ## Privacy (PHIPA)
 
-All data is held **in memory only**. Nothing is written to disk. The imaging request is discarded when it is marked complete, and the patient is discarded when EVisionCare no longer lists them. Restarting the server clears everything.
+Patient data is held **in memory only**. Nothing is written to disk. The imaging request is discarded when it is marked complete, and the patient is discarded when EVisionCare no longer lists them. Restarting the server clears everything.
 
 ## Not built yet (from the proposal)
 
-- User login with a password for each user
-- HTTPS/TLS
+- HTTPS/TLS. Until this is added, passwords and patient names travel unencrypted over the clinic network, so this should come next if other computers connect over the network.
 - The EVisionCare extension itself. The server side is ready (see Extension API); the extension still needs to read the names from EVisionCare's screen.
 - Audit logging (s.10.1)
