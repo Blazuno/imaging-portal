@@ -12,14 +12,19 @@ const ago = (t) => {
   return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
 };
 
-const keys = ['lastSync', 'lastFound', 'lastNotFound', 'portalUrl', 'token'];
-chrome.storage.local.get(keys, ({ lastSync, lastFound, lastNotFound, portalUrl, token }) => {
+const keys = ['lastSync', 'lastFound', 'lastNotFound', 'portalUrl', 'token', 'cachedList'];
+chrome.storage.local.get(keys, ({ lastSync, lastFound, lastNotFound, portalUrl, token, cachedList }) => {
   document.getElementById('open-portal').href = portalUrl || 'https://localhost:3000';
   const recent = (s) => s && Date.now() - s.time < 40000;
   const lastSeen = recent(lastFound) ? lastFound : [lastFound, lastNotFound].filter(Boolean).sort((a, b) => b.time - a.time)[0];
 
   // 1. Is the eVisionCare dashboard being read?
-  if (!lastSeen || Date.now() - lastSeen.time > 2 * 60 * 1000) {
+  const holding = cachedList && cachedList.day === new Date().toDateString();
+  if (holding && !recent(lastFound)) {
+    const n = cachedList.patients.length;
+    show(seenEl, `Holding the last list of ${n} patient${n === 1 ? '' : 's'} (read ${ago(cachedList.time)}). `
+      + 'It updates again when the eVisionCare dashboard is back on screen.', 'ok');
+  } else if (!lastSeen || Date.now() - lastSeen.time > 2 * 60 * 1000) {
     show(seenEl, 'Not seeing eVisionCare right now. Open the eVisionCare dashboard in this browser. '
       + 'If it is already open, refresh that tab (F5).', 'error');
   } else if (!lastSeen.found) {

@@ -39,9 +39,11 @@
     // Default: page 1 of 27 (made-up patients).
     const FIRST = ['Alex', 'Bea', 'Carl', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivan', 'Jo', 'Kai', 'Lia', 'Max', 'Nia', 'Oto', 'Pia', 'Quin', 'Rae', 'Sol', 'Tia', 'Uma', 'Vic', 'Wes', 'Xia', 'Yan', 'Zed', 'Ace'];
     const DRS = ['Dr. Keren', 'Dr. Alisa', 'Dr. Anamika', 'Rep'];
+    // Appointment dates look like "Nov 24 09:00 AM"; use today's date.
+    window.TODAY = `${new Date().toLocaleString('en-US', { month: 'short' })} ${new Date().getDate()}`;
     window.ALL = FIRST.map((f, i) => ({
       name: `${f} Testperson${String.fromCharCode(65 + (i % 26))}`.replace(/Testperson(.)/, (m, c) => `${c}tester`),
-      app: `Nov 24 ${String(9 + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')} AM`,
+      app: `${TODAY} ${String(9 + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')} AM`,
       dr: DRS[i % DRS.length],
       status: i === 2 ? 'Closed' : 'Booked',
     }));

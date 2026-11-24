@@ -27,9 +27,35 @@ async function addToOpenTabs() {
   }
 }
 
+// ---- Keep the last list, so the portal holds it while nobody is on the
+// eVisionCare dashboard (other tab, other page, tab closed, portal restart).
+const today = () => new Date().toDateString();
+
+async function cacheList(patients) {
+  await chrome.storage.local.set({ cachedList: { day: today(), time: Date.now(), patients } });
+}
+
+async function resendCachedList() {
+  const { cachedList, lastSync } = await chrome.storage.local.get(['cachedList', 'lastSync']);
+  if (!cachedList) return;
+  if (cachedList.day !== today()) {
+    await chrome.storage.local.remove('cachedList'); // yesterday's patients: drop
+    return;
+  }
+  if (lastSync && lastSync.ok && Date.now() - lastSync.time < 50000) return; // sent recently
+  await send(cachedList.patients);
+}
+
+function startHeartbeat() {
+  chrome.alarms.create('resend', { periodInMinutes: 1 });
+}
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === 'resend') resendCachedList(); });
+chrome.runtime.onStartup.addListener(() => { startHeartbeat(); resendCachedList(); });
+
 chrome.runtime.onInstalled.addListener(() => {
   upgradeSavedUrl();
   addToOpenTabs();
+  startHeartbeat();
 });
 
 async function settings() {
@@ -73,7 +99,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return false;
   }
   if (msg && msg.type === 'sync' && Array.isArray(msg.patients)) {
-    send(msg.patients).then(reply);
+    cacheList(msg.patients).then(() => send(msg.patients)).then(reply);
     return true; // reply asynchronously
   }
   return false;

@@ -7,11 +7,12 @@
 //   - a one-way hash of (full name + appointment time), so the portal can tell
 //     patients with the same short name apart without ever seeing the full name
 //
-// The dashboard shows 25 rows per page by default, so each page's rows are
-// remembered and the combined list is sent. The page on screen refreshes every
-// few seconds; other pages refresh whenever someone looks at them. Patients
-// who show up as Closed (or another excluded status) are dropped from every
-// page, and patients pushed off the visible page are kept on the next one.
+// The list is HELD for the day: every patient seen on today's dashboard is
+// kept until eVisionCare shows them as Closed (or another excluded status /
+// a Rep appointment), or the day ends. So other pages of the grid, a search
+// filter, the grid reloading, or the tab not being in view never make
+// patients disappear from the portal. New patients are added as soon as
+// they're seen.
 (function () {
   'use strict';
 
@@ -76,20 +77,20 @@
 
   const toSet = (csv) => new Set(String(csv || '').split(',').map((x) => clean(x).toLowerCase()).filter(Boolean));
 
-  // ---- Pages seen so far today: { day, pageSize, pages: { [firstRow]: rows[] } }
+  // ---- Patients held for today: { day, rows: { [ref]: { name, doctor, ref } } }
   const today = () => new Date().toDateString();
-  let cache = { day: today(), pageSize: 0, pages: {} };
+  let held = { day: today(), rows: {} };
 
-  /** Which rows the grid is showing, from "1 - 25 of 34 Records". */
-  function pageInfo(grid) {
-    const footer = grid.querySelector('.datagrid-footer-description') || grid;
-    const m = footer.textContent.match(/(\d+)\s*-\s*(\d+)\s*of\s*(\d+)/);
-    if (!m) return { first: 1, total: Infinity, pageSize: 0 };
-    const select = footer.querySelector('select');
-    return { first: Number(m[1]), total: Number(m[3]), pageSize: Number(select && select.value) || 0 };
+  /** False only when the appointment text clearly shows another date (e.g. "Nov 25 ..."). */
+  function isToday(appTime) {
+    const m = appTime.match(/\b([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2})\b/);
+    if (!m) return true;
+    const now = new Date();
+    const month = now.toLocaleString('en-US', { month: 'short' });
+    return m[1] === month && Number(m[2]) === now.getDate();
   }
 
-  /** Reads the visible page. Returns { rows, removedRefs } or null if no grid. */
+  /** Reads the visible rows: { rows, removedRefs }. */
   async function readPage(grid) {
     const excludedStatuses = toSet(settings.excludedStatuses);
     const excludedDoctors = toSet(settings.excludedDoctors);
@@ -100,6 +101,7 @@
       const full = clean(nameEl && nameEl.textContent);
       if (!full) continue;
       const appTime = ownText(row.querySelector('.column-app'));
+      if (!isToday(appTime)) continue; // someone viewing another day's schedule
       const ref = await hash(`${full}|${appTime}`);
       const status = clean(row.querySelector('.column-case-status .casestatus')?.textContent).toLowerCase();
       const doctor = clean(row.querySelector('.column-drname')?.textContent);
@@ -112,7 +114,6 @@
     return { rows, removedRefs };
   }
 
-  /** Updates the cache with the visible page and returns the combined list. */
   /** The dashboard's patient grid, or null if this page doesn't show it. */
   function findGrid() {
     const grid = document.querySelector('.patient-datagrid');
@@ -122,56 +123,29 @@
       .find((g) => g.querySelector('.column-name') && g.querySelector('.column-drname')) || null;
   }
 
+  /** Updates the held list from what's on the dashboard and returns it (null if no grid). */
   async function readGrid() {
     const grid = findGrid();
-    if (!grid) return null; // not on the dashboard (or not loaded): send nothing
+    if (!grid) return null; // not on the dashboard: keep the held list as it is
+    if (held.day !== today()) held = { day: today(), rows: {} }; // new day: start fresh
 
-    const info = pageInfo(grid);
-    if (cache.day !== today() || (info.pageSize && info.pageSize !== cache.pageSize)) {
-      cache = { day: today(), pageSize: info.pageSize, pages: {} }; // new day or page size: start over
-    }
     const { rows, removedRefs } = await readPage(grid);
-
-    // Rows that left this page without being closed were pushed to a
-    // neighbouring page (e.g. a new booking shifted the list). Keep them there
-    // until that page is viewed, rather than losing them.
-    const shown = new Set(rows.map((r) => r.ref));
-    const vanished = (cache.pages[info.first] || []).filter((r) => !shown.has(r.ref) && !removedRefs.has(r.ref));
-    const size = info.pageSize || rows.length || 25;
-    const neighbour = info.first + size <= info.total ? info.first + size : info.first > 1 ? info.first - size : null;
-    if (vanished.length && neighbour) {
-      const target = cache.pages[neighbour] || [];
-      const have = new Set(target.map((r) => r.ref));
-      cache.pages[neighbour] = target.concat(vanished.filter((r) => !have.has(r.ref)));
-    }
-    cache.pages[info.first] = rows;
-
-    // Forget pages beyond the end of the list, and anyone now Closed/excluded.
-    for (const first of Object.keys(cache.pages)) {
-      if (Number(first) > info.total) delete cache.pages[first];
-      else cache.pages[first] = cache.pages[first].filter((r) => !removedRefs.has(r.ref));
-    }
-    saveCache();
-
-    const seen = new Set();
-    const patients = [];
-    for (const first of Object.keys(cache.pages).sort((a, b) => a - b)) {
-      for (const r of cache.pages[first]) {
-        if (seen.has(r.ref)) continue; // moved between pages
-        seen.add(r.ref);
-        patients.push(r);
-      }
-    }
-    return patients;
+    for (const ref of removedRefs) delete held.rows[ref]; // Closed / Rep: remove
+    for (const r of rows) held.rows[r.ref] = r; // new or updated (e.g. doctor changed)
+    saveHeld();
+    return { patients: Object.values(held.rows), visible: rows.length };
   }
 
-  // Keep the page cache across reloads of the eVisionCare tab (cleared when the browser closes).
-  function saveCache() {
-    try { chrome.storage.session.set({ pageCache: cache }); } catch { /* ignore */ }
+  // Keep the held list across reloads of the eVisionCare tab (session storage:
+  // memory only, cleared when the browser closes).
+  function saveHeld() {
+    try { chrome.storage.session.set({ heldList: held }); } catch { /* ignore */ }
   }
   try {
-    chrome.storage.session.get('pageCache', (data) => {
-      if (data && data.pageCache && data.pageCache.day === today()) cache = data.pageCache;
+    chrome.storage.session.get('heldList', (data) => {
+      if (data && data.heldList && data.heldList.day === today()) {
+        held = { day: today(), rows: { ...data.heldList.rows, ...held.rows } };
+      }
     });
   } catch { /* ignore */ }
 
@@ -201,9 +175,10 @@
     if (busy || !salt) return;
     busy = true;
     try {
-      const patients = await readGrid();
-      report(!!patients, patients ? patients.length : 0);
-      if (!patients) return;
+      const result = await readGrid();
+      report(!!result, result ? result.patients.length : 0);
+      if (!result) return;
+      const { patients } = result;
       const payload = JSON.stringify(patients);
       if (payload === lastPayload && Date.now() - lastSentAt < HEARTBEAT_MS) return;
       lastPayload = payload;
@@ -222,5 +197,7 @@
     debounce = setTimeout(scan, 800);
   });
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Update right away when the user comes back to this tab.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scan(); });
   scan();
 })();

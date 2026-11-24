@@ -39,17 +39,26 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
 
 Only one computer needs the extension: the one that keeps the eVisionCare dashboard open. That could be the front desk or the host computer.
 
-## Pages (25 per page)
+## How the list is kept up to date
 
-The dashboard shows 25 patients per page by default, so the extension handles each page separately:
+The extension **holds today's patients**, so the portal's list doesn't shrink when someone in EVisionCare looks at something else.
 
-- **Visible page:** re-read every few seconds, so it keeps up as patients are booked, move along and close.
-- **Other pages:** each page that has been viewed is remembered and included. They refresh whenever someone opens them.
-- **Patients pushed off the visible page** (e.g. by a new booking) are kept until that page is viewed again.
-- **Closed patients** are removed everywhere as soon as they show as Closed.
-- **Each day starts fresh.**
+**Keeps updating:**
+- **Arrivals:** a new patient is added as soon as they appear on the dashboard.
+- **Doctor changes:** they're picked up on the next read.
+- **Background tabs:** the dashboard is still read every few seconds when the tab isn't in view, and again right away when someone tabs back.
 
-**Best setup:** set eVisionCare's **Records Per Page** to 100 so the whole day fits on one page and every patient is always current.
+**Removes a patient only when:**
+- EVisionCare shows them as **Closed**, or their appointment becomes a **Rep** appointment.
+- The day ends. The list starts fresh each day.
+
+**Does NOT remove anyone:**
+- Switching to another tab or another EVisionCare page, or closing the EVisionCare tab.
+- Viewing page 2 of the grid, searching or filtering the grid, or the grid reloading or going blank.
+- Viewing another day's schedule. Rows dated another day are ignored.
+- The portal restarting. The extension resends the held list within a minute.
+
+A patient who is cancelled or rescheduled without being marked Closed stays on the portal until the end of the day.
 
 ## Matching doctors
 
