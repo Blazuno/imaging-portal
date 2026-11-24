@@ -8,7 +8,20 @@ const DEFAULTS = { portalUrl: 'https://localhost:3000', token: '' };
 // (memory only, cleared when the browser closes).
 chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' }).catch(() => {});
 
+// The portal only answers on https:// now. Older setups saved an http://
+// address; switch it to https:// (same computer and port) and save it.
+const toHttps = (url) => String(url || '').replace(/^http:\/\//i, 'https://');
+
+async function upgradeSavedUrl() {
+  const { portalUrl } = await chrome.storage.local.get('portalUrl');
+  if (portalUrl && /^http:\/\//i.test(portalUrl)) {
+    await chrome.storage.local.set({ portalUrl: toHttps(portalUrl) });
+  }
+}
+chrome.runtime.onInstalled.addListener(() => { upgradeSavedUrl(); });
+
 async function settings() {
+  await upgradeSavedUrl();
   const data = await chrome.storage.local.get(['portalUrl', 'token']);
   return { ...DEFAULTS, ...data };
 }

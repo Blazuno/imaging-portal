@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MEC Imaging Portal Connector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Sends the eVisionCare dashboard patient list (first name + last initial only) to the MEC Imaging Portal.",
   "icons": {
     "128": "icon128.png"

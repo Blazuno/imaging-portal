@@ -4,8 +4,11 @@ const DEFAULTS = {
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
 
+const toHttps = (url) => String(url || '').replace(/^http:\/\//i, 'https://');
+
 chrome.storage.local.get(Object.keys(DEFAULTS), (data) => {
   const values = { ...DEFAULTS, ...data };
+  values.portalUrl = toHttps(values.portalUrl); // the portal is https:// only
   for (const [k, v] of Object.entries(values)) form[k].value = v;
 });
 
@@ -14,6 +17,7 @@ form.addEventListener('submit', async (e) => {
   msg.className = 'msg';
   let origin;
   try {
+    form.portalUrl.value = toHttps(form.portalUrl.value.trim());
     origin = new URL(form.portalUrl.value).origin;
   } catch {
     msg.textContent = 'That portal address isn’t a valid URL.';
