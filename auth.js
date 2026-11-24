@@ -23,12 +23,17 @@ const SESSION_COOKIE = 'mec_session';
 
 // The accounts that exist. Add a line to add an account; remove a line to
 // remove one (it is deleted from data/users.json at the next start).
+//
+// evcNames: how eVisionCare's "Dr Name" column shows this doctor (it uses
+// first names, e.g. "Dr. Keren"). A doctor only sees patients booked under
+// one of these names. Patients whose doctor matches nobody are shown to
+// every doctor, so no one gets lost.
 const SEED_ACCOUNTS = [
-  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor' },
-  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor' },
-  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor' },
-  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor' },
-  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor' },
+  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor', evcNames: [] },
+  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor', evcNames: [] },
+  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor', evcNames: [] },
+  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: [] },
+  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: [] },
   { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
 ];
 
@@ -83,15 +88,27 @@ function loadUsers() {
   const created = [];
   for (const seed of SEED_ACCOUNTS) {
     const existing = users.get(seed.username);
+    const { evcNames, ...account } = seed; // evcNames are read from this file, not stored
     if (existing) {
-      Object.assign(existing, { displayName: seed.displayName, role: seed.role });
+      Object.assign(existing, { displayName: account.displayName, role: account.role });
       continue;
     }
-    users.set(seed.username, { ...seed, hash: hashPassword(DEFAULT_PASSWORD), mustChangePassword: true });
+    users.set(seed.username, { ...account, hash: hashPassword(DEFAULT_PASSWORD), mustChangePassword: true });
     created.push(seed.username);
   }
   saveUsers();
   return { created, removed };
+}
+
+// "Dr. Keren" / "keren" / "DR KEREN" all compare equal.
+const normalizeDoctor = (name) => String(name || '').toLowerCase().replace(/^\s*dr\.?\s*/, '').replace(/[^a-z]/g, '');
+
+/** The username of the doctor eVisionCare lists as `evcDoctor`, or null if none matches. */
+function doctorFor(evcDoctor) {
+  const wanted = normalizeDoctor(evcDoctor);
+  if (!wanted) return null;
+  const match = SEED_ACCOUNTS.find((a) => a.role === 'doctor' && (a.evcNames || []).some((n) => normalizeDoctor(n) === wanted));
+  return match ? match.username : null;
 }
 
 function publicUser(u) {
@@ -197,6 +214,11 @@ function sessionFromRequest(req) {
   return { token, user };
 }
 
+function userForToken(token) {
+  const s = sessions.get(token);
+  return s && s.expires >= Date.now() ? users.get(s.username) || null : null;
+}
+
 function endSession(token) {
   sessions.delete(token);
 }
@@ -234,6 +256,6 @@ setInterval(() => {
 module.exports = {
   DEFAULT_PASSWORD, MIN_PASSWORD_LENGTH, USERS_FILE,
   loadUsers, publicUser, changePassword, resetPassword, login,
-  createSession, sessionFromRequest, endSession, endUserSessions, sessionCookie, clearCookie,
+  createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
 };

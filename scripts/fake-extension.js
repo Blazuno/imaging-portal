@@ -15,10 +15,14 @@ if (!TOKEN) {
 }
 
 const NAMES = ['Jane D.', 'Sam K.', 'Priya S.', 'Omar H.', 'Lucy W.', 'Mateo R.', 'Grace L.', 'Ahmed N.'];
+// "Dr Name" values as eVisionCare shows them (see evcNames in auth.js).
+const DOCTORS = (process.env.FAKE_DOCTORS || 'Dr. Keren,Dr. Alisa,Dr. Anamika').split(',');
 const STEPS = 4; // how many updates a patient stays before leaving (roughly)
 
 // Each simulated patient: { ref, name, step }
-let roster = NAMES.slice(0, 4).map((name, i) => ({ ref: `case-${i + 1}`, name, step: i % STEPS }));
+let roster = NAMES.slice(0, 4).map((name, i) => ({
+  ref: `case-${i + 1}`, name, doctor: DOCTORS[i % DOCTORS.length], step: i % STEPS,
+}));
 let nextRef = roster.length + 1;
 
 function tick() {
@@ -27,7 +31,10 @@ function tick() {
   roster = roster.filter((p) => p.step < STEPS + 2);
   // Occasionally someone new checks in.
   if (Math.random() < 0.4 && roster.length < 8) {
-    roster.push({ ref: `case-${nextRef}`, name: NAMES[(nextRef - 1) % NAMES.length], step: 0 });
+    roster.push({
+      ref: `case-${nextRef}`, name: NAMES[(nextRef - 1) % NAMES.length],
+      doctor: DOCTORS[(nextRef - 1) % DOCTORS.length], step: 0,
+    });
     nextRef += 1;
   }
 }
@@ -36,6 +43,7 @@ async function send() {
   const patients = roster.map((p) => ({
     ref: p.ref,
     name: p.name,
+    doctor: p.doctor,
   }));
   try {
     const res = await fetch(`${URL_}/api/extension/patients`, {

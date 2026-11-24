@@ -142,8 +142,9 @@
   // ---------------------------------------------------------------------
   // Patient list
   // ---------------------------------------------------------------------
+  // Only the doctor's own (and unassigned) patients can be opened.
   function selectedPatient() {
-    return state.patients.find((p) => p.id === state.selectedId) || null;
+    return state.patients.find((p) => p.id === state.selectedId && p.editable) || null;
   }
 
   function selectPatient(id) {
@@ -179,7 +180,8 @@
       rank(a) - rank(b) ||
       (a.order ? queueIndex.get(a.id) - queueIndex.get(b.id) : b.addedAt - a.addedAt));
 
-    for (const p of sorted) {
+    const mine = sorted.filter((p) => p.editable);
+    for (const p of mine) {
       if (!matchesSearch(p)) continue;
       const status = p.order?.status;
       const item = el('li', {
@@ -187,7 +189,8 @@
       });
       item.addEventListener('click', () => selectPatient(p.id));
       item.append(el('div', { class: 'patient-head' },
-        el('strong', { textContent: p.name }),
+        el('strong', { textContent: p.name },
+          p.unassigned ? el('span', { class: 'unassigned', textContent: 'Unassigned', title: 'eVisionCare doctor not matched to an account' }) : null),
         status
           ? el('span', { class: `badge badge-${status}`,
               textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
@@ -195,8 +198,8 @@
       list.append(item);
     }
 
-    $('patient-empty').hidden = state.patients.length > 0;
-    if (state.patients.length && !list.children.length) {
+    $('patient-empty').hidden = mine.length > 0;
+    if (mine.length && !list.children.length) {
       list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
     }
 
@@ -213,7 +216,8 @@
     storageKey: 'mec-imaging-machine',
     getPatients: () => state.patients,
     getSelectedId: () => state.selectedId,
-    onSelect: (id) => selectPatient(id),
+    // Other doctors' patients are visible in the queue but can't be opened.
+    onSelect: (id) => { if (state.patients.some((p) => p.id === id && p.editable)) selectPatient(id); },
     labels: { start: 'Start imaging', back: 'Back to queue', complete: () => 'Complete' },
   });
 

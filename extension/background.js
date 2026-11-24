@@ -1,0 +1,46 @@
+// Sends the patient list from the eVisionCare tab to the MEC Imaging Portal.
+// (The content script can't do this itself: eVisionCare is HTTPS and the
+// portal is plain HTTP on the clinic network, which the page would block.)
+
+const DEFAULTS = { portalUrl: 'http://localhost:3000', token: '' };
+
+// Let the content script keep its page cache in session storage
+// (memory only, cleared when the browser closes).
+chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' }).catch(() => {});
+
+async function settings() {
+  const data = await chrome.storage.local.get(['portalUrl', 'token']);
+  return { ...DEFAULTS, ...data };
+}
+
+async function send(patients) {
+  const { portalUrl, token } = await settings();
+  const status = { time: Date.now(), count: patients.length, ok: false, error: '' };
+  try {
+    if (!token) throw new Error('No extension token set. Open the extension options.');
+    const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/patients`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token },
+      body: JSON.stringify({ patients }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `Portal answered ${res.status}`);
+    status.ok = true;
+  } catch (err) {
+    status.error = err.message === 'Failed to fetch'
+      ? `Can't reach the portal at ${portalUrl}. Is the server running?`
+      : err.message;
+  }
+  await chrome.storage.local.set({ lastSync: status });
+  chrome.action.setBadgeText({ text: status.ok ? '' : '!' });
+  chrome.action.setBadgeBackgroundColor({ color: '#c62828' });
+  return status;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg && msg.type === 'sync' && Array.isArray(msg.patients)) {
+    send(msg.patients).then(reply);
+    return true; // reply asynchronously
+  }
+  return false;
+});

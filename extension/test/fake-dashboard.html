@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!--
+  Fake eVisionCare dashboard for testing the extension. Copies the structure
+  of the real patient grid (Clarity datagrid) but every patient is made up.
+  window.setPage(rows, first, total) redraws it like paging/updates would.
+-->
+<html>
+<head><meta charset="utf-8"><title>eVisionCare Dashboard (test)</title></head>
+<body>
+  <clr-datagrid class="min-datagrid dashboard-grid patient-datagrid datagrid-host">
+    <div class="datagrid-rows" id="rows"></div>
+    <div class="datagrid-footer">
+      <div class="datagrid-footer-description">
+        <app-page-size><div class="row footer-class">
+          <div class="col-md-4"><span>Records Per Page </span>
+            <select><option value="20">Select</option><option value="25" selected>25</option><option value="50">50</option></select>
+            <span id="range">1 - 25 of 25 Records</span>
+          </div>
+        </div></app-page-size>
+      </div>
+    </div>
+  </clr-datagrid>
+  <script>
+    function cell(cls, inner) { return `<clr-dg-cell role="gridcell" class="${cls} datagrid-fixed-width datagrid-cell">${inner}</clr-dg-cell>`; }
+    window.setPage = function (rows, first, total) {
+      document.getElementById('rows').innerHTML = rows.map((r) => `
+        <clr-dg-row role="rowgroup" class="datagrid-row"><div role="row" class="datagrid-row-master datagrid-row-flex">
+          <div class="datagrid-row-scrollable"><div class="datagrid-scrolling-cells">
+            ${cell('column-name', `<label class="one-letter-label" style="visibility: hidden;"></label>&nbsp; <span>${r.name}</span>`)}
+            ${cell('column-age', '40y')}
+            ${cell('column-app', `${r.app} <i class="fa fa-pencil"></i><span class="arrival-time">09:00</span><i class="fa fa-check"></i>`)}
+            ${cell('column-type', 'E1')}
+            ${cell('column-drname', r.dr)}
+            ${cell('column-case-status', `<span class="casestatus pink"> ${r.status} </span>`)}
+          </div></div></div></clr-dg-row>`).join('');
+      const last = first + rows.length - 1;
+      document.getElementById('range').textContent = `${first} - ${last} of ${total} Records`;
+    };
+    // Default: page 1 of 27 (made-up patients).
+    const FIRST = ['Alex', 'Bea', 'Carl', 'Dana', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivan', 'Jo', 'Kai', 'Lia', 'Max', 'Nia', 'Oto', 'Pia', 'Quin', 'Rae', 'Sol', 'Tia', 'Uma', 'Vic', 'Wes', 'Xia', 'Yan', 'Zed', 'Ace'];
+    const DRS = ['Dr. Keren', 'Dr. Alisa', 'Dr. Anamika', 'Rep'];
+    window.ALL = FIRST.map((f, i) => ({
+      name: `${f} Testperson${String.fromCharCode(65 + (i % 26))}`.replace(/Testperson(.)/, (m, c) => `${c}tester`),
+      app: `Nov 24 ${String(9 + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')} AM`,
+      dr: DRS[i % DRS.length],
+      status: i === 2 ? 'Closed' : 'Booked',
+    }));
+    setPage(ALL.slice(0, 25), 1, ALL.length);
+  </script>
+</body>
+</html>

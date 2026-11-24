@@ -48,9 +48,29 @@ function newId() {
   return crypto.randomBytes(8).toString('hex');
 }
 
-function snapshot() {
-  // `ref` is the extension's identifier and is not needed by the browser.
-  return { patients: [...patients.values()].map(({ ref, ...p }) => p) };
+/** May this user request/change imaging for this patient? */
+function canEdit(user, patient) {
+  return user.role === 'doctor' && (!patient.doctorUsername || patient.doctorUsername === user.username);
+}
+
+/**
+ * What a given user is allowed to see:
+ * - doctors: their own patients, patients with no matched doctor, and the imaging queue
+ * - co-op:   the imaging queue only
+ */
+function snapshotFor(user) {
+  const visible = [...patients.values()].filter((p) => p.order || canEdit(user, p));
+  return {
+    patients: visible.map((p) => ({
+      id: p.id,
+      name: p.name,
+      addedAt: p.addedAt,
+      order: p.order,
+      pendingRemoval: p.pendingRemoval,
+      editable: canEdit(user, p),
+      unassigned: !p.doctorUsername,
+    })),
+  };
 }
 
 /**
@@ -75,15 +95,19 @@ function syncFromExtension(list) {
     if (seen.has(ref)) continue;
     seen.add(ref);
 
+    // Match eVisionCare's "Dr Name" column (e.g. "Dr. Keren") to an account.
+    const doctorUsername = auth.doctorFor(cleanText(raw.doctor, 60));
+
     const existing = byRef.get(ref);
     if (existing) {
-      if (existing.name !== name) {
+      if (existing.name !== name || existing.doctorUsername !== doctorUsername) {
         existing.name = name;
+        existing.doctorUsername = doctorUsername;
         changed = true;
       }
     } else {
       const patient = {
-        id: newId(), ref, name, addedAt: Date.now(),
+        id: newId(), ref, name, doctorUsername, addedAt: Date.now(),
         order: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
@@ -115,9 +139,17 @@ function tokenMatches(value) {
 // ---------------------------------------------------------------------------
 const clients = new Map(); // response -> session token
 
+/** Sends each open browser the state that its user is allowed to see. */
 function broadcast() {
-  const payload = `data: ${JSON.stringify(snapshot())}\n\n`;
-  for (const res of clients.keys()) res.write(payload);
+  for (const [res, token] of clients) {
+    const user = auth.userForToken(token);
+    if (!user) {
+      res.end();
+      clients.delete(res);
+      continue;
+    }
+    res.write(`data: ${JSON.stringify(snapshotFor(user))}\n\n`);
+  }
 }
 
 /** Closes the live streams belonging to the given (ended) sessions. */
@@ -283,7 +315,7 @@ function serveStatic(req, res, pathname) {
 async function handleApi(req, res, pathname) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
-  // POST /api/extension/patients  { patients: [{ name, ref }] }
+  // POST /api/extension/patients  { patients: [{ name, doctor, ref }] }
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -348,14 +380,14 @@ async function handleApi(req, res, pathname) {
       'Cache-Control': 'no-store',
       Connection: 'keep-alive',
     });
-    res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+    res.write(`data: ${JSON.stringify(snapshotFor(user))}\n\n`);
     clients.set(res, session.token);
     req.on('close', () => clients.delete(res));
     return;
   }
 
   // GET /api/state
-  if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshot());
+  if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshotFor(user));
 
   // PUT /api/queue  { ids: [...] }  -> reorder waiting patients.
   // `ids` may be a subset (e.g. one machine's tab): those patients are
@@ -390,6 +422,7 @@ async function handleApi(req, res, pathname) {
   // Requesting or cancelling imaging is for doctors only.
   const doctorOnly = (req.method === 'PUT' || req.method === 'DELETE') && parts[3] === 'order';
   if (doctorOnly && user.role !== 'doctor') return sendJson(res, 403, { error: 'Only doctors can request imaging.' });
+  if (doctorOnly && !canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
 
   // PUT /api/patients/:id/order  -> create or replace the imaging request
   if (req.method === 'PUT' && parts[3] === 'order') {
@@ -410,7 +443,7 @@ async function handleApi(req, res, pathname) {
       updatedAt: Date.now(),
     };
     broadcast();
-    return sendJson(res, 200, patient);
+    return sendJson(res, 200, { ok: true });
   }
 
   // DELETE /api/patients/:id/order -> cancel the imaging request
@@ -429,7 +462,7 @@ async function handleApi(req, res, pathname) {
     patient.order.status = body.status;
     patient.order.updatedAt = Date.now();
     broadcast();
-    return sendJson(res, 200, patient);
+    return sendJson(res, 200, { ok: true });
   }
 
   return sendJson(res, 405, { error: 'Method not allowed.' });

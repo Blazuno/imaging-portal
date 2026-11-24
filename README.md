@@ -46,6 +46,16 @@ Everyone logs in. The accounts are created automatically the first time the serv
 
 To add or remove an account, edit `SEED_ACCOUNTS` in `auth.js` and restart the server. Accounts removed from the list are deleted from `data/users.json`.
 
+## Each doctor sees their own patients
+
+- **Doctors:** the patient list on the left shows only that doctor's patients, matched from eVisionCare's "Dr Name" column using `evcNames` in `auth.js`. Patients whose doctor isn't matched show for every doctor, marked **Unassigned**.
+- **The imaging queue:** shows everyone's queued patients, so doctors can see how busy imaging is. A doctor can only request or change imaging for their own (or unassigned) patients.
+- **`coop`:** only receives the queue, and only uses `/tech`.
+
+## EVisionCare extension
+
+The `extension/` folder is the browser extension that sends the dashboard's patient list to the portal. See [extension/README.md](extension/README.md) for setup.
+
 ## Extension API
 
 The extension sends the **full current list** of clinic patients whenever it changes (or on a timer):
@@ -55,10 +65,11 @@ POST /api/extension/patients
 X-Extension-Token: <EXTENSION_TOKEN>
 Content-Type: application/json
 
-{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane D." } ] }
+{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane D.", "doctor": "Dr. Keren" } ] }
 ```
 
 - `name`: first name and last initial only.
+- `doctor`: eVisionCare's "Dr Name" value, matched to an account's `evcNames`.
 - `ref`: optional but recommended. It is any value that stays the same for the patient during the visit, so two patients with the same name aren't mixed up. If it is missing, the name is used.
 
 The server reconciles the list each time: new patients are added and existing ones are updated. Patients missing from the list are removed, unless they still have an imaging request open; they stay until imaging is marked complete.
@@ -102,6 +113,7 @@ auth.js                Accounts, password hashing, sessions
 scripts/reset-password.js  Reset an account to the default password
 data/users.json        Accounts (created on first start, not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
+extension/             The EVisionCare browser extension
 ```
 
 ## Privacy (PHIPA)
@@ -111,5 +123,4 @@ Patient data is held **in memory only**. Nothing is written to disk. The imaging
 ## Not built yet (from the proposal)
 
 - HTTPS/TLS. Until this is added, passwords and patient names travel unencrypted over the clinic network, so this should come next if other computers connect over the network.
-- The EVisionCare extension itself. The server side is ready (see Extension API); the extension still needs to read the names from EVisionCare's screen.
 - Audit logging (s.10.1)
