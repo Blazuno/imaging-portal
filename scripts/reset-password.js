@@ -1,7 +1,7 @@
 // Resets an account to the default password (they must change it at next login).
 // Run on the computer hosting the portal:
 //
-//   npm run reset-password -- khan
+//   npm run reset-password -- akhan
 //
 // Restart the server afterwards so it picks up the change.
 const auth = require('../auth');

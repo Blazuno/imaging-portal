@@ -21,13 +21,14 @@ const MIN_PASSWORD_LENGTH = 8;
 const SESSION_HOURS = 12;
 const SESSION_COOKIE = 'mec_session';
 
-// Accounts created on first start. Add a line here to add an account.
+// The accounts that exist. Add a line to add an account; remove a line to
+// remove one (it is deleted from data/users.json at the next start).
 const SEED_ACCOUNTS = [
-  { username: 'delossantos', displayName: 'Dr. Delos Santos', role: 'doctor' },
-  { username: 'grewal', displayName: 'Dr. Grewal', role: 'doctor' },
-  { username: 'khan', displayName: 'Dr. Khan', role: 'doctor' },
-  { username: 'lesage', displayName: 'Dr. Lesage', role: 'doctor' },
-  { username: 'ohri', displayName: 'Dr. Ohri', role: 'doctor' },
+  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor' },
+  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor' },
+  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor' },
+  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor' },
+  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor' },
   { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
 ];
 
@@ -73,15 +74,24 @@ function loadUsers() {
     const data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
     users = new Map(data.users.map((u) => [u.username, u]));
   }
-  // Create any seed accounts that don't exist yet.
+  // Remove accounts that are no longer listed, so old usernames can't log in.
+  const listed = new Set(SEED_ACCOUNTS.map((a) => a.username));
+  const removed = [...users.keys()].filter((name) => !listed.has(name));
+  removed.forEach((name) => users.delete(name));
+
+  // Create any listed accounts that don't exist yet; keep names/roles in sync.
   const created = [];
   for (const seed of SEED_ACCOUNTS) {
-    if (users.has(seed.username)) continue;
+    const existing = users.get(seed.username);
+    if (existing) {
+      Object.assign(existing, { displayName: seed.displayName, role: seed.role });
+      continue;
+    }
     users.set(seed.username, { ...seed, hash: hashPassword(DEFAULT_PASSWORD), mustChangePassword: true });
     created.push(seed.username);
   }
-  if (created.length) saveUsers();
-  return created;
+  saveUsers();
+  return { created, removed };
 }
 
 function publicUser(u) {

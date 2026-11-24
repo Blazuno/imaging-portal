@@ -33,18 +33,18 @@ Everyone logs in. The accounts are created automatically the first time the serv
 
 | Username | Who | Can use |
 |---|---|---|
-| `delossantos`, `grewal`, `khan`, `lesage`, `ohri` | Doctors | Doctor view (request imaging) and imaging room view |
+| `kdelossantos`, `ggrewal`, `akhan`, `llesage`, `aohri` | Doctors | Doctor view (request imaging) and imaging room view |
 | `coop` | Imaging technicians | Imaging room view only (acknowledge, complete, reorder) |
 
 - **First login:** every account starts with the password `changeme` (set `DEFAULT_PASSWORD` to use a different one). The first time someone logs in, they must choose their own password before they can do anything else.
 - **Changing a password later:** click **Settings** in the header. This logs that account out on every other computer.
-- **Forgotten password:** on the host computer, run `npm run reset-password -- khan` (any username), then restart the server. That account goes back to the default password and must change it at next login.
+- **Forgotten password:** on the host computer, run `npm run reset-password -- akhan` (any username), then restart the server. That account goes back to the default password and must change it at next login.
 - **Requests are signed automatically:** the doctor's name on a request comes from whoever is logged in.
 - **Storage:** passwords are stored only as salted scrypt hashes in `data/users.json`, never in plain text. That file is excluded from git. Back it up if you move the server to another computer.
 - **Sessions:** sessions last 12 hours, and restarting the server logs everyone out.
 - **Wrong passwords:** after 5 wrong attempts, that username is locked for a minute on that computer.
 
-To add an account, add a line to `SEED_ACCOUNTS` in `auth.js` and restart the server.
+To add or remove an account, edit `SEED_ACCOUNTS` in `auth.js` and restart the server. Accounts removed from the list are deleted from `data/users.json`.
 
 ## Extension API
 

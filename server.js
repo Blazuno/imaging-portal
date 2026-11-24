@@ -461,13 +461,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-const newAccounts = auth.loadUsers();
+const accountChanges = auth.loadUsers();
 
 server.listen(PORT, HOST, () => {
   console.log(`MEC Imaging Portal running at http://${HOST}:${PORT}`);
   if (!process.env.EXTENSION_TOKEN) console.log(`Extension token (set EXTENSION_TOKEN to fix it): ${EXTENSION_TOKEN}`);
-  if (newAccounts.length) {
-    console.log(`New accounts: ${newAccounts.join(', ')}`);
+  if (accountChanges.removed.length) console.log(`Removed accounts: ${accountChanges.removed.join(', ')}`);
+  if (accountChanges.created.length) {
+    console.log(`New accounts: ${accountChanges.created.join(', ')}`);
     console.log(`Their first password is "${auth.DEFAULT_PASSWORD}"; each must change it on first login.`);
   }
 });
