@@ -16,7 +16,6 @@ const USERS_FILE = path.join(DATA_DIR, 'users.json');
 // Starting password for new accounts (and for reset-password). Users are forced
 // to replace it on first login. Override with the DEFAULT_PASSWORD variable.
 const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || 'changeme';
-const MIN_PASSWORD_LENGTH = 8;
 
 const SESSION_HOURS = 12;
 const SESSION_COOKIE = 'mec_session';
@@ -118,12 +117,9 @@ function publicUser(u) {
 function changePassword(username, current, next) {
   const user = users.get(username);
   if (!user || !verifyPassword(current, user.hash)) return 'Current password is incorrect.';
-  if (typeof next !== 'string' || next.length < MIN_PASSWORD_LENGTH) {
-    return `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
+  // No rules on what the password looks like; it just can't be blank.
+  if (typeof next !== 'string' || next.length === 0) return 'Enter a new password.';
   if (next.length > 200) return 'New password is too long.';
-  if (next === DEFAULT_PASSWORD) return 'Choose a password different from the default.';
-  if (next === current) return 'New password must be different from the current one.';
   user.hash = hashPassword(next);
   user.mustChangePassword = false;
   saveUsers();
@@ -254,7 +250,7 @@ setInterval(() => {
 }, 10 * 60 * 1000).unref();
 
 module.exports = {
-  DEFAULT_PASSWORD, MIN_PASSWORD_LENGTH, USERS_FILE,
+  DEFAULT_PASSWORD, USERS_FILE,
   loadUsers, publicUser, changePassword, resetPassword, login,
   createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
