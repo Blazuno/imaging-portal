@@ -16,7 +16,7 @@ if (!TOKEN) {
 
 const NAMES = ['Jane D.', 'Sam K.', 'Priya S.', 'Omar H.', 'Lucy W.', 'Mateo R.', 'Grace L.', 'Ahmed N.'];
 // "Dr Name" values as eVisionCare shows them (see evcNames in auth.js).
-const DOCTORS = (process.env.FAKE_DOCTORS || 'Dr. Keren,Dr. Alisa,Dr. Anamika').split(',');
+const DOCTORS = (process.env.FAKE_DOCTORS || 'Dr. Keren,Dr. Gurkamal,Dr. Alisa,Dr. Lauren,Dr. Anamika').split(',');
 const STEPS = 4; // how many updates a patient stays before leaving (roughly)
 
 // Each simulated patient: { ref, name, step }

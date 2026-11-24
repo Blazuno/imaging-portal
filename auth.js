@@ -29,11 +29,11 @@ const SESSION_COOKIE = 'mec_session';
 // one of these names. Patients whose doctor matches nobody are shown to
 // every doctor, so no one gets lost.
 const SEED_ACCOUNTS = [
-  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor', evcNames: [] },
-  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor', evcNames: [] },
-  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor', evcNames: [] },
-  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: [] },
-  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: [] },
+  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor', evcNames: ['Dr. Keren'] },
+  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor', evcNames: ['Dr. Gurkamal'] },
+  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor', evcNames: ['Dr. Alisa'] },
+  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: ['Dr. Lauren'] },
+  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: ['Dr. Anamika'] },
   { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
 ];
 
