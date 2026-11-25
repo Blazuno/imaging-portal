@@ -10,7 +10,8 @@ rem   Settings (only change these if IT asks you to):
 rem ==================================================================
 rem   Let other computers in the clinic connect:
 set "HOST=0.0.0.0"
-rem   Port number (the :3000 in the address):
+rem   Port number (the :3000 in the address). Keep 3000. Do NOT use a port
+rem   another program needs, e.g. 8080 (IMAGEnet) or 80/443:
 set "PORT=3000"
 rem ==================================================================
 

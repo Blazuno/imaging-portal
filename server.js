@@ -616,8 +616,10 @@ if (USE_HTTPS) {
 server.on('error', (err) => {
   console.error('');
   if (err.code === 'EADDRINUSE') {
-    console.error(`  The Imaging Portal is ALREADY RUNNING on this computer (port ${PORT} is in use).`);
-    console.error('  Look for its other window. You can close this one.');
+    console.error(`  Port ${PORT} is already in use on this computer, so the portal can't start.`);
+    console.error('  Either the Imaging Portal is already running (look for its other window),');
+    console.error(`  or another program uses port ${PORT} (for example IMAGEnet uses 8080).`);
+    console.error('  In that case, change PORT in "Start Imaging Portal.bat" to a free port (normally 3000).');
     process.exit(2); // the launcher stops instead of retrying
   }
   if (err.code === 'EACCES') {
