@@ -164,6 +164,28 @@ The server reconciles the list each time: new patients are added and existing on
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
+## Notifications for the imaging room
+
+The imaging room page (`/tech`) can show **Windows notifications**. Chrome and Edge show them as normal Windows pop-ups, with a sound, and they're kept in the notification centre. You get one when:
+
+- **A new patient is added to the queue.** Example: *"New patient for imaging: Jane D. – OCT Macula · then See after"*.
+- **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
+
+A few details:
+
+- **Machine tabs:** alerts follow the selected tab. A computer showing the **OCT** tab only gets OCT alerts; **All** gets everything.
+- **Clicking a notification** brings the portal to the front and flashes that patient's card.
+- **The page must stay open:** the `/tech` page has to be open on that computer. It can be minimized or behind other windows, but not closed.
+
+**Turning them on (once per computer):** on the imaging room page, click **🔔 Enable notifications**, then **Allow**. When on, the button shows "Notifications on"; click it to send a test.
+
+**If nothing pops up:**
+
+- **Button says "blocked":** click the padlock left of the address, then **Site settings → Notifications → Allow**, and reload the page.
+- **Windows settings:** check **Settings → System → Notifications**. Notifications must be on, and **Google Chrome** / **Microsoft Edge** must be allowed.
+- **Do not disturb / Focus:** turn it off, or it hides the pop-ups.
+- **Certificate:** notifications only work on `https://` with the clinic certificate installed.
+
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.

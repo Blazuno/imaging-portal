@@ -322,7 +322,17 @@
     // Keep "waiting X min" fresh.
     setInterval(render, 30000);
 
-    return { render };
+    /** Scrolls to a patient's card and makes it flash briefly. */
+    function highlight(id) {
+      const card = listEl.querySelector(`.queue-card[data-id="${CSS.escape(id)}"]`);
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      card.classList.remove('flash');
+      void card.offsetWidth; // restart the animation
+      card.classList.add('flash');
+    }
+
+    return { render, highlight, machine: () => machine, hasMachine };
   }
 
   window.MEC = {

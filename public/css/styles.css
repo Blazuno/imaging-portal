@@ -469,3 +469,24 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 .auth-help { margin-top: 1.25rem; font-size: 0.8rem; color: var(--muted); }
 .auth-help a { color: var(--mec-blue); }
 .auth-footer { display: flex; justify-content: space-between; margin-top: 1.5rem; }
+
+/* ---------------- Notifications button (imaging room) ---------------- */
+.notify-btn {
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--mec-blue);
+  border-color: var(--mec-blue);
+  color: #fff;
+}
+.notify-btn.notify-granted { background: var(--done-soft); border-color: var(--done-soft); color: var(--done); }
+.notify-btn.notify-denied { background: #fdecea; border-color: #fdecea; color: var(--danger); }
+.notify-btn:disabled { background: #eceef3; border-color: #eceef3; color: var(--muted); cursor: default; }
+
+/* A card flashes when opened from a notification */
+@keyframes flash-card {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  20%, 60% { box-shadow: 0 0 0 6px #f6c343; }
+}
+.queue-card.flash { animation: flash-card 1.6s ease-in-out 2; }
