@@ -567,7 +567,10 @@ function sameOrigin(req) {
 
 async function handleRequest(req, res) {
   const { pathname } = new URL(req.url, 'http://localhost');
-  if (USE_HTTPS) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  // No Strict-Transport-Security (HSTS) header: browsers apply it to the
+  // whole host name on every port, so on "localhost" or the computer's name it
+  // would force other local programs (e.g. IMAGEnet on http://localhost:8080)
+  // onto https:// and break them. The portal is https-only anyway.
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
