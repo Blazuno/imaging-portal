@@ -56,7 +56,7 @@ Chrome and Edge show **"Not secure"** until the computer trusts the clinic CA. T
 
 **Easiest:** copy **`Install Clinic Certificate.bat`** to the computer and double-click it.
 
-- On the host computer it uses the certificate directly. On other computers it asks for the portal's address (e.g. `192.168.1.25`) and downloads the certificate.
+- On the host computer it uses the certificate directly. On other computers it asks for the portal's address and downloads the certificate. Type its name (e.g. `frontdesk`) or number (e.g. `192.168.1.25`); a pasted full address like `https://frontdesk:3000` also works.
 - Windows then asks *"Do you want to install this certificate?"* Check that the **Thumbprint** matches the one in the portal's blue window, then click **Yes**.
 - Close all Chrome/Edge windows and reopen the portal. It should show a padlock.
 - It installs for the current Windows user, with no administrator rights needed. Repeat it for each Windows user account that uses the portal.

@@ -15,12 +15,22 @@ if exist "%CERT%" (
   goto install
 )
 
-echo   Enter the portal computer's address, as shown in the portal's blue
-echo   window under "On other computers" - just the numbers, e.g. 192.168.1.25
+echo   Enter the portal computer's NAME or NUMBER address, as shown in the
+echo   portal's blue window. For example:
+echo       frontdesk          (the computer's name)
+echo       192.168.1.25       (its number address)
 echo.
 set "HOSTADDR="
 set /p "HOSTADDR=  Address: "
 if "%HOSTADDR%"=="" goto failed
+rem Accept a pasted full address too, e.g. https://frontdesk:3000/login
+set "HOSTADDR=%HOSTADDR: =%"
+set "HOSTADDR=%HOSTADDR:https://=%"
+set "HOSTADDR=%HOSTADDR:http://=%"
+for /f "tokens=1 delims=:/" %%a in ("%HOSTADDR%") do set "HOSTADDR=%%a"
+if "%HOSTADDR%"=="" goto failed
+echo.
+echo   Getting the certificate from %HOSTADDR% ...
 set "CERT=%TEMP%\MEC-Imaging-Portal-CA.crt"
 curl.exe -k -s -f -o "%CERT%" "https://%HOSTADDR%:3000/ca.crt"
 if errorlevel 1 (
