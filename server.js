@@ -650,6 +650,11 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log(`  On this computer:     ${scheme}://localhost:${PORT}`);
   for (const ip of lan) console.log(`  On other computers:   ${scheme}://${ip}:${PORT}`);
+  // The same, by computer name: keeps working if the number address changes.
+  const byName = tlsInfo
+    ? tlsInfo.hosts.names.filter((n) => n !== 'localhost' && !n.endsWith('.local') && !tlsInfo.skipped.includes(n))
+    : [require('os').hostname().toLowerCase()];
+  if (shared) for (const n of byName.slice(0, 1)) console.log(`  Or by computer name:  ${scheme}://${n}:${PORT}   (stays the same if the number changes)`);
   if (!shared) console.log('  Other computers can\'t connect (HOST is set to this computer only).');
   console.log(line);
   console.log('');
