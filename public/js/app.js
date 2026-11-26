@@ -54,7 +54,7 @@
       if (section.notes) {
         card.append(el('textarea', {
           name: `${section.id}:notes`, class: 'notes', rows: 2, maxLength: 500,
-          placeholder: `Written instructions for ${section.title} (optional)`,
+          placeholder: 'Additional notes here',
         }));
       }
       container.append(card);
@@ -198,7 +198,7 @@
     const noChange = el('input', { type: 'checkbox', name: 'rx:nochange', disabled: true });
     const note = el('input', {
       type: 'text', name: 'optical:prescription:detail', class: 'optical-detail rx-note', maxLength: 300, disabled: true,
-      placeholder: 'Or describe the Rx here (e.g. contact lenses, prism)',
+      placeholder: 'Additional notes here',
     });
     const wrap = el('div', { class: 'rx-wrap' }, grid,
       el('label', { class: 'rx-nochange-label' }, noChange, el('span', { textContent: 'No Rx change' })), note);
@@ -230,7 +230,7 @@
       } else {
         detail = el('input', {
           type: 'text', class: 'optical-detail', name: `optical:${item.id}:detail`,
-          maxLength: 300, placeholder: item.placeholder || 'Details', disabled: true,
+          maxLength: 300, placeholder: 'Additional notes here', disabled: true,
         });
         row.append(detail);
       }

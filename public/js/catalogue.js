@@ -85,10 +85,10 @@
       items: [
         // type 'rx': SPH / CYL / AXIS / ADD for each eye, or "No Rx change"
         { id: 'prescription', label: 'Prescription', type: 'rx' },
-        { id: 'a-la-carte', label: 'À la carte', placeholder: 'e.g. frames only, lenses only' },
-        { id: 'package', label: 'Dispensary package deal', placeholder: 'Which package' },
-        { id: 'adjustments', label: 'Adjustments', placeholder: 'What needs adjusting' },
-        { id: 'warranties', label: 'Warranties', placeholder: 'Warranty details' },
+        { id: 'a-la-carte', label: 'À la carte' },
+        { id: 'package', label: 'Dispensary package deal' },
+        { id: 'adjustments', label: 'Adjustments' },
+        { id: 'warranties', label: 'Warranties' },
       ],
     },
   };
