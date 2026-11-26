@@ -1,10 +1,10 @@
-# MEC Imaging Portal
+# Milton Eye Care Portal
 
 A local web app for Milton Eye Care doctors to request imaging, and for the imaging room to see a live queue.
 
 ## Starting the portal (for clinic staff)
 
-On the host computer, double-click the **Imaging Portal** shortcut on the desktop.
+On the host computer, double-click the **Milton Eye Care Portal** shortcut on the desktop (older setups: **Imaging Portal**).
 
 - A blue window opens, then the portal opens in the browser after a few seconds.
 - **Keep the blue window open.** You can minimize it, but closing it stops the portal for everyone.
@@ -17,7 +17,7 @@ On the host computer, double-click the **Imaging Portal** shortcut on the deskto
 
 1. Install [Node.js](https://nodejs.org) (LTS). You can untick "tools for native modules"; they aren't needed.
 2. Copy this folder to the computer.
-3. Double-click **`Create Desktop Shortcut.bat`** once. This puts the **Imaging Portal** shortcut on the desktop.
+3. Double-click **`Create Desktop Shortcut.bat`** once. This puts the **Milton Eye Care Portal** shortcut on the desktop.
 4. Start the portal with the shortcut. If Windows Firewall asks, allow **Private networks**, so other clinic computers can connect.
 5. Install the clinic certificate on each computer (see HTTPS below).
 6. **Extension token:** the portal reads it from `data/extension-token.txt`, which is created on the first start. It must match "Extension token" in the extension's Options. Either copy the file's token into the extension, or open the file in Notepad, replace its contents with the token you already set in the extension, save, and restart the portal. Spaces and blank lines around the token are ignored.
@@ -99,6 +99,7 @@ Everyone logs in. The accounts are created automatically the first time the serv
 |---|---|---|
 | `kdelossantos`, `ggrewal`, `akhan`, `llesage`, `aohri` | Doctors | Doctor view (request imaging) and imaging room view |
 | `coop` | Imaging technicians | Imaging room view only (acknowledge, complete, reorder) |
+| `optician` | Optician / dispensary | Optical view only (acknowledge, complete, reorder) |
 
 - **First login:** every account starts with the password `changeme` (set `DEFAULT_PASSWORD` to use a different one). The first time someone logs in, they must choose their own password before they can do anything else.
 - **Changing a password later:** click **Settings** in the header. This logs that account out on every other computer.
@@ -160,16 +161,22 @@ The server reconciles the list each time: new patients are added and existing on
 ## Pages
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
+- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (prescription, à la carte, package, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
+  - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
+  - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
-## Notifications for the imaging room
+## Notifications and chime (imaging room and optical)
 
-The imaging room page (`/tech`) can show **Windows notifications**. Chrome and Edge show them as normal Windows pop-ups, with a sound, and they're kept in the notification centre. You get one when:
+The imaging room page (`/tech`) and the optical page (`/optical`) can show **Windows notifications**. Chrome and Edge show them as normal Windows pop-ups, with a sound, and they're kept in the notification centre. You get one when:
 
 - **A new patient is added to the queue.** Example: *"New patient for imaging: Jane D. – OCT Macula · then See after"*.
 - **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
+- **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
+
+**Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
 A few details:
 
@@ -190,14 +197,20 @@ A few details:
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
-- **Right:** imaging request for the selected patient:
+- **Right:** requests for the selected patient, in two tabs. The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions
   - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, Monocular Esterman, written instructions
   - **AR:** Autorefractor
   - **MYAH:** MYAH
   - Every test has an optional **time**
-  - **Where to send the patient after:** Waiting room, See after, Checkout
+  - **Where to send the patient after:** Waiting room, See after, Checkout, Optician. If **Optician** is chosen, completing imaging puts the patient in the optician's queue, marked "From imaging".
+
+  The **Optical / Dispensary** tab:
+
+  - **Options:** Prescription, À la carte, Dispensary package deal, Adjustments and Warranties. Each has a box for details, and there's a notes box for specific requests.
+  - **Send to optician:** puts the patient in the optician's queue. This works any time, so a doctor can choose **See after** for imaging, see the patient, then send them to the optician.
+  - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.
 
 Every open browser updates live through Server-Sent Events.
 
@@ -207,11 +220,13 @@ Every open browser updates live through Server-Sent Events.
 server.js              Node http server: static files, JSON API, live updates
 public/index.html      Doctor view
 public/tech.html       Imaging room view (technicians)
+public/optical.html    Optical view (optician)
 public/css/styles.css  Styles
 public/js/catalogue.js Imaging options, doctors, destinations (edit this to change the options)
 public/js/common.js    Shared helpers and the queue component (tabs, reorder, arrows)
 public/js/app.js       Doctor view logic
 public/js/tech.js      Imaging room view logic
+public/js/optical.js   Optical view logic
 public/login.html      Login page
 public/settings.html   Settings (change password)
 auth.js                Accounts, password hashing, sessions
@@ -220,7 +235,7 @@ audit.js               Audit log (PHIPA s.10.1)
 scripts/verify-audit.js  Checks the audit log hasn't been altered
 scripts/reset-password.js  Reset an account to the default password
 Start Imaging Portal.bat     Windows launcher (double-click to start)
-Create Desktop Shortcut.bat  Puts an "Imaging Portal" shortcut on the desktop
+Create Desktop Shortcut.bat  Puts a "Milton Eye Care Portal" shortcut on the desktop
 Install Clinic Certificate.bat  Makes Chrome/Edge trust the portal (run once per computer)
 data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)

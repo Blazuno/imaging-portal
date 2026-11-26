@@ -1,11 +1,11 @@
 @echo off
 setlocal
-title MEC Imaging Portal - KEEP THIS WINDOW OPEN
+title Milton Eye Care Portal - KEEP THIS WINDOW OPEN
 color 1F
 cd /d "%~dp0"
 
 rem ==================================================================
-rem   MEC Imaging Portal launcher. Double-click to start the portal.
+rem   Milton Eye Care Portal launcher. Double-click to start the portal.
 rem   Settings (only change these if IT asks you to):
 rem ==================================================================
 rem   Let other computers in the clinic connect:
@@ -16,7 +16,7 @@ set "PORT=3000"
 rem ==================================================================
 
 echo.
-echo   Starting the MEC Imaging Portal...
+echo   Starting the Milton Eye Care Portal...
 echo.
 
 where node >nul 2>nul

@@ -1,10 +1,10 @@
 @echo off
 setlocal
-title MEC Imaging Portal - Install clinic security certificate
+title Milton Eye Care Portal - Install clinic security certificate
 color 1F
 cd /d "%~dp0"
 echo.
-echo   This makes Chrome and Edge trust the MEC Imaging Portal, so it shows
+echo   This makes Chrome and Edge trust the Milton Eye Care Portal, so it shows
 echo   a padlock instead of "Not secure". Do this once on each computer
 echo   (and once for each Windows user who uses the portal).
 echo.

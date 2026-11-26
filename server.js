@@ -1,4 +1,4 @@
-// MEC Imaging Portal - local web server
+// Milton Eye Care Portal - local web server
 // Plain Node.js (no external dependencies). Serves the static site from /public,
 // exposes a small JSON API, and pushes live updates to every open browser via
 // Server-Sent Events (SSE).
@@ -46,7 +46,7 @@ const EXTENSION_TOKEN = loadExtensionToken();
 // ---------------------------------------------------------------------------
 const CATALOGUE = require('./public/js/catalogue.js');
 
-const DESTINATIONS = ['waiting-room', 'see-after', 'checkout'];
+const DESTINATIONS = CATALOGUE.destinations.map((d) => d.id);
 const STATUSES = ['queued', 'in-progress'];
 
 // ---------------------------------------------------------------------------
@@ -66,24 +66,61 @@ function newId() {
   return crypto.randomBytes(8).toString('hex');
 }
 
-/** May this user request/change imaging for this patient? */
+/**
+ * The two kinds of request. Each has its own queue, and the staff role that
+ * works it (doctors can act on both).
+ *   imaging: patient.order    worked by 'tech'     (co-op, /tech)
+ *   optical: patient.optical  worked by 'optician' (/optical)
+ */
+const KINDS = {
+  order: { field: 'order', staff: 'tech', audit: 'imaging', none: 'No imaging requested for this patient.' },
+  optical: { field: 'optical', staff: 'optician', audit: 'optical', none: 'No optical request for this patient.' },
+};
+
+const hasRequest = (p) => !!(p.order || p.optical);
+
+/** May this user request/change imaging or optical for this patient? */
 function canEdit(user, patient) {
   return user.role === 'doctor' && (!patient.doctorUsername || patient.doctorUsername === user.username);
 }
 
+/** May this user acknowledge / complete / reorder this kind of request? */
+const canWork = (user, kind) => user.role === 'doctor' || user.role === KINDS[kind].staff;
+
 /**
- * What a given user is allowed to see:
- * - doctors: their own patients, patients with no matched doctor, and the imaging queue
- * - co-op:   the imaging queue only
+ * What a given user is allowed to see (each role gets only what it needs):
+ * - doctors:   their own patients, unassigned patients, and both queues
+ * - co-op:     the imaging queue only (no optical details)
+ * - optician:  the optical queue, plus patients in imaging who are coming to
+ *              the optician next (no imaging test details)
  */
 function snapshotFor(user) {
-  const visible = [...patients.values()].filter((p) => p.order || canEdit(user, p));
+  const all = [...patients.values()];
+  if (user.role === 'tech') {
+    return { patients: all.filter((p) => p.order).map((p) => ({ id: p.id, name: p.name, order: p.order })) };
+  }
+  if (user.role === 'optician') {
+    // `imaging` tells the optician whether the patient is still busy with
+    // imaging (and whether they'll be sent over afterwards) - no test details.
+    const comingAfterImaging = (p) => p.order && p.order.destination === 'optician';
+    return {
+      patients: all.filter((p) => p.optical || comingAfterImaging(p)).map((p) => ({
+        id: p.id,
+        name: p.name,
+        optical: p.optical,
+        imaging: p.order
+          ? { status: p.order.status, toOptician: p.order.destination === 'optician', doctor: p.order.doctor }
+          : null,
+      })),
+    };
+  }
   return {
-    patients: visible.map((p) => ({
+    patients: all.filter((p) => hasRequest(p) || canEdit(user, p)).map((p) => ({
       id: p.id,
       name: p.name,
       addedAt: p.addedAt,
       order: p.order,
+      optical: p.optical,
       pendingRemoval: p.pendingRemoval,
       editable: canEdit(user, p),
       unassigned: !p.doctorUsername,
@@ -118,6 +155,27 @@ function orderSummary(order) {
   return { tests, destination: order.destination };
 }
 
+/** Turns an untrusted optical request into a clean one (catalogue items only). */
+function sanitizeOptical(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('Optical request is missing.');
+  const items = [];
+  for (const item of CATALOGUE.optical.items) {
+    const r = (raw.items || {})[item.id];
+    if (!r || r.selected !== true) continue;
+    items.push({ id: item.id, detail: cleanText(r.detail, 300) });
+  }
+  const notes = cleanText(raw.notes, 500);
+  if (!items.length && !notes) throw new Error('Tick at least one optical option or add a note.');
+  return { items, notes };
+}
+
+/** For the audit log: which optical items, never the typed details (health info). */
+function opticalSummary(optical) {
+  if (!optical) return null;
+  const label = (id) => CATALOGUE.optical.items.find((i) => i.id === id).label;
+  return { items: optical.items.map((i) => label(i.id)), notes: !!optical.notes, fromImaging: !!optical.fromImaging };
+}
+
 const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 
 function syncFromExtension(list) {
@@ -150,7 +208,7 @@ function syncFromExtension(list) {
     } else {
       const patient = {
         id: newId(), ref, name, doctorUsername, addedAt: Date.now(),
-        order: null, pendingRemoval: false,
+        order: null, optical: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
       added.push(patient.id);
@@ -160,12 +218,12 @@ function syncFromExtension(list) {
 
   for (const p of patients.values()) {
     const gone = !seen.has(p.ref);
-    if (gone && !p.order) {
+    if (gone && !hasRequest(p)) {
       patients.delete(p.id);
       removed.push(p.id);
       changed = true;
     } else if (p.pendingRemoval !== gone) {
-      p.pendingRemoval = gone; // left EVisionCare but imaging still pending
+      p.pendingRemoval = gone; // left EVisionCare but a request is still open
       changed = true;
     }
   }
@@ -341,13 +399,16 @@ function servePage(req, res, pathname) {
   const { user } = session;
   const page = pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
   if (isPage && user.mustChangePassword && page !== '/settings') return redirect(res, '/settings');
-  // The co-op account only uses the imaging room page.
-  if (isPage && user.role === 'tech' && page === '/') return redirect(res, '/tech');
+  // Co-op and the optician each have one page (plus Settings).
+  const home = { tech: '/tech', optician: '/optical' }[user.role];
+  if (isPage && home && page !== home && page !== '/settings') return redirect(res, home);
   return serveStatic(req, res, pathname);
 }
 
 function serveStatic(req, res, pathname) {
-  const aliases = { '/': 'index.html', '/tech': 'tech.html', '/login': 'login.html', '/settings': 'settings.html' };
+  const aliases = {
+    '/': 'index.html', '/tech': 'tech.html', '/optical': 'optical.html', '/login': 'login.html', '/settings': 'settings.html',
+  };
   const rel = aliases[pathname] || decodeURIComponent(pathname).replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep)) {
@@ -457,19 +518,22 @@ async function handleApi(req, res, pathname) {
   // GET /api/state
   if (req.method === 'GET' && parts[1] === 'state') return sendJson(res, 200, snapshotFor(user));
 
-  // PUT /api/queue  { ids: [...] }  -> reorder waiting patients.
+  // PUT /api/queue  { ids: [...], kind: 'order' | 'optical' }  -> reorder waiting patients.
   // `ids` may be a subset (e.g. one machine's tab): those patients are
   // rearranged among the queue slots they already hold; others don't move.
   if (req.method === 'PUT' && parts[1] === 'queue' && parts.length === 2) {
     const body = await readJson(req);
+    const kind = KINDS[body.kind] ? body.kind : 'order';
+    if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
+    const { field } = KINDS[kind];
     if (!Array.isArray(body.ids) || body.ids.length > 500) return sendJson(res, 400, { error: 'Expected { ids: [...] }.' });
     const moving = [...new Set(body.ids)]
       .map((id) => patients.get(id))
-      .filter((p) => p && p.order && p.order.status === 'queued');
-    const slots = moving.map((p) => p.order.position).sort((a, b) => a - b);
-    moving.forEach((p, i) => { p.order.position = slots[i]; });
+      .filter((p) => p && p[field] && p[field].status === 'queued');
+    const slots = moving.map((p) => p[field].position).sort((a, b) => a - b);
+    moving.forEach((p, i) => { p[field].position = slots[i]; });
     if (moving.length) {
-      audit.log('queue.reorder', { user: user.username, ip: clientIp(req), details: { order: moving.map((p) => p.id) } });
+      audit.log(`${KINDS[kind].audit}.queue-reorder`, { user: user.username, ip: clientIp(req), details: { order: moving.map((p) => p.id) } });
     }
     broadcast();
     return sendJson(res, 200, { ok: true });
@@ -480,73 +544,92 @@ async function handleApi(req, res, pathname) {
   const patient = patients.get(parts[2]);
   if (!patient) return sendJson(res, 404, { error: 'Patient not found.' });
 
-  // POST /api/patients/:id/complete -> imaging finished: discard the request
-  if (req.method === 'POST' && parts[3] === 'complete') {
-    if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
-    audit.log('imaging.completed', {
-      user: user.username, ip: clientIp(req), patient: patient.id,
-      details: { destination: patient.order.destination },
+  // Which request this is about: /api/patients/:id/order... or /optical...
+  // (imaging's "complete" is /api/patients/:id/complete for compatibility)
+  const kind = parts[3] === 'optical' ? 'optical' : 'order';
+  const { field, audit: what, none } = KINDS[kind];
+  const ip = clientIp(req);
+
+  // POST /api/patients/:id/complete  or  /api/patients/:id/optical/complete
+  const isComplete = req.method === 'POST'
+    && ((parts[3] === 'complete' && parts.length === 4) || (parts[3] === 'optical' && parts[4] === 'complete'));
+  if (isComplete) {
+    if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
+    const request = patient[field];
+    if (!request) return sendJson(res, 400, { error: none });
+    audit.log(`${what}.completed`, {
+      user: user.username, ip, patient: patient.id, details: request.destination ? { destination: request.destination } : null,
     });
-    patient.order = null;
+    patient[field] = null;
+    // Imaging -> optician handoff: the patient joins the optician's queue.
+    if (kind === 'order' && request.destination === 'optician' && !patient.optical) {
+      patient.optical = {
+        items: [], notes: '', fromImaging: true, doctor: request.doctor,
+        status: 'queued', position: nextPosition++, requestedAt: Date.now(), updatedAt: Date.now(),
+      };
+      audit.log('optical.handoff-from-imaging', { user: user.username, ip, patient: patient.id });
+    }
     // If EVisionCare no longer lists them, they can go now.
-    if (patient.pendingRemoval) patients.delete(patient.id);
+    if (patient.pendingRemoval && !hasRequest(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
 
-  // Requesting or cancelling imaging is for doctors only.
-  const doctorOnly = (req.method === 'PUT' || req.method === 'DELETE') && parts[3] === 'order';
-  if (doctorOnly && user.role !== 'doctor') return sendJson(res, 403, { error: 'Only doctors can request imaging.' });
+  if (!['order', 'optical'].includes(parts[3]) || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
+
+  // Requesting or cancelling is for the patient's doctor only.
+  const doctorOnly = req.method === 'PUT' || req.method === 'DELETE';
+  if (doctorOnly && user.role !== 'doctor') return sendJson(res, 403, { error: 'Only doctors can make requests.' });
   if (doctorOnly && !canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
 
-  // PUT /api/patients/:id/order  -> create or replace the imaging request
-  if (req.method === 'PUT' && parts[3] === 'order') {
+  // PUT -> create or replace the request
+  if (req.method === 'PUT') {
     const body = await readJson(req);
-    let order;
+    let clean;
     try {
-      order = sanitizeOrder(body);
+      clean = kind === 'order' ? sanitizeOrder(body) : sanitizeOptical(body);
     } catch (e) {
       return sendJson(res, 400, { error: e.message });
     }
-    const previous = patient.order;
-    patient.order = {
-      ...order,
+    const previous = patient[field];
+    patient[field] = {
+      ...clean,
       doctor: user.displayName,
       status: previous ? previous.status : 'queued',
       position: previous ? previous.position : nextPosition++,
       requestedAt: previous ? previous.requestedAt : Date.now(),
       updatedAt: Date.now(),
     };
-    audit.log(previous ? 'imaging.request-changed' : 'imaging.requested', {
-      user: user.username, ip: clientIp(req), patient: patient.id, details: orderSummary(patient.order),
+    audit.log(previous ? `${what}.request-changed` : `${what}.requested`, {
+      user: user.username, ip, patient: patient.id,
+      details: kind === 'order' ? orderSummary(patient.order) : opticalSummary(patient.optical),
     });
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
 
-  // DELETE /api/patients/:id/order -> cancel the imaging request
-  if (req.method === 'DELETE' && parts[3] === 'order') {
-    if (patient.order) {
-      audit.log('imaging.request-cancelled', { user: user.username, ip: clientIp(req), patient: patient.id });
-    }
-    patient.order = null;
-    if (patient.pendingRemoval) patients.delete(patient.id);
+  // DELETE -> cancel the request
+  if (req.method === 'DELETE') {
+    if (patient[field]) audit.log(`${what}.request-cancelled`, { user: user.username, ip, patient: patient.id });
+    patient[field] = null;
+    if (patient.pendingRemoval && !hasRequest(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
 
-  // PATCH /api/patients/:id/order  { status }
-  if (req.method === 'PATCH' && parts[3] === 'order') {
-    if (!patient.order) return sendJson(res, 400, { error: 'No imaging requested for this patient.' });
+  // PATCH { status } -> acknowledge (in-progress) or back to the queue
+  if (req.method === 'PATCH') {
+    if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
+    if (!patient[field]) return sendJson(res, 400, { error: none });
     const body = await readJson(req);
     if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'Unknown status.' });
-    if (patient.order.status !== body.status) {
-      audit.log(body.status === 'in-progress' ? 'imaging.started' : 'imaging.returned-to-queue', {
-        user: user.username, ip: clientIp(req), patient: patient.id,
+    if (patient[field].status !== body.status) {
+      audit.log(body.status === 'in-progress' ? `${what}.started` : `${what}.returned-to-queue`, {
+        user: user.username, ip, patient: patient.id,
       });
     }
-    patient.order.status = body.status;
-    patient.order.updatedAt = Date.now();
+    patient[field].status = body.status;
+    patient[field].updatedAt = Date.now();
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -620,7 +703,7 @@ server.on('error', (err) => {
   console.error('');
   if (err.code === 'EADDRINUSE') {
     console.error(`  Port ${PORT} is already in use on this computer, so the portal can't start.`);
-    console.error('  Either the Imaging Portal is already running (look for its other window),');
+    console.error('  Either the Milton Eye Care Portal is already running (look for its other window),');
     console.error(`  or another program uses port ${PORT} (for example IMAGEnet uses 8080).`);
     console.error('  In that case, change PORT in "Start Imaging Portal.bat" to a free port (normally 3000).');
     process.exit(2); // the launcher stops instead of retrying
@@ -629,7 +712,7 @@ server.on('error', (err) => {
     console.error(`  Windows didn't allow the portal to use port ${PORT}. Ask IT to check the settings.`);
     process.exit(2);
   }
-  console.error('  The Imaging Portal could not start:', err.message);
+  console.error('  The Milton Eye Care Portal could not start:', err.message);
   process.exit(1);
 });
 
@@ -649,7 +732,7 @@ server.listen(PORT, HOST, () => {
   const lan = shared ? lanAddresses() : [];
   console.log('');
   console.log(line);
-  console.log('  MEC Imaging Portal is RUNNING');
+  console.log('  Milton Eye Care Portal is RUNNING');
   console.log('  Keep this window open (you can minimize it).');
   console.log('  Closing this window stops the portal for everyone.');
   console.log('');

@@ -1,4 +1,4 @@
-// HTTPS certificates for the MEC Imaging Portal, made with Node's built-in
+// HTTPS certificates for the Milton Eye Care Portal, made with Node's built-in
 // crypto (no OpenSSL or other tools needed).
 //
 // On first start this creates a small private certificate authority (CA) for
@@ -28,6 +28,8 @@ const FILES = {
   key: path.join(TLS_DIR, 'server.key'),
 };
 
+// Keep these names as they are: certificates are matched to the CA by name,
+// so renaming the CA would make every computer reinstall it.
 const CA_YEARS = 10;
 const SERVER_DAYS = 397;
 const RENEW_WITHIN_DAYS = 30;

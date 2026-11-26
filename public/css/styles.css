@@ -490,3 +490,64 @@ button.link-button:hover { text-decoration: underline; filter: none; }
   20%, 60% { box-shadow: 0 0 0 6px #f6c343; }
 }
 .queue-card.flash { animation: flash-card 1.6s ease-in-out 2; }
+
+.notify-btn.notify-off { background: #eceef3; border-color: #eceef3; color: var(--muted); }
+
+/* ---------------- Doctor: Imaging / Optical tabs on the request form ---------------- */
+.form-tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 2px solid var(--border);
+  margin-bottom: 1rem;
+}
+.form-tab {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  margin-bottom: -2px;
+  padding: 0.55rem 1rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+.form-tab:hover { color: var(--mec-navy); filter: none; }
+.form-tab.active { color: var(--mec-navy); border-bottom-color: var(--mec-blue); }
+.tab-status { font-weight: 500; font-size: 0.85rem; color: var(--mec-blue); }
+
+.optical-card { max-width: 760px; }
+.optical-row { flex-wrap: nowrap; }
+.optical-row .test-check { flex: 0 0 230px; }
+.optical-detail { flex: 1; min-width: 0; }
+.optical-detail:disabled { background: #f6f7fa; }
+
+/* Patient list: imaging + optical badges side by side */
+.badges { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.badge-optical { background: #f3e8fb; color: #6b2f93; }
+
+/* ---------------- Optical cards ---------------- */
+.tag-optical { background: #f3e8fb; color: #6b2f93; }
+.tag-handoff { background: var(--mec-navy); color: #fff; }
+.busy-note {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #9a5b00;
+}
+.optical-page .queue-card { border-top-color: #8e4dbf; }
+.optical-page .queue-pos { background: #8e4dbf; }
+
+.incoming { margin-top: 1.5rem; }
+.incoming h2 { margin-bottom: 0.6rem; }
+.incoming-list { list-style: none; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.incoming-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text);
+  border-radius: var(--radius);
+  border-left: 4px solid var(--mec-sky);
+  padding: 0.5rem 0.8rem;
+  min-width: 200px;
+}
+.incoming-card .busy-note { margin: 0; }

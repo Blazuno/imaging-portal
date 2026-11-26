@@ -1,4 +1,4 @@
-// Sends the patient list from the eVisionCare tab to the MEC Imaging Portal.
+// Sends the patient list from the eVisionCare tab to the Milton Eye Care Portal.
 // (Sent from here rather than from the page itself, so eVisionCare's own
 // security rules don't interfere and the token never touches that page.)
 

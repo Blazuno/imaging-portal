@@ -129,6 +129,95 @@
     }
   }
 
+  // ---------------------------------------------------------------------
+  // Optical / Dispensary tab
+  // ---------------------------------------------------------------------
+  function buildOpticalForm() {
+    const wrap = $('optical-items');
+    for (const item of CATALOGUE.optical.items) {
+      const checkbox = el('input', { type: 'checkbox', name: `optical:${item.id}` });
+      const detail = el('input', {
+        type: 'text', class: 'optical-detail', name: `optical:${item.id}:detail`,
+        maxLength: 300, placeholder: item.placeholder || 'Details', disabled: true,
+      });
+      const row = el('div', { class: 'test-row optical-row' },
+        el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })), detail);
+      checkbox.addEventListener('change', () => {
+        row.classList.toggle('selected', checkbox.checked);
+        detail.disabled = !checkbox.checked;
+        if (checkbox.checked) detail.focus();
+      });
+      wrap.append(row);
+    }
+    $('optical-form').addEventListener('submit', submitOptical);
+    $('cancel-optical').addEventListener('click', cancelOptical);
+  }
+
+  function readOptical() {
+    const form = $('optical-form');
+    const items = {};
+    for (const item of CATALOGUE.optical.items) {
+      items[item.id] = { selected: form[`optical:${item.id}`].checked, detail: form[`optical:${item.id}:detail`].value };
+    }
+    return { items, notes: form['optical-notes'].value };
+  }
+
+  function fillOptical(optical) {
+    const form = $('optical-form');
+    const byId = Object.fromEntries((optical?.items || []).map((i) => [i.id, i]));
+    for (const item of CATALOGUE.optical.items) {
+      const cb = form[`optical:${item.id}`];
+      cb.checked = !!byId[item.id];
+      form[`optical:${item.id}:detail`].value = byId[item.id]?.detail || '';
+      cb.dispatchEvent(new Event('change'));
+    }
+    form['optical-notes'].value = optical?.notes || '';
+    $('optical-error').textContent = '';
+    $('submit-optical').textContent = optical ? 'Update optical request' : 'Send to optician';
+    $('cancel-optical').hidden = !optical;
+  }
+
+  async function submitOptical(e) {
+    e.preventDefault();
+    const patient = selectedPatient();
+    if (!patient) return;
+    $('optical-error').textContent = '';
+    try {
+      await api('PUT', `/api/patients/${patient.id}/optical`, readOptical());
+    } catch (err) {
+      $('optical-error').textContent = err.message;
+    }
+  }
+
+  async function cancelOptical() {
+    const patient = selectedPatient();
+    if (!patient || !confirm(`Cancel the optical request for ${patient.name}?`)) return;
+    try {
+      await api('DELETE', `/api/patients/${patient.id}/optical`);
+    } catch (err) {
+      $('optical-error').textContent = err.message;
+    }
+  }
+
+  // Imaging / Optical tabs on the request form
+  function showFormTab(formId) {
+    document.querySelectorAll('.form-tab').forEach((t) => t.classList.toggle('active', t.dataset.form === formId));
+    $('order-form').hidden = formId !== 'order-form';
+    $('optical-form').hidden = formId !== 'optical-form';
+  }
+  document.querySelectorAll('.form-tab').forEach((t) => t.addEventListener('click', () => showFormTab(t.dataset.form)));
+
+  const REQUEST_STATUS = {
+    order: { queued: 'waiting', 'in-progress': 'in imaging' },
+    optical: { queued: 'waiting', 'in-progress': 'with optician' },
+  };
+  function updateTabStatus(p) {
+    for (const field of ['order', 'optical']) {
+      const r = p && p[field];
+      $(`tab-status-${field}`).textContent = r ? `· ${REQUEST_STATUS[field][r.status]}` : '';
+    }
+  }
+
   async function cancelOrder() {
     const patient = selectedPatient();
     if (!patient || !confirm(`Cancel the imaging request for ${patient.name}?`)) return;
@@ -152,10 +241,12 @@
     renderList();
     const patient = selectedPatient();
     $('no-selection').hidden = !!patient;
-    $('order-form').hidden = !patient;
+    $('patient-panel').hidden = !patient;
     if (patient) {
       $('order-patient').textContent = patient.name;
       fillForm(patient.order);
+      fillOptical(patient.optical);
+      updateTabStatus(patient);
     }
   }
 
@@ -174,7 +265,7 @@
     // ---- Left: patient list (in queue first, then newest arrivals)
     const list = $('patient-list');
     list.replaceChildren();
-    const rank = (p) => (p.order ? 0 : 1);
+    const rank = (p) => (p.order ? 0 : p.optical ? 1 : 2);
     const queueIndex = new Map(queue.map((p, i) => [p.id, i]));
     const sorted = [...state.patients].sort((a, b) =>
       rank(a) - rank(b) ||
@@ -191,10 +282,15 @@
       item.append(el('div', { class: 'patient-head' },
         el('strong', { textContent: p.name },
           p.unassigned ? el('span', { class: 'unassigned', textContent: 'Unassigned', title: 'eVisionCare doctor not matched to an account' }) : null),
-        status
-          ? el('span', { class: `badge badge-${status}`,
-              textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
-          : null));
+        el('span', { class: 'badges' },
+          status
+            ? el('span', { class: `badge badge-${status}`,
+                textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
+            : null,
+          p.optical
+            ? el('span', { class: 'badge badge-optical',
+                textContent: p.optical.status === 'queued' ? 'Optical: waiting' : 'With optician' })
+            : null)));
       list.append(item);
     }
 
@@ -234,13 +330,16 @@
     renderList();
     if (prevSelected && !nowSelected) {
       selectPatient(null);
-    } else if (nowSelected && JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) {
-      // Someone (maybe us) changed this patient's request – refresh the form.
-      fillForm(nowSelected.order);
+    } else if (nowSelected) {
+      // Someone (maybe us) changed this patient's requests – refresh the forms.
+      if (JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) fillForm(nowSelected.order);
+      if (JSON.stringify(prevSelected?.optical) !== JSON.stringify(nowSelected.optical)) fillOptical(nowSelected.optical);
+      updateTabStatus(nowSelected);
     }
   }
 
   buildForm();
+  buildOpticalForm();
   renderList();
   MEC.initHeader().then((me) => {
     state.me = me;

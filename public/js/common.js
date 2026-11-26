@@ -94,19 +94,132 @@
     };
   }
 
-  /** Patients with a request: in imaging first, then waiting in queue order. */
-  function queueOrder(patients) {
+  // Two kinds of request: imaging (patient.order) and optical (patient.optical).
+  const opticalLabel = Object.fromEntries(CATALOGUE.optical.items.map((i) => [i.id, i.label]));
+  const KIND = {
+    order: { path: 'order', complete: 'complete', name: 'Imaging' },
+    optical: { path: 'optical', complete: 'optical/complete', name: 'Optical' },
+  };
+
+  /** Patients with a request of this kind: in progress first, then waiting in queue order. */
+  function queueOrder(patients, field = 'order') {
     return patients
-      .filter((p) => p.order)
+      .filter((p) => p[field])
       .sort((a, b) =>
-        (a.order.status === 'in-progress' ? 0 : 1) - (b.order.status === 'in-progress' ? 0 : 1) ||
-        a.order.position - b.order.position);
+        (a[field].status === 'in-progress' ? 0 : 1) - (b[field].status === 'in-progress' ? 0 : 1) ||
+        a[field].position - b[field].position);
   }
 
-  function queueCounts(patients) {
-    const q = patients.filter((p) => p.order);
-    const inImaging = q.filter((p) => p.order.status === 'in-progress').length;
-    return { waiting: q.length - inImaging, inImaging };
+  function queueCounts(patients, field = 'order') {
+    const q = patients.filter((p) => p[field]);
+    const inProgress = q.filter((p) => p[field].status === 'in-progress').length;
+    return { waiting: q.length - inProgress, inImaging: inProgress, inProgress };
+  }
+
+  // -----------------------------------------------------------------------
+  // Chime: a short two-note sound for alerts, made by the browser (no file).
+  // On/off is remembered per computer. Browsers only allow sound after the
+  // page has been clicked once, so the first click anywhere unlocks it.
+  // -----------------------------------------------------------------------
+  const chime = (() => {
+    const KEY = 'mec-chime';
+    let ctx = null;
+    const unlock = () => {
+      try {
+        ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+      } catch { /* no audio */ }
+    };
+    ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
+    return {
+      enabled: () => store(KEY) !== 'off',
+      set: (on) => store(KEY, on ? 'on' : 'off'),
+      ready: () => !!ctx && ctx.state === 'running',
+      play() {
+        if (store(KEY) === 'off') return;
+        unlock();
+        if (!ctx || ctx.state !== 'running') return;
+        const t0 = ctx.currentTime;
+        [[880, 0], [1318.5, 0.18]].forEach(([freq, at]) => { // A5 then E6
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, t0 + at);
+          gain.gain.exponentialRampToValueAtTime(0.35, t0 + at + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.6);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(t0 + at);
+          osc.stop(t0 + at + 0.65);
+        });
+      },
+    };
+  })();
+
+  /** Wires a "Chime on/off" button. */
+  function setupChimeButton(btn) {
+    const update = () => {
+      const on = chime.enabled();
+      btn.textContent = on ? '🔊 Chime on' : '🔇 Chime off';
+      btn.className = `notify-btn ${on ? 'notify-granted' : 'notify-off'}`;
+      btn.title = on ? 'Click to turn the alert sound off.' : 'Click to turn the alert sound on.';
+    };
+    btn.addEventListener('click', () => {
+      chime.set(!chime.enabled());
+      update();
+      if (chime.enabled()) setTimeout(() => chime.play(), 50); // let them hear it
+    });
+    update();
+  }
+
+  // -----------------------------------------------------------------------
+  // Alerts: Windows notification (if allowed) + chime (if on)
+  // -----------------------------------------------------------------------
+  const notifySupported = 'Notification' in window && window.isSecureContext;
+
+  function alertUser(title, body, { onClick, tag, sticky } = {}) {
+    chime.play();
+    if (!notifySupported || Notification.permission !== 'granted') return;
+    const n = new Notification(title, {
+      body, tag, icon: '/img/mec-logo.png', requireInteraction: !!sticky, renotify: true,
+    });
+    n.onclick = () => {
+      window.focus();
+      if (onClick) onClick();
+      n.close();
+    };
+  }
+
+  /** Wires an "Enable notifications" button. */
+  function setupNotifyButton(btn, testText) {
+    const update = () => {
+      if (!notifySupported) {
+        btn.textContent = '🔕 Notifications unavailable';
+        btn.title = 'Open the portal with https:// and install the clinic certificate to use notifications.';
+        btn.disabled = true;
+        return;
+      }
+      const state = Notification.permission;
+      btn.disabled = false;
+      btn.className = `notify-btn notify-${state}`;
+      if (state === 'granted') {
+        btn.textContent = '🔔 Notifications on';
+        btn.title = 'Click to send a test notification.';
+      } else if (state === 'denied') {
+        btn.textContent = '🔕 Notifications blocked';
+        btn.title = 'Click the padlock left of the address, then Site settings → Notifications → Allow, and reload.';
+      } else {
+        btn.textContent = '🔔 Enable notifications';
+        btn.title = 'Get a Windows notification for new patients and requested times.';
+      }
+    };
+    btn.addEventListener('click', async () => {
+      if (!notifySupported) return;
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      else if (Notification.permission === 'granted') alertUser('Notifications are on', testText, { tag: 'test' });
+      update();
+    });
+    update();
   }
 
   function actionButton(text, onClick, variant = '') {
@@ -116,14 +229,57 @@
     return b;
   }
 
-  async function setStatus(p, status) {
-    try { await api('PATCH', `/api/patients/${p.id}/order`, { status }); } catch (err) { alert(err.message); }
+  async function setStatus(p, status, field = 'order') {
+    try { await api('PATCH', `/api/patients/${p.id}/${KIND[field].path}`, { status }); } catch (err) { alert(err.message); }
   }
 
-  async function completePatient(p) {
-    const dest = destinationLabel[p.order.destination];
-    if (!confirm(`Imaging done for ${p.name}? Send them to: ${dest}.`)) return;
-    try { await api('POST', `/api/patients/${p.id}/complete`); } catch (err) { alert(err.message); }
+  async function completePatient(p, field = 'order') {
+    const question = field === 'order'
+      ? `Imaging done for ${p.name}? Send them to: ${destinationLabel[p.order.destination]}.`
+      : `Optical done for ${p.name}? They'll be removed from the optical queue.`;
+    if (!confirm(question)) return;
+    try { await api('POST', `/api/patients/${p.id}/${KIND[field].complete}`); } catch (err) { alert(err.message); }
+  }
+
+  /** Card contents for an imaging request (tests, times, notes, destination). */
+  function imagingBody(p, machine) {
+    const tests = el('ul', { class: 'patient-tests' });
+    const sections = [...p.order.sections].sort((a, b) => (b.id === machine) - (a.id === machine));
+    for (const sec of sections) {
+      const other = machine !== 'all' && sec.id !== machine ? 'other-machine' : '';
+      for (const t of sec.tests) {
+        tests.append(el('li', { class: other },
+          el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
+          ` ${testLabel(sec.id, t)}`,
+          t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
+      }
+      if (sec.notes) {
+        tests.append(el('li', { class: `note ${other}` },
+          el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
+      }
+    }
+    return [tests, el('div', { class: 'patient-meta',
+      textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` })];
+  }
+
+  /** Card contents for an optical request (items with details, notes). */
+  function opticalBody(p) {
+    const o = p.optical;
+    const list = el('ul', { class: 'patient-tests' });
+    if (o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
+    for (const item of o.items) {
+      list.append(el('li', {}, el('span', { class: 'tag tag-optical', textContent: opticalLabel[item.id] }),
+        item.detail ? ` ${item.detail}` : ''));
+    }
+    if (o.notes) list.append(el('li', { class: 'note' }, el('span', { class: 'tag tag-optical', textContent: 'Note' }), ` “${o.notes}”`));
+    if (!o.items.length && !o.notes) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
+    const parts = [list];
+    // Optician: is the patient still busy with imaging?
+    if (p.imaging) {
+      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? '⏳ In imaging now' : '⏳ Waiting for imaging first' }));
+    }
+    parts.push(el('div', { class: 'patient-meta', textContent: o.doctor || '' }));
+    return parts;
   }
 
   // -----------------------------------------------------------------------
@@ -140,6 +296,8 @@
    * @param {string} opts.storageKey     where the chosen machine tab is remembered
    */
   function createQueue(opts) {
+    const field = opts.field || 'order'; // 'order' (imaging) or 'optical'
+    const machineTabs = field === 'order';
     const tabsEl = opts.root.querySelector('.queue-tabs');
     const listEl = opts.root.querySelector('.queue');
     const emptyEl = opts.root.querySelector('.queue-empty');
@@ -154,8 +312,8 @@
     const saved = store(opts.storageKey);
     if (saved && (saved === 'all' || sectionById[saved])) machine = saved;
 
-    // ---- Tabs
-    for (const m of [{ id: 'all', title: 'All' }, ...CATALOGUE.sections]) {
+    // ---- Tabs (imaging only: one per machine)
+    for (const m of machineTabs ? [{ id: 'all', title: 'All' }, ...CATALOGUE.sections] : []) {
       const tab = el('button', { type: 'button', class: 'queue-tab', role: 'tab', dataset: { machine: m.id } },
         el('span', { textContent: m.title }), el('span', { class: 'tab-count', textContent: '0' }));
       tab.addEventListener('click', () => {
@@ -167,7 +325,7 @@
       tabsEl.append(tab);
     }
 
-    const hasMachine = (p, id) => id === 'all' || p.order.sections.some((s) => s.id === id);
+    const hasMachine = (p, id) => !machineTabs || id === 'all' || p.order.sections.some((s) => s.id === id);
 
     // ---- Scroll arrows (row layout only)
     function updateArrows() {
@@ -193,7 +351,7 @@
     }
 
     async function saveOrder(ids) {
-      try { await api('PUT', '/api/queue', { ids }); } catch (err) { alert(err.message); }
+      try { await api('PUT', '/api/queue', { ids, kind: field }); } catch (err) { alert(err.message); }
     }
 
     function move(id, delta) {
@@ -227,9 +385,9 @@
     function render() {
       if (dragId) return; // redrawn on dragend
       const patients = opts.getPatients();
-      const fullQueue = queueOrder(patients);
+      const fullQueue = queueOrder(patients, field);
 
-      for (const tab of tabsEl.children) {
+      for (const tab of tabsEl ? tabsEl.children : []) {
         const id = tab.dataset.machine;
         tab.classList.toggle('active', id === machine);
         tab.setAttribute('aria-selected', String(id === machine));
@@ -237,18 +395,18 @@
       }
 
       const queue = fullQueue.filter((p) => hasMachine(p, machine));
-      const waiting = queue.filter((p) => p.order.status === 'queued');
+      const waiting = queue.filter((p) => p[field].status === 'queued');
       const pos = new Map(waiting.map((p, i) => [p.id, i + 1]));
 
       listEl.replaceChildren();
       emptyEl.hidden = queue.length > 0;
-      emptyEl.textContent = machine === 'all'
+      emptyEl.textContent = opts.emptyText || (machine === 'all'
         ? 'No one is waiting for imaging.'
-        : `No one is waiting for ${sectionById[machine].title}.`;
+        : `No one is waiting for ${sectionById[machine].title}.`);
 
       const selectedId = opts.getSelectedId ? opts.getSelectedId() : null;
       for (const p of queue) {
-        const status = p.order.status;
+        const status = p[field].status;
         const card = el('li', {
           class: `queue-card status-${status}${p.id === selectedId ? ' active' : ''}`,
           dataset: { id: p.id },
@@ -285,32 +443,15 @@
           el('span', { class: 'queue-pos', textContent: status === 'in-progress' ? 'NOW' : `#${pos.get(p.id)}` }),
           el('strong', { textContent: p.name }),
           el('span', { class: 'queue-wait', title: 'Time since requested',
-            textContent: status === 'in-progress' ? 'In imaging' : minutesSince(p.order.requestedAt) }),
+            textContent: status === 'in-progress' ? (opts.labels.inProgress || 'In imaging') : minutesSince(p[field].requestedAt) }),
           mover));
 
-        const tests = el('ul', { class: 'patient-tests' });
-        const sections = [...p.order.sections].sort((a, b) => (b.id === machine) - (a.id === machine));
-        for (const sec of sections) {
-          const other = machine !== 'all' && sec.id !== machine ? 'other-machine' : '';
-          for (const t of sec.tests) {
-            tests.append(el('li', { class: other },
-              el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
-              ` ${testLabel(sec.id, t)}`,
-              t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
-          }
-          if (sec.notes) {
-            tests.append(el('li', { class: `note ${other}` },
-              el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
-          }
-        }
-        card.append(tests);
-        card.append(el('div', { class: 'patient-meta',
-          textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` }));
+        card.append(...(field === 'order' ? imagingBody(p, machine) : opticalBody(p)));
 
         const actions = el('div', { class: 'patient-actions' });
-        if (status === 'queued') actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress')));
-        if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued'), 'secondary'));
-        actions.append(actionButton(opts.labels.complete(p), () => completePatient(p), 'done'));
+        if (status === 'queued') actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
+        if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued', field), 'secondary'));
+        actions.append(actionButton(opts.labels.complete(p), () => completePatient(p, field), 'done'));
         card.append(actions);
         listEl.append(card);
       }
@@ -336,7 +477,8 @@
   }
 
   window.MEC = {
-    $, el, api, store, initHeader, connect, sectionById, destinationLabel,
+    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
+    chime, alertUser, setupNotifyButton, setupChimeButton,
   };
 })();

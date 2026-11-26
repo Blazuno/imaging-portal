@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optical – Milton Eye Care Portal</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="tech-page optical-page">
+    <header class="topbar">
+        <div class="brand">
+            <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
+            <h1>Optical</h1>
+        </div>
+        <div class="topbar-stats">
+            <span id="stat-queued">0 waiting</span>
+            <span id="stat-progress">0 with optician</span>
+            <button type="button" id="notify-toggle" class="notify-btn">🔔 Enable notifications</button>
+            <button type="button" id="chime-toggle" class="notify-btn">🔊 Chime on</button>
+            <a href="/" class="view-link" data-role="doctor" hidden>Doctor view →</a>
+            <span class="user-box">
+                <strong id="user-name"></strong>
+                <a href="/settings" class="view-link">Settings</a>
+                <button type="button" id="logout" class="link-button">Log out</button>
+            </span>
+            <span id="connection" class="conn conn-off">Connecting…</span>
+        </div>
+    </header>
+
+    <section id="queue-bar" class="queue-bar" aria-label="Optical queue">
+        <div class="queue-top">
+            <h2>Optical queue</h2>
+            <span class="queue-hint">Drag a waiting patient (or use ▲ ▼) to change the order</span>
+        </div>
+        <ol class="queue grid"></ol>
+        <p class="queue-empty empty">No one is waiting for the optician.</p>
+
+        <div id="incoming" class="incoming" hidden>
+            <h2>On the way from imaging</h2>
+            <ul id="incoming-list" class="incoming-list"></ul>
+        </div>
+    </section>
+
+    <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/optical.js"></script>
+</body>
+</html>

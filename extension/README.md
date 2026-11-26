@@ -1,6 +1,6 @@
-# MEC Imaging Portal Connector (browser extension)
+# Milton Eye Care Portal Connector (browser extension)
 
-A small Chrome/Edge extension that reads the patient list on the eVisionCare dashboard and sends it to the Imaging Portal. Doctors then pick patients from that list instead of typing names.
+A small Chrome/Edge extension that reads the patient list on the eVisionCare dashboard and sends it to the Milton Eye Care Portal. Doctors then pick patients from that list instead of typing names.
 
 ## What it sends
 

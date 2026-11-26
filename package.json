@@ -2,7 +2,7 @@
   "name": "imaging-portal",
   "version": "0.1.0",
   "private": true,
-  "description": "Milton Eye Care imaging request portal (local web server)",
+  "description": "Milton Eye Care Portal: imaging, optical and patient-flow requests for Milton Eye Care (local web server)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

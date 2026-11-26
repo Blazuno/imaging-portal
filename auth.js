@@ -1,4 +1,4 @@
-// Accounts, passwords and login sessions for the MEC Imaging Portal.
+// Accounts, passwords and login sessions for the Milton Eye Care Portal.
 //
 // - Accounts live in data/users.json (created on first start, never committed).
 //   Passwords are stored only as salted scrypt hashes, never in plain text.
@@ -34,6 +34,7 @@ const SEED_ACCOUNTS = [
   { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: ['Dr. Lauren'] },
   { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: ['Dr. Anamika'] },
   { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
+  { username: 'optician', displayName: 'Optician', role: 'optician' },
 ];
 
 // ---------------------------------------------------------------------------

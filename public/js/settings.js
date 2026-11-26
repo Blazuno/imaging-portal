@@ -10,7 +10,7 @@
     $('user-username').textContent = user.username;
     $('must-change').hidden = !user.mustChangePassword;
     const back = $('back-link');
-    back.href = user.role === 'tech' ? '/tech' : '/';
+    back.href = ({ tech: '/tech', optician: '/optical' }[user.role] || '/');
     back.hidden = user.mustChangePassword;
   }
 
@@ -28,7 +28,7 @@
       form.reset();
       showUser(user);
       if (wasForced) {
-        location.href = user.role === 'tech' ? '/tech' : '/';
+        location.href = ({ tech: '/tech', optician: '/optical' }[user.role] || '/');
         return;
       }
       $('password-ok').textContent = 'Password changed. Other computers using this account have been logged out.';

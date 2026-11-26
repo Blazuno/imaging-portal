@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MEC Imaging Portal</title>
+    <title>Milton Eye Care Portal</title>
     <link rel="icon" href="img/mec-logo.png">
     <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -11,12 +11,13 @@
     <header class="topbar">
         <div class="brand">
             <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
-            <h1>Imaging Portal</h1>
+            <h1>Milton Eye Care Portal</h1>
         </div>
         <div class="topbar-stats">
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
-            <a href="/tech" class="view-link">Imaging room view →</a>
+            <a href="/tech" class="view-link">Imaging room →</a>
+            <a href="/optical" class="view-link">Optical →</a>
             <span class="user-box">
                 <strong id="user-name"></strong>
                 <a href="/settings" class="view-link">Settings</a>
@@ -52,28 +53,53 @@
 
         <!-- RIGHT: imaging request -->
         <main class="right-side">
-            <div id="no-selection" class="empty big">Select a patient on the left to request imaging.</div>
+            <div id="no-selection" class="empty big">Select a patient on the left to make a request.</div>
 
-            <form id="order-form" class="order-form" hidden>
+            <div id="patient-panel" hidden>
                 <div class="order-head">
-                    <h2>Imaging for <span id="order-patient"></span></h2>
+                    <h2>Requests for <span id="order-patient"></span></h2>
                     <span class="doctor">Requested by <strong id="order-doctor"></strong></span>
                 </div>
 
-                <div id="sections" class="sections"></div>
-
-                <fieldset class="destination">
-                    <legend>Where to send patient after</legend>
-                    <div id="destinations" class="pill-row"></div>
-                </fieldset>
-
-                <p id="form-error" class="form-error" role="alert"></p>
-
-                <div class="actions">
-                    <button type="button" id="cancel-order" class="secondary" hidden>Cancel request</button>
-                    <button type="submit" id="submit-order">Send to imaging</button>
+                <div class="form-tabs" role="tablist">
+                    <button type="button" class="form-tab active" data-form="order-form" role="tab">
+                        Imaging <span id="tab-status-order" class="tab-status"></span></button>
+                    <button type="button" class="form-tab" data-form="optical-form" role="tab">
+                        Optical / Dispensary <span id="tab-status-optical" class="tab-status"></span></button>
                 </div>
-            </form>
+
+                <form id="order-form" class="order-form">
+                    <div id="sections" class="sections"></div>
+
+                    <fieldset class="destination">
+                        <legend>Where to send patient after</legend>
+                        <div id="destinations" class="pill-row"></div>
+                    </fieldset>
+
+                    <p id="form-error" class="form-error" role="alert"></p>
+
+                    <div class="actions">
+                        <button type="button" id="cancel-order" class="secondary" hidden>Cancel request</button>
+                        <button type="submit" id="submit-order">Send to imaging</button>
+                    </div>
+                </form>
+
+                <form id="optical-form" class="order-form" hidden>
+                    <fieldset class="section-card optical-card">
+                        <legend>Optical / Dispensary</legend>
+                        <div id="optical-items"></div>
+                        <textarea name="optical-notes" class="notes" rows="3" maxlength="500"
+                                  placeholder="Specific requests for the optician (optional)"></textarea>
+                    </fieldset>
+
+                    <p id="optical-error" class="form-error" role="alert"></p>
+
+                    <div class="actions">
+                        <button type="button" id="cancel-optical" class="secondary" hidden>Cancel request</button>
+                        <button type="submit" id="submit-optical">Send to optician</button>
+                    </div>
+                </form>
+            </div>
         </main>
     </div>
 

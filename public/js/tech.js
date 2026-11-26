@@ -25,7 +25,7 @@
     $('stat-queued').textContent = `${waiting} waiting`;
     $('stat-progress').textContent = `${inImaging} in imaging`;
     // Waiting count in the browser tab, so it's visible even when minimised.
-    document.title = waiting ? `(${waiting}) MEC Imaging Room` : 'MEC Imaging Room';
+    document.title = waiting ? `(${waiting}) Imaging Room – Milton Eye Care Portal` : 'Imaging Room – Milton Eye Care Portal';
   }
 
   // -------------------------------------------------------------------------
@@ -34,8 +34,6 @@
   //   - a requested time is reached for a patient still waiting
   // Only for the machine tab this computer is showing ("All" = everything).
   // -------------------------------------------------------------------------
-  const notifyBtn = $('notify-toggle');
-  const supported = 'Notification' in window && window.isSecureContext;
   const seenRequests = new Map(); // patient id -> requestedAt, to spot new requests
   let firstSnapshot = true;
 
@@ -47,39 +45,9 @@
     try { sessionStorage.setItem(DUE_KEY, JSON.stringify([...dueShown])); } catch { /* ignore */ }
   };
 
-  function updateNotifyButton() {
-    if (!supported) {
-      notifyBtn.textContent = '🔕 Notifications unavailable';
-      notifyBtn.title = 'Open the portal with https:// and install the clinic certificate to use notifications.';
-      notifyBtn.disabled = true;
-      return;
-    }
-    const state = Notification.permission;
-    notifyBtn.disabled = false;
-    notifyBtn.className = `notify-btn notify-${state}`;
-    if (state === 'granted') {
-      notifyBtn.textContent = '🔔 Notifications on';
-      notifyBtn.title = 'Click to send a test notification.';
-    } else if (state === 'denied') {
-      notifyBtn.textContent = '🔕 Notifications blocked';
-      notifyBtn.title = 'Click the padlock left of the address, then Site settings → Notifications → Allow, and reload.';
-    } else {
-      notifyBtn.textContent = '🔔 Enable notifications';
-      notifyBtn.title = 'Get a Windows notification for new patients and requested times.';
-    }
-  }
-
-  function notify(title, body, { patientId, tag, sticky } = {}) {
-    if (!supported || Notification.permission !== 'granted') return;
-    const n = new Notification(title, {
-      body, tag, icon: '/img/mec-logo.png', requireInteraction: !!sticky, renotify: true,
-    });
-    n.onclick = () => {
-      window.focus();
-      if (patientId) queueView.highlight(patientId);
-      n.close();
-    };
-  }
+  // Windows notification (if allowed) + chime (if on); clicking shows the patient.
+  const notify = (title, body, { patientId, tag, sticky } = {}) =>
+    MEC.alertUser(title, body, { tag, sticky, onClick: () => patientId && queueView.highlight(patientId) });
 
   const relevant = (p) => queueView.hasMachine(p, queueView.machine());
 
@@ -132,15 +100,8 @@
     }
   }
 
-  notifyBtn.addEventListener('click', async () => {
-    if (!supported) return;
-    if (Notification.permission === 'default') await Notification.requestPermission();
-    else if (Notification.permission === 'granted') {
-      notify('Notifications are on', 'You\'ll be alerted about new patients and requested times.', { tag: 'test' });
-    }
-    updateNotifyButton();
-  });
-  updateNotifyButton();
+  MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted about new patients and requested times.');
+  MEC.setupChimeButton($('chime-toggle'));
   setInterval(checkDueTimes, 15000);
 
   render();

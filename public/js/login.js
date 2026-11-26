@@ -18,7 +18,7 @@
       if (!res.ok) throw new Error(data.error || 'Login failed.');
       const { user } = data;
       if (user.mustChangePassword) location.href = '/settings';
-      else location.href = user.role === 'tech' ? '/tech' : '/';
+      else location.href = ({ tech: '/tech', optician: '/optical' }[user.role] || '/');
     } catch (err) {
       error.textContent = err.message;
       form.password.value = '';
