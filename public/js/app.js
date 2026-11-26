@@ -132,116 +132,27 @@
   // ---------------------------------------------------------------------
   // Optical / Dispensary tab
   // ---------------------------------------------------------------------
-  // ---- Prescription grid helpers -------------------------------------
-  const RX = CATALOGUE.optical;
-  const rxName = (eye, f) => `rx:${eye}:${f}`;
-
-  /** Tidies a typed value: "-2.5" -> "-2.50", "2" -> "+2.00", "pl" -> "Plano", axis "90.0" -> "90". */
-  function formatRx(field, raw) {
-    const v = String(raw || '').trim();
-    if (!v) return '';
-    if (field !== 'axis' && /^(pl|plano)$/i.test(v)) return 'Plano';
-    const n = Number(v.replace(/^\+/, ''));
-    if (!Number.isFinite(n)) return v;
-    if (field === 'axis') return String(Math.round(n));
-    if (field === 'sph' && n === 0) return 'Plano';
-    return `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toFixed(2)}`;
-  }
-
-  /** Why a value looks unusual (shown as an orange outline), or '' if it looks fine. */
-  function rxWarning(field, value, eyeValues) {
-    if (field === 'axis') {
-      if (!value) return eyeValues.cyl && eyeValues.cyl !== 'Plano' ? 'CYL entered without an axis' : '';
-      const n = Number(value);
-      return Number.isInteger(n) && n >= 1 && n <= 180 ? '' : 'Axis is usually 1–180';
-    }
-    if (!value || value === 'Plano') return '';
-    const n = Number(value.replace(/^\+/, ''));
-    if (!Number.isFinite(n)) return 'Not a number';
-    if (Math.abs(n * 4 - Math.round(n * 4)) > 1e-9) return 'Usually in 0.25 steps';
-    if (field === 'add' && n <= 0) return 'Add is usually positive';
-    if (Math.abs(n) > 30) return 'Unusually large';
-    return '';
-  }
-
-  function checkRxGrid() {
-    const form = $('optical-form');
-    for (const eye of RX.rxEyes) {
-      const values = Object.fromEntries(RX.rxFields.map((f) => [f.id, form[rxName(eye.id, f.id)].value]));
-      for (const f of RX.rxFields) {
-        const input = form[rxName(eye.id, f.id)];
-        const warn = input.disabled ? '' : rxWarning(f.id, input.value, values);
-        input.classList.toggle('rx-warn', !!warn);
-        input.title = warn;
-      }
-    }
-  }
-
-  function buildRxGrid() {
-    const grid = el('table', { class: 'rx-grid' },
-      el('thead', {}, el('tr', {}, el('th'), ...RX.rxFields.map((f) => el('th', { textContent: f.label })))));
-    const body = el('tbody');
-    for (const eye of RX.rxEyes) {
-      const row = el('tr', {}, el('th', { textContent: eye.label }));
-      for (const f of RX.rxFields) {
-        const input = el('input', {
-          type: 'text', name: rxName(eye.id, f.id), class: 'rx-input', maxLength: 8, autocomplete: 'off',
-          inputMode: 'decimal', disabled: true, 'aria-label': `${eye.label} ${f.label}`,
-        });
-        input.addEventListener('blur', () => { input.value = formatRx(f.id, input.value); checkRxGrid(); });
-        input.addEventListener('input', checkRxGrid);
-        row.append(el('td', {}, input));
-      }
-      body.append(row);
-    }
-    grid.append(body);
-    const noChange = el('input', { type: 'checkbox', name: 'rx:nochange', disabled: true });
-    const note = el('input', {
-      type: 'text', name: 'optical:prescription:detail', class: 'optical-detail rx-note', maxLength: 300, disabled: true,
-      placeholder: 'Additional notes here',
-    });
-    const wrap = el('div', { class: 'rx-wrap' }, grid,
-      el('label', { class: 'rx-nochange-label' }, noChange, el('span', { textContent: 'No Rx change' })), note);
-    noChange.addEventListener('change', updateRxEnabled);
-    return wrap;
-  }
-
-  /** Grid boxes are usable when Prescription is ticked and "No Rx change" isn't. */
-  function updateRxEnabled() {
-    const form = $('optical-form');
-    const on = form['optical:prescription'].checked;
-    form['rx:nochange'].disabled = !on;
-    form['optical:prescription:detail'].disabled = !on; // the note stays usable with "No Rx change"
-    for (const eye of RX.rxEyes) {
-      for (const f of RX.rxFields) form[rxName(eye.id, f.id)].disabled = !on || form['rx:nochange'].checked;
-    }
-    checkRxGrid();
-  }
-
   function buildOpticalForm() {
     const wrap = $('optical-items');
     for (const item of CATALOGUE.optical.items) {
       const checkbox = el('input', { type: 'checkbox', name: `optical:${item.id}` });
-      const row = el('div', { class: `test-row optical-row${item.type === 'rx' ? ' optical-rx' : ''}` },
+      const row = el('div', { class: 'test-row optical-row' },
         el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })));
-      let detail = null;
-      if (item.type === 'rx') {
-        row.append(buildRxGrid());
-      } else {
-        detail = el('input', {
-          type: 'text', class: 'optical-detail', name: `optical:${item.id}:detail`,
-          maxLength: 300, placeholder: 'Additional notes here', disabled: true,
-        });
-        row.append(detail);
+      // Sub-checkboxes (e.g. Warranties: Lenses / Frames)
+      const subs = (item.choices || []).map((c) => el('input', { type: 'checkbox', name: `optical:${item.id}:${c.id}`, disabled: true }));
+      if (subs.length) {
+        row.append(el('div', { class: 'pill-row small optical-choices' },
+          ...item.choices.map((c, i) => el('label', { class: 'pill' }, subs[i], el('span', { textContent: c.label })))));
       }
+      const detail = el('input', {
+        type: 'text', class: 'optical-detail', name: `optical:${item.id}:detail`,
+        maxLength: 300, placeholder: 'Additional notes here', disabled: true,
+      });
+      row.append(detail);
       checkbox.addEventListener('change', () => {
         row.classList.toggle('selected', checkbox.checked);
-        if (detail) {
-          detail.disabled = !checkbox.checked;
-          if (checkbox.checked && document.activeElement === checkbox) detail.focus();
-        } else {
-          updateRxEnabled();
-        }
+        detail.disabled = !checkbox.checked;
+        subs.forEach((sub) => { sub.disabled = !checkbox.checked; });
       });
       wrap.append(row);
     }
@@ -253,16 +164,9 @@
     const form = $('optical-form');
     const items = {};
     for (const item of CATALOGUE.optical.items) {
-      const selected = form[`optical:${item.id}`].checked;
-      if (item.type === 'rx') {
-        const rx = {};
-        for (const eye of RX.rxEyes) {
-          rx[eye.id] = {};
-          for (const f of RX.rxFields) rx[eye.id][f.id] = formatRx(f.id, form[rxName(eye.id, f.id)].value);
-        }
-        items[item.id] = { selected, noChange: form['rx:nochange'].checked, rx, detail: form['optical:prescription:detail'].value };
-      } else {
-        items[item.id] = { selected, detail: form[`optical:${item.id}:detail`].value };
+      items[item.id] = { selected: form[`optical:${item.id}`].checked, detail: form[`optical:${item.id}:detail`].value };
+      if (item.choices) {
+        items[item.id].choices = Object.fromEntries(item.choices.map((c) => [c.id, form[`optical:${item.id}:${c.id}`].checked]));
       }
     }
     return { items, notes: form['optical-notes'].value };
@@ -275,15 +179,8 @@
       const saved = byId[item.id];
       const cb = form[`optical:${item.id}`];
       cb.checked = !!saved;
-      if (item.type === 'rx') {
-        form['rx:nochange'].checked = !!saved?.noChange;
-        form['optical:prescription:detail'].value = saved?.detail || '';
-        for (const eye of RX.rxEyes) {
-          for (const f of RX.rxFields) form[rxName(eye.id, f.id)].value = saved?.rx?.[eye.id]?.[f.id] || '';
-        }
-      } else {
-        form[`optical:${item.id}:detail`].value = saved?.detail || '';
-      }
+      form[`optical:${item.id}:detail`].value = saved?.detail || '';
+      for (const c of item.choices || []) form[`optical:${item.id}:${c.id}`].checked = !!saved?.choices?.includes(c.id);
       cb.dispatchEvent(new Event('change'));
     }
     form['optical-notes'].value = optical?.notes || '';

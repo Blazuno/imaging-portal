@@ -262,44 +262,12 @@
       textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` })];
   }
 
-  // ---- Prescriptions (SPH / CYL / AXIS / ADD per eye)
-  const RX = CATALOGUE.optical;
-
-  /** One eye in the usual written form: "-2.50 -0.75 × 180 add +2.00". */
-  function rxEyeText(e) {
-    if (!e) return '';
-    const parts = [];
-    if (e.sph) parts.push(e.sph);
-    if (e.cyl) parts.push(`${e.cyl}${e.axis ? ` × ${e.axis}` : ''}`);
-    else if (e.axis) parts.push(`× ${e.axis}`);
-    if (e.add) parts.push(`add ${e.add}`);
-    return parts.join(' ');
-  }
-
-  /** "No Rx change" or "OD -2.50 -0.75 × 180 add +2.00; OS -2.25 add +2.00". */
-  function rxText(item) {
-    const grid = item.noChange ? 'No Rx change' : RX.rxEyes.map((eye) => {
-      const t = rxEyeText(item.rx && item.rx[eye.id]);
-      return t ? `${eye.label} ${t}` : '';
-    }).filter(Boolean).join('; ');
-    return [grid, item.detail ? `“${item.detail}”` : ''].filter(Boolean).join(' · ');
-  }
-
-  /** Small OD/OS table for a card. */
-  function rxTable(item) {
-    const note = item.detail ? el('div', { class: 'rx-note-text', textContent: `“${item.detail}”` }) : null;
-    if (item.noChange || !item.rx) {
-      return el('div', {}, item.noChange ? el('span', { class: 'rx-nochange', textContent: 'No Rx change' }) : null, note);
-    }
-    const table = el('table', { class: 'rx-table' },
-      el('thead', {}, el('tr', {}, el('th'), ...RX.rxFields.map((f) => el('th', { textContent: f.label })))));
-    const body = el('tbody');
-    for (const eye of RX.rxEyes) {
-      const e = (item.rx && item.rx[eye.id]) || {};
-      body.append(el('tr', {}, el('th', { textContent: eye.label }), ...RX.rxFields.map((f) => el('td', { textContent: e[f.id] || '–' }))));
-    }
-    table.append(body);
-    return el('div', {}, table, note);
+  /** "Warranties: Lenses, Frames" style text for one optical item (with its notes). */
+  function opticalItemText(item) {
+    const def = CATALOGUE.optical.items.find((i) => i.id === item.id);
+    const label = def ? def.label : item.id;
+    const choices = (item.choices || []).map((c) => def.choices.find((x) => x.id === c)?.label || c).join(', ');
+    return [label + (choices ? `: ${choices}` : ''), item.detail].filter(Boolean).join(' · ');
   }
 
   /** Card contents for an optical request (items with details, notes). */
@@ -308,9 +276,11 @@
     const list = el('ul', { class: 'patient-tests' });
     if (o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
     for (const item of o.items) {
-      const tag = el('span', { class: 'tag tag-optical', textContent: opticalLabel[item.id] });
-      if (item.noChange !== undefined) list.append(el('li', { class: 'rx-item' }, tag, rxTable(item)));
-      else list.append(el('li', {}, tag, item.detail ? ` ${item.detail}` : ''));
+      const def = CATALOGUE.optical.items.find((i) => i.id === item.id);
+      const choices = (item.choices || []).map((c) => def.choices.find((x) => x.id === c)?.label || c).join(' + ');
+      list.append(el('li', {}, el('span', { class: 'tag tag-optical', textContent: opticalLabel[item.id] || item.id }),
+        choices ? el('strong', { textContent: ` ${choices}` }) : null,
+        item.detail ? ` ${item.detail}` : ''));
     }
     if (o.notes) list.append(el('li', { class: 'note' }, el('span', { class: 'tag tag-optical', textContent: 'Note' }), ` “${o.notes}”`));
     if (!o.items.length && !o.notes) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
@@ -518,7 +488,7 @@
   }
 
   window.MEC = {
-    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, rxText,
+    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
     chime, alertUser, setupNotifyButton, setupChimeButton,
   };

@@ -552,24 +552,5 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 }
 .incoming-card .busy-note { margin: 0; }
 
-/* ---------------- Prescription grid (doctor) and table (optician) ---------------- */
-.optical-rx { align-items: flex-start; }
-.rx-wrap { display: flex; flex-direction: column; gap: 0.4rem; }
-.rx-grid { border-collapse: collapse; }
-.rx-grid th { font-size: 0.75rem; color: var(--muted); font-weight: 700; padding: 0 0.25rem 0.2rem; text-align: center; }
-.rx-grid tbody th { color: var(--mec-navy); text-align: left; padding-right: 0.5rem; }
-.rx-grid td { padding: 0.15rem 0.2rem; }
-.rx-input { width: 5.2rem; text-align: center; font-variant-numeric: tabular-nums; }
-.rx-input:disabled { background: #f6f7fa; }
-.rx-input.rx-warn { border-color: #e8a33d; box-shadow: 0 0 0 2px #fbe3bd; }
-.rx-nochange-label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
-
-.rx-item { display: flex; align-items: flex-start; gap: 0.35rem; flex-wrap: wrap; }
-.rx-table { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.rx-table th, .rx-table td { padding: 0.05rem 0.4rem; text-align: center; }
-.rx-table thead th { font-size: 0.68rem; color: var(--muted); }
-.rx-table tbody th { color: var(--mec-navy); text-align: left; padding-left: 0; }
-.rx-table tbody td { border-top: 1px solid var(--border); }
-.rx-nochange { font-weight: 600; }
-.rx-note { width: 100%; }
-.rx-note-text { font-size: 0.85rem; color: var(--muted); margin-top: 0.15rem; }
+/* Optical sub-checkboxes (e.g. Warranties: Lenses / Frames) */
+.optical-choices { flex: 0 0 auto; flex-wrap: nowrap; }

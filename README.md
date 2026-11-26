@@ -161,7 +161,7 @@ The server reconciles the list each time: new patients are added and existing on
 ## Pages
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
-- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (prescription, à la carte, package, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
+- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
   - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
   - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
@@ -208,13 +208,8 @@ A few details:
 
   The **Optical / Dispensary** tab:
 
-  - **Options:** Prescription, À la carte, Dispensary package deal, Adjustments and Warranties. Each has a box for details, and there's a notes box for specific requests.
-  - **Prescription:** has its own grid, with **SPH, CYL, AXIS and ADD** for **OD** and **OS**.
-    - **Tidying:** values are tidied as you type, e.g. `-2.5` becomes `-2.50` and `pl` becomes `Plano`.
-    - **Warnings:** unusual values get an orange outline but can still be sent. That covers powers not in 0.25 steps, an axis outside 1–180, and a CYL with no axis.
-    - **No Rx change:** tick it to skip the grid.
-    - **Rx note:** use it for anything the grid doesn't cover, such as contact lenses or prism. It can be used with or without the grid.
-    - **Optician's card:** shows a small OD/OS table, and alerts use the usual written form, e.g. "OD -2.50 -0.75 × 180 add +2.00".
+  - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
+  - **Warranties:** has two sub-checkboxes, **Lenses** and **Frames**. Tick one or both.
   - **Send to optician:** puts the patient in the optician's queue. This works any time, so a doctor can choose **See after** for imaging, see the patient, then send them to the optician.
   - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.
 

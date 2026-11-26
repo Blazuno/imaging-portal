@@ -80,15 +80,13 @@
     // Each item has a box for details; there's also a notes box.
     optical: {
       title: 'Optical / Dispensary',
-      rxEyes: [{ id: 'od', label: 'OD' }, { id: 'os', label: 'OS' }],
-      rxFields: [{ id: 'sph', label: 'SPH' }, { id: 'cyl', label: 'CYL' }, { id: 'axis', label: 'AXIS' }, { id: 'add', label: 'ADD' }],
       items: [
-        // type 'rx': SPH / CYL / AXIS / ADD for each eye, or "No Rx change"
-        { id: 'prescription', label: 'Prescription', type: 'rx' },
+        { id: 'pof-lens-update', label: 'POF Lens Update' },
         { id: 'a-la-carte', label: 'À la carte' },
-        { id: 'package', label: 'Dispensary package deal' },
+        { id: 'package', label: 'Package Deal' },
         { id: 'adjustments', label: 'Adjustments' },
-        { id: 'warranties', label: 'Warranties' },
+        // `choices`: sub-checkboxes; at least one must be ticked
+        { id: 'warranties', label: 'Warranties', choices: [{ id: 'lenses', label: 'Lenses' }, { id: 'frames', label: 'Frames' }] },
       ],
     },
   };

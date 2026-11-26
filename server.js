@@ -162,24 +162,12 @@ function sanitizeOptical(raw) {
   for (const item of CATALOGUE.optical.items) {
     const r = (raw.items || {})[item.id];
     if (!r || r.selected !== true) continue;
-    if (item.type === 'rx') {
-      const noChange = r.noChange === true;
-      const rx = {};
-      let any = false;
-      for (const eye of CATALOGUE.optical.rxEyes) {
-        rx[eye.id] = {};
-        for (const f of CATALOGUE.optical.rxFields) {
-          // Short values only, made of characters a prescription uses (e.g. "-2.50", "180", "Plano").
-          const v = cleanText((r.rx && r.rx[eye.id] && r.rx[eye.id][f.id]) || '', 8).replace(/[^0-9A-Za-z+\-. ]/g, '');
-          rx[eye.id][f.id] = v;
-          if (v) any = true;
-        }
+    if (item.choices) {
+      const chosen = item.choices.filter((c) => r.choices && r.choices[c.id] === true).map((c) => c.id);
+      if (!chosen.length) {
+        throw new Error(`For ${item.label}, tick ${item.choices.map((c) => c.label.toLowerCase()).join(' and/or ')}.`);
       }
-      const detail = cleanText(r.detail, 300); // free-text alternative / extra (e.g. contacts, prism)
-      if (!noChange && !any && !detail) {
-        throw new Error('Enter the prescription (OD / OS), describe it in the Rx note, or tick "No Rx change".');
-      }
-      items.push({ id: item.id, noChange, rx: noChange || !any ? null : rx, detail });
+      items.push({ id: item.id, choices: chosen, detail: cleanText(r.detail, 300) });
       continue;
     }
     items.push({ id: item.id, detail: cleanText(r.detail, 300) });
@@ -192,8 +180,13 @@ function sanitizeOptical(raw) {
 /** For the audit log: which optical items, never the typed details (health info). */
 function opticalSummary(optical) {
   if (!optical) return null;
-  const label = (id) => CATALOGUE.optical.items.find((i) => i.id === id).label;
-  return { items: optical.items.map((i) => label(i.id)), notes: !!optical.notes, fromImaging: !!optical.fromImaging };
+  const def = (id) => CATALOGUE.optical.items.find((i) => i.id === id);
+  const name = (i) => {
+    const d = def(i.id);
+    if (!i.choices) return d.label;
+    return `${d.label} (${i.choices.map((c) => d.choices.find((x) => x.id === c).label).join(', ')})`;
+  };
+  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging };
 }
 
 const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
