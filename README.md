@@ -209,6 +209,12 @@ A few details:
   The **Optical / Dispensary** tab:
 
   - **Options:** Prescription, À la carte, Dispensary package deal, Adjustments and Warranties. Each has a box for details, and there's a notes box for specific requests.
+  - **Prescription:** has its own grid, with **SPH, CYL, AXIS and ADD** for **OD** and **OS**.
+    - **Tidying:** values are tidied as you type, e.g. `-2.5` becomes `-2.50` and `pl` becomes `Plano`.
+    - **Warnings:** unusual values get an orange outline but can still be sent. That covers powers not in 0.25 steps, an axis outside 1–180, and a CYL with no axis.
+    - **No Rx change:** tick it to skip the grid.
+    - **Rx note:** use it for anything the grid doesn't cover, such as contact lenses or prism. It can be used with or without the grid.
+    - **Optician's card:** shows a small OD/OS table, and alerts use the usual written form, e.g. "OD -2.50 -0.75 × 180 add +2.00".
   - **Send to optician:** puts the patient in the optician's queue. This works any time, so a doctor can choose **See after** for imaging, see the patient, then send them to the optician.
   - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.
 

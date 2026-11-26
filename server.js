@@ -162,6 +162,26 @@ function sanitizeOptical(raw) {
   for (const item of CATALOGUE.optical.items) {
     const r = (raw.items || {})[item.id];
     if (!r || r.selected !== true) continue;
+    if (item.type === 'rx') {
+      const noChange = r.noChange === true;
+      const rx = {};
+      let any = false;
+      for (const eye of CATALOGUE.optical.rxEyes) {
+        rx[eye.id] = {};
+        for (const f of CATALOGUE.optical.rxFields) {
+          // Short values only, made of characters a prescription uses (e.g. "-2.50", "180", "Plano").
+          const v = cleanText((r.rx && r.rx[eye.id] && r.rx[eye.id][f.id]) || '', 8).replace(/[^0-9A-Za-z+\-. ]/g, '');
+          rx[eye.id][f.id] = v;
+          if (v) any = true;
+        }
+      }
+      const detail = cleanText(r.detail, 300); // free-text alternative / extra (e.g. contacts, prism)
+      if (!noChange && !any && !detail) {
+        throw new Error('Enter the prescription (OD / OS), describe it in the Rx note, or tick "No Rx change".');
+      }
+      items.push({ id: item.id, noChange, rx: noChange || !any ? null : rx, detail });
+      continue;
+    }
     items.push({ id: item.id, detail: cleanText(r.detail, 300) });
   }
   const notes = cleanText(raw.notes, 500);

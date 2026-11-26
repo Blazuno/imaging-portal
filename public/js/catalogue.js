@@ -80,8 +80,11 @@
     // Each item has a box for details; there's also a notes box.
     optical: {
       title: 'Optical / Dispensary',
+      rxEyes: [{ id: 'od', label: 'OD' }, { id: 'os', label: 'OS' }],
+      rxFields: [{ id: 'sph', label: 'SPH' }, { id: 'cyl', label: 'CYL' }, { id: 'axis', label: 'AXIS' }, { id: 'add', label: 'ADD' }],
       items: [
-        { id: 'prescription', label: 'Prescription', placeholder: 'e.g. new Rx, single vision' },
+        // type 'rx': SPH / CYL / AXIS / ADD for each eye, or "No Rx change"
+        { id: 'prescription', label: 'Prescription', type: 'rx' },
         { id: 'a-la-carte', label: 'À la carte', placeholder: 'e.g. frames only, lenses only' },
         { id: 'package', label: 'Dispensary package deal', placeholder: 'Which package' },
         { id: 'adjustments', label: 'Adjustments', placeholder: 'What needs adjusting' },

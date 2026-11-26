@@ -49,7 +49,10 @@
 
   function describe(p) {
     const o = p.optical;
-    const items = o.items.map((i) => MEC.opticalLabel[i.id] + (i.detail ? `: ${i.detail}` : ''));
+    const items = o.items.map((i) => {
+      if (i.noChange !== undefined) return `Rx: ${MEC.rxText(i) || 'see card'}`;
+      return MEC.opticalLabel[i.id] + (i.detail ? `: ${i.detail}` : '');
+    });
     if (o.notes) items.push(`Note: ${o.notes}`);
     const what = items.join(', ') || 'no specific request yet';
     return o.fromImaging ? `From imaging · ${what}` : what;
