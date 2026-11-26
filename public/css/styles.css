@@ -554,3 +554,31 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 
 /* Optical sub-checkboxes (e.g. Warranties: Lenses / Frames) */
 .optical-choices { flex: 0 0 auto; flex-wrap: nowrap; }
+
+/* ---------------- Doctor: imaging + optical queues side by side ---------------- */
+.queue-area { display: flex; background: var(--mec-navy); }
+.queue-area > .queue-bar { flex: 2; min-width: 0; }
+.queue-area > .optical-bar {
+  flex: 1;
+  border-left: 2px solid rgba(166, 205, 238, 0.25);
+}
+.optical-bar .queue-card { border-top-color: #8e4dbf; flex-basis: 260px; }
+.queue-head strong { white-space: nowrap; }
+.optical-bar .queue-pos { background: #8e4dbf; }
+.optical-bar .queue-card.status-in-progress { box-shadow: 0 0 0 2px #c9a3e6; }
+.optical-bar .queue-top { min-height: 2.1rem; }
+@media (max-width: 1100px) {
+  .queue-area { flex-direction: column; }
+  .queue-area > .optical-bar { border-left: 0; border-top: 2px solid rgba(166, 205, 238, 0.25); }
+}
+
+.mine-badge {
+  margin-left: 0.35rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.05rem 0.35rem;
+  border-radius: 4px;
+  background: #f6c343;
+  color: #3b2a00;
+  vertical-align: middle;
+}

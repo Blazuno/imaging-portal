@@ -312,10 +312,13 @@
     }
 
     queueView.render();
+    opticalView.render();
 
     const counts = MEC.queueCounts(state.patients);
     $('stat-queued').textContent = `${counts.waiting} waiting`;
     $('stat-progress').textContent = `${counts.inImaging} in imaging`;
+    const optical = MEC.queueCounts(state.patients, 'optical');
+    $('stat-optical').textContent = `${optical.waiting + optical.inProgress} for optical`;
   }
 
   const queueView = MEC.createQueue({
@@ -327,6 +330,26 @@
     // Other doctors' patients are visible in the queue but can't be opened.
     onSelect: (id) => { if (state.patients.some((p) => p.id === id && p.editable)) selectPatient(id); },
     labels: { start: 'Start imaging', back: 'Back to queue', complete: () => 'Complete' },
+    isMine: (p) => p.editable && !p.unassigned,
+  });
+
+  // Optical queue (next to the imaging queue): shows when the optician has
+  // acknowledged a patient ("NOW · With optician").
+  const opticalView = MEC.createQueue({
+    root: $('optical-bar'),
+    layout: 'row',
+    field: 'optical',
+    storageKey: 'mec-doctor-optical-unused',
+    getPatients: () => state.patients,
+    getSelectedId: () => state.selectedId,
+    emptyText: 'No one is waiting for the optician.',
+    onSelect: (id) => {
+      if (!state.patients.some((p) => p.id === id && p.editable)) return;
+      selectPatient(id);
+      showFormTab('optical-form');
+    },
+    labels: { start: 'Acknowledge', back: 'Back to queue', inProgress: 'With optician', complete: () => 'Complete' },
+    isMine: (p) => p.editable && !p.unassigned,
   });
 
   $('patient-search').addEventListener('input', renderList);

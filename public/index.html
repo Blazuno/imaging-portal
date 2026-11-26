@@ -16,6 +16,7 @@
         <div class="topbar-stats">
             <span id="stat-queued">0 waiting</span>
             <span id="stat-progress">0 in imaging</span>
+            <span id="stat-optical">0 for optical</span>
             <a href="/tech" class="view-link">Imaging room →</a>
             <a href="/optical" class="view-link">Optical →</a>
             <span class="user-box">
@@ -27,6 +28,7 @@
         </div>
     </header>
 
+    <div class="queue-area">
     <section id="queue-bar" class="queue-bar" aria-label="Imaging queue">
         <div class="queue-top">
             <h2>Imaging queue</h2>
@@ -40,6 +42,19 @@
         </div>
         <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
+
+    <section id="optical-bar" class="queue-bar optical-bar" aria-label="Optical queue">
+        <div class="queue-top">
+            <h2>Optical queue</h2>
+        </div>
+        <div class="queue-scroller">
+            <button type="button" class="queue-arrow prev" aria-label="Scroll optical queue left" hidden>‹</button>
+            <ol class="queue row"></ol>
+            <button type="button" class="queue-arrow next" aria-label="Scroll optical queue right" hidden>›<span class="more"></span></button>
+        </div>
+        <p class="queue-empty empty">No one is waiting for the optician.</p>
+    </section>
+    </div>
 
     <div class="split-container">
         <!-- LEFT: patient list -->

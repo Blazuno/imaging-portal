@@ -452,7 +452,8 @@
 
         card.append(el('div', { class: 'queue-head' },
           el('span', { class: 'queue-pos', textContent: status === 'in-progress' ? 'NOW' : `#${pos.get(p.id)}` }),
-          el('strong', { textContent: p.name }),
+          el('strong', { textContent: p.name },
+            opts.isMine && opts.isMine(p) ? el('span', { class: 'mine-badge', textContent: 'Yours' }) : null),
           el('span', { class: 'queue-wait', title: 'Time since requested',
             textContent: status === 'in-progress' ? (opts.labels.inProgress || 'In imaging') : minutesSince(p[field].requestedAt) }),
           mover));

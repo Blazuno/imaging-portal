@@ -196,6 +196,7 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
+- **Top right:** the **optical queue**, so doctors can see when the optician has acknowledged their patients. Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
 - **Right:** requests for the selected patient, in two tabs. The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
