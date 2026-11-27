@@ -339,7 +339,7 @@
     const o = p.optical;
     const list = el('ul', { class: 'patient-tests' });
     if (o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
-    if (o.quick) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'Quick patient' })));
+    if (o.newPatient) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'New patient' })));
     for (const item of o.items) {
       const def = OPTICAL_DEFS.find((i) => i.id === item.id);
       const choices = (item.choices || []).map((c) => def.choices.find((x) => x.id === c)?.label || c).join(' + ');

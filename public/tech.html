@@ -42,7 +42,7 @@
         <div class="tech-tools">
             <div class="optician-strip"><span class="strip-title">Opticians</span>
                 <div id="opticians" class="opticians" aria-label="Opticians"></div></div>
-            <button type="button" id="quick-open" class="quick-open">+ Quick patient → Optical</button>
+            <button type="button" id="quick-open" class="quick-open">+ New patient</button>
             <span id="quick-done" class="quick-done" role="status"></span>
         </div>
         <ol class="queue grid"></ol>
@@ -51,24 +51,28 @@
 
     <dialog id="quick-dialog" class="quick-dialog" aria-labelledby="quick-title">
         <form id="quick-form" autocomplete="off">
-            <h2 id="quick-title">Quick patient → Optical</h2>
+            <h2 id="quick-title">New patient</h2>
+            <p class="quick-hint">For patients not coming through eVisionCare (e.g. if the extension is down).</p>
             <div class="quick-names">
                 <label>First name <input type="text" name="firstName" maxlength="40" required></label>
                 <label>Last name <input type="text" name="lastName" maxlength="40" required></label>
             </div>
             <p class="quick-hint">Only the first name and last initial are kept (e.g. "Jane D.").</p>
+            <label class="quick-doctor"><span>Seeing doctor <span class="required">(optional)</span></span>
+                <select name="doctor" id="quick-doctor"><option value="">Not seeing a doctor</option></select>
+            </label>
             <fieldset class="location-pick" id="quick-location">
-                <legend>Patient is in the <span class="required">(required)</span></legend>
+                <legend>Patient is in the <span class="required">(required if sending to optical)</span></legend>
                 <div id="quick-locations" class="pill-row"></div>
             </fieldset>
             <fieldset class="section-card quick-options">
-                <legend>Send to optical for</legend>
+                <legend>Send to optical <span class="required">(optional)</span></legend>
                 <div id="quick-items"></div>
             </fieldset>
             <p id="quick-error" class="form-error" role="alert"></p>
             <div class="actions">
                 <button type="button" id="quick-cancel" class="secondary">Cancel</button>
-                <button type="submit">Send to optical</button>
+                <button type="submit">Add patient</button>
             </div>
         </form>
     </dialog>

@@ -711,3 +711,12 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .quick-hint { font-size: 0.8rem; color: var(--muted); margin: 0.35rem 0 0.9rem; }
 .quick-options { margin-bottom: 0.5rem; }
 .quick-options .optical-row .test-check { flex: 0 0 150px; }
+.quick-doctor { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.9rem; }
+.quick-doctor select { max-width: 320px; }
+.quick-dialog .required { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
+.manual-tag { background: #fff1d6; color: #8a5300; }
+button.remove-patient {
+  margin-left: 0.35rem; padding: 0 0.4rem; font-size: 0.9rem; line-height: 1.3;
+  background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; vertical-align: middle;
+}
+button.remove-patient:hover { color: var(--danger); border-color: var(--danger); filter: none; }

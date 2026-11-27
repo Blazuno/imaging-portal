@@ -197,11 +197,12 @@ The server reconciles the list each time: new patients are added and existing on
   - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
   - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
-  - **Quick patient → Optical:** this button sends someone who isn't in the imaging queue to the optician, e.g. a glasses pickup.
-  - **The form:** first and last name, exam room or waiting room, and what they need: **Order glasses**, **Pickup** (Glasses and/or Lens), **Repair**, or **Other** (with a note, which is required).
-  - **Names:** only the first name and last initial are kept.
-  - **What the optician sees:** the patient joins the optical queue marked "Quick patient", with who sent them.
-  - **Afterwards:** the quick patient is deleted once the optician completes them. Doctors see quick patients in the optical queue, not in their own patient lists.
+  - **+ New patient:** adds a patient by hand, e.g. when the eVisionCare extension is down, or for a walk-in glasses pickup.
+    - **Names:** first and last name. Only the first name and last initial are kept.
+    - **Seeing doctor (optional):** puts the patient in that doctor's list, tagged **"Added manually"**, so the doctor can send imaging, optical or checkout requests as usual.
+    - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. Exam room or waiting room is required when sending to optical.
+    - **At least one of the two is required;** both can be used.
+    - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared overnight, or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
 - **Imaging room details:** Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.

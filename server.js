@@ -83,10 +83,27 @@ const KINDS = {
 const HANDOFF_TO = { optician: 'optical', checkout: 'checkout' };
 
 const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
-// Quick (walk-in) patients belong to no doctor: they appear in the queues
-// but not in any doctor's own patient list, and can't be edited by doctors.
-const QUICK = '__quick__';
+// Patients added by hand ("New patient", e.g. when the extension is down)
+// have `manual: true`. One sent only to optical (no doctor chosen) belongs to
+// no doctor: it appears in the queues but not in any doctor's own list.
+const NO_DOCTOR = '__none__';
 const { hasRole } = auth;
+
+/** Done with: no open requests, and either gone from eVisionCare or an optical-only new patient. */
+const removable = (p) => !hasRequest(p) && (p.pendingRemoval || (p.manual && p.doctorUsername === NO_DOCTOR));
+
+// Hand-added patients last for the day: clear yesterday's ones (without open requests).
+setInterval(() => {
+  const today = new Date().toDateString();
+  let changed = false;
+  for (const p of patients.values()) {
+    if (p.manual && !hasRequest(p) && new Date(p.addedAt).toDateString() !== today) {
+      patients.delete(p.id);
+      changed = true;
+    }
+  }
+  if (changed) broadcast();
+}, 10 * 60 * 1000).unref();
 
 /** May this user make requests for this patient? (their doctor, or anyone for unassigned) */
 function canEdit(user, patient) {
@@ -127,7 +144,12 @@ function opticianStatus() {
  */
 function snapshotFor(user) {
   const all = [...patients.values()];
-  const extras = { opticians: opticianStatus(), products: productDb.products, samples: productDb.samples };
+  const extras = {
+    opticians: opticianStatus(),
+    products: productDb.products,
+    samples: productDb.samples,
+    doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName })),
+  };
   if (hasRole(user, 'doctor')) {
     return {
       ...extras,
@@ -140,6 +162,7 @@ function snapshotFor(user) {
         optical: p.optical,
         checkout: p.checkout,
         pendingRemoval: p.pendingRemoval,
+        manual: !!p.manual,
         editable: canEdit(user, p),
         unassigned: !p.doctorUsername,
       })),
@@ -248,7 +271,7 @@ function opticalSummary(optical) {
     if (!i.choices) return d.label;
     return `${d.label} (${i.choices.map((c) => d.choices.find((x) => x.id === c).label).join(', ')})`;
   };
-  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging, quick: !!optical.quick };
+  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging, newPatient: !!optical.newPatient };
 }
 
 /** Turns an untrusted checkout request into a clean one (products from the owner's lists). */
@@ -345,6 +368,7 @@ function syncFromExtension(list) {
   }
 
   for (const p of patients.values()) {
+    if (p.manual) continue; // added by hand: not in eVisionCare, kept for the day
     const gone = !seen.has(p.ref);
     if (gone && !hasRequest(p)) {
       patients.delete(p.id);
@@ -365,11 +389,17 @@ function syncFromExtension(list) {
  * eVisionCare names may have changed) and follow any username change.
  */
 function accountsChanged(oldUsername, newUsername) {
+  const doctors = auth.accountsWithRole('doctor').map((d) => d.username);
   for (const p of patients.values()) {
     if (oldUsername && p.doctorUsername === oldUsername) p.doctorUsername = newUsername;
-    p.doctorUsername = auth.doctorFor(p.evcDoctor) || (p.evcDoctor ? null : p.doctorUsername);
     for (const field of ['order', 'optical', 'checkout']) {
       if (oldUsername && p[field] && p[field].ackBy === oldUsername) p[field].ackBy = newUsername;
+    }
+    if (p.manual) {
+      // Added by hand: keep their doctor unless that account is no longer a doctor.
+      if (p.doctorUsername !== NO_DOCTOR && !doctors.includes(p.doctorUsername)) p.doctorUsername = null;
+    } else {
+      p.doctorUsername = auth.doctorFor(p.evcDoctor) || (p.evcDoctor ? null : p.doctorUsername);
     }
   }
   broadcast();
@@ -744,38 +774,54 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }
 
-  // POST /api/quick-patients  { firstName, lastName, location, items }
-  // Technicians (and doctors) create a quick patient and send them to optical.
-  if (req.method === 'POST' && parts[1] === 'quick-patients' && parts.length === 2) {
+  // POST /api/new-patients  { firstName, lastName, doctor, location, items }
+  // Technicians (and doctors) add a patient by hand, e.g. when the extension
+  // is down. Optional: the doctor they're seeing (puts them in that doctor's
+  // list) and/or what they need from optical (puts them in the optical queue).
+  if (req.method === 'POST' && parts[1] === 'new-patients' && parts.length === 2) {
     if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
     const body = await readJson(req);
     const first = cleanText(body.firstName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
     const last = cleanText(body.lastName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
     if (!first || !last) return sendJson(res, 400, { error: 'Enter the patient\'s first and last name.' });
-    if (!LOCATIONS.includes(body.location)) return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
-    let optical;
-    try {
-      optical = sanitizeOptical(body, CATALOGUE.optical.quickItems);
-    } catch (e) {
-      return sendJson(res, 400, { error: e.message });
+    const doctor = body.doctor ? auth.accountsWithRole('doctor').find((d) => d.username === body.doctor) : null;
+    if (body.doctor && !doctor) return sendJson(res, 400, { error: 'Choose a doctor from the list.' });
+    const wantsOptical = Object.values(body.items || {}).some((i) => i && i.selected === true);
+    if (!doctor && !wantsOptical) {
+      return sendJson(res, 400, { error: 'Choose the doctor they\'re seeing, and/or what they need from optical.' });
+    }
+    let optical = null;
+    if (wantsOptical) {
+      if (!LOCATIONS.includes(body.location)) {
+        return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+      }
+      try {
+        optical = sanitizeOptical(body, CATALOGUE.optical.quickItems);
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
     }
     // Only first name + last initial are kept (as for eVisionCare patients).
     const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
     const name = `${cap(first.split(' ')[0])} ${last.trim().charAt(0).toUpperCase()}.`;
     const patient = {
-      id: newId(), ref: `quick:${newId()}`, name, evcDoctor: '', doctorUsername: QUICK, quick: true,
-      location: body.location, addedAt: Date.now(), order: null, checkout: null, pendingRemoval: false,
-      optical: {
-        ...optical, quick: true, doctor: `Sent by ${user.displayName}`,
+      id: newId(), ref: `manual:${newId()}`, name, evcDoctor: '', manual: true,
+      doctorUsername: doctor ? doctor.username : NO_DOCTOR,
+      location: LOCATIONS.includes(body.location) ? body.location : undefined,
+      addedAt: Date.now(), order: null, checkout: null, pendingRemoval: false,
+      optical: optical && {
+        ...optical, newPatient: true, doctor: `Sent by ${user.displayName}`,
         status: 'queued', position: nextPosition++, requestedAt: Date.now(), updatedAt: Date.now(),
       },
     };
     patients.set(patient.id, patient);
     const ip = clientIp(req);
-    audit.log('quick-patient.created', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
-    audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
+    audit.log('patient.added-manually', {
+      user: user.username, ip, patient: patient.id, details: { doctor: doctor ? doctor.username : null, location: patient.location || null },
+    });
+    if (optical) audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
     broadcast();
-    return sendJson(res, 200, { ok: true, name });
+    return sendJson(res, 200, { ok: true, name, doctor: doctor ? doctor.displayName : null });
   }
 
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
@@ -809,8 +855,19 @@ async function handleApi(req, res, pathname) {
       };
       audit.log(`${KINDS[handoff].audit}.handoff-from-imaging`, { user: user.username, ip, patient: patient.id });
     }
-    // If EVisionCare no longer lists them (or it was a quick patient), they can go now.
-    if ((patient.pendingRemoval || patient.quick) && !hasRequest(patient)) patients.delete(patient.id);
+    // If EVisionCare no longer lists them (or it was an optical-only new patient), they can go now.
+    if (removable(patient)) patients.delete(patient.id);
+    broadcast();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // DELETE /api/patients/:id  -> remove a hand-added patient from the doctor's list
+  if (req.method === 'DELETE' && parts.length === 3) {
+    if (!patient.manual) return sendJson(res, 400, { error: 'Only patients added by hand can be removed.' });
+    if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor can remove them.' });
+    if (hasRequest(patient)) return sendJson(res, 400, { error: 'Cancel or complete their requests first.' });
+    patients.delete(patient.id);
+    audit.log('patient.removed-manually', { user: user.username, ip, patient: patient.id });
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -874,7 +931,7 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'DELETE') {
     if (patient[field]) audit.log(`${what}.request-cancelled`, { user: user.username, ip, patient: patient.id });
     patient[field] = null;
-    if ((patient.pendingRemoval || patient.quick) && !hasRequest(patient)) patients.delete(patient.id);
+    if (removable(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }

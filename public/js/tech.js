@@ -117,8 +117,9 @@
   setInterval(checkDueTimes, 15000);
 
   // -------------------------------------------------------------------------
-  // Quick patient -> Optical: a walk-in (e.g. glasses pickup) who isn't in
-  // the imaging queue. Only first name + last initial are kept.
+  // New patient: add someone by hand (e.g. the extension is down, or a
+  // glasses pickup). Optional: the doctor they're seeing, and/or what they
+  // need from optical. Only first name + last initial are kept.
   // -------------------------------------------------------------------------
   const { el } = MEC;
   const QUICK = CATALOGUE.optical.quickItems;
@@ -158,7 +159,10 @@
       if (item.note) items[item.id].detail = form[`q:${item.id}:detail`].value;
     }
     const loc = form.querySelector('input[name="quick-location"]:checked');
-    return { firstName: form.firstName.value, lastName: form.lastName.value, location: loc ? loc.value : '', items };
+    return {
+      firstName: form.firstName.value, lastName: form.lastName.value, doctor: form.doctor.value,
+      location: loc ? loc.value : '', items,
+    };
   }
 
   function openQuick() {
@@ -178,20 +182,41 @@
     e.preventDefault();
     const body = readQuickForm();
     $('quick-error').textContent = '';
-    if (!body.location) {
+    $('quick-location').classList.remove('missing');
+    const toOptical = Object.values(body.items).some((i) => i.selected);
+    if (!body.doctor && !toOptical) {
+      $('quick-error').textContent = 'Choose the doctor they\'re seeing, and/or what they need from optical.';
+      return;
+    }
+    if (toOptical && !body.location) {
       $('quick-location').classList.add('missing');
       $('quick-error').textContent = 'Choose whether the patient is in the exam room or the waiting room.';
       return;
     }
     try {
-      const { name } = await MEC.api('POST', '/api/quick-patients', body);
+      const { name, doctor } = await MEC.api('POST', '/api/new-patients', body);
       $('quick-dialog').close();
-      $('quick-done').textContent = `Sent ${name} to optical.`;
+      const parts = [doctor ? `added for ${doctor}` : '', toOptical ? 'sent to optical' : ''].filter(Boolean);
+      $('quick-done').textContent = `${name} ${parts.join(' and ')}.`;
       setTimeout(() => { $('quick-done').textContent = ''; }, 6000);
     } catch (err) {
       $('quick-error').textContent = err.message;
     }
   });
+  /** Fills "Seeing doctor" from the doctor accounts (alphabetical; keeps the current choice). */
+  let doctorKey = '';
+  function updateDoctorList(doctors) {
+    const list = MEC.byName(doctors || []);
+    const key = JSON.stringify(list);
+    if (key === doctorKey) return;
+    doctorKey = key;
+    const select = $('quick-doctor');
+    const current = select.value;
+    select.replaceChildren(el('option', { value: '', textContent: 'Not seeing a doctor' }),
+      ...list.map((d) => el('option', { value: d.username, textContent: d.name })));
+    select.value = list.some((d) => d.username === current) ? current : '';
+  }
+
   buildQuickForm();
 
   render();
@@ -200,6 +225,7 @@
       patients = data.patients;
       render();
       MEC.renderOpticians($('opticians'), data.opticians);
+      updateDoctorList(data.doctors);
       checkNewRequests();
       checkDueTimes();
     });
