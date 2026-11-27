@@ -93,23 +93,54 @@ On Windows PowerShell, use `$env:EXTENSION_TOKEN="dev"; npm start` instead.
 
 ## Accounts and logins
 
-Everyone logs in. The accounts are created automatically the first time the server starts:
+Everyone logs in. Each account has one or more **flags**, and flags can be combined (e.g. Doctor + Owner):
 
-| Username | Who | Can use |
+| Flag | Can use |
+|---|---|
+| **Doctor** | Doctor view (requests for their patients); can also open the imaging room, optical and checkout pages |
+| **Imaging (co-op)** | Imaging room (`/tech`) |
+| **Optician** | Optical (`/optical`) |
+| **Checkout** | Checkout / Retail (`/checkout`) |
+| **Owner** | Owner page (`/admin`): retail products, samples and accounts |
+
+Starting accounts, created the first time the server starts:
+
+| Username | Who | Flags |
 |---|---|---|
-| `kdelossantos`, `ggrewal`, `akhan`, `llesage`, `aohri` | Doctors | Doctor view (request imaging) and imaging room view |
-| `coop` | Imaging technicians | Imaging room view only (acknowledge, complete, reorder) |
-| `khiggs`, `mamobi`, `ctan`, `ssingh` | Opticians (Kennedy, Maureen, Charlotte, Shelonda) | Optical view only (acknowledge, complete, reorder) |
+| `akhan` | Dr. Khan | Doctor + **Owner** |
+| `kdelossantos`, `ggrewal`, `llesage`, `aohri` | Doctors | Doctor |
+| `coop` | Imaging technicians | Imaging |
+| `khiggs`, `mamobi`, `ctan`, `ssingh` | Kennedy, Maureen, Charlotte, Shelonda | Optician |
+| `skhan` | Seher Khan | Checkout |
 
-- **First login:** every account starts with the password `changeme` (set `DEFAULT_PASSWORD` to use a different one). The first time someone logs in, they must choose their own password before they can do anything else.
+**Managing accounts:** the owner does this on the Owner page (**Owner → Accounts**).
+
+- **Who can be added or removed:** anyone, except that the owner can't remove themselves or their own Owner flag. At least one owner always remains.
+- **What can be edited:** username, first name, "shown as" name (e.g. "Dr. Khan"), flags, eVisionCare doctor name (doctors only, to match their patients) and password.
+- **Effect of changes:** they apply immediately. Renaming someone keeps them logged in, and removing someone logs them out.
+- **Where accounts are stored:** in `data/users.json`. The list in `auth.js` is only used the very first time.
+
+**Passwords:**
+
+- **First login:** new accounts must choose their own password at first login. The owner can untick this when setting a password.
 - **Changing a password later:** click **Settings** in the header. This logs that account out on every other computer.
-- **Forgotten password:** on the host computer, run `npm run reset-password -- akhan` (any username), then restart the server. That account goes back to the default password and must change it at next login.
-- **Requests are signed automatically:** the doctor's name on a request comes from whoever is logged in.
-- **Storage:** passwords are stored only as salted scrypt hashes in `data/users.json`, never in plain text. That file is excluded from git. Back it up if you move the server to another computer.
-- **Sessions:** sessions last 12 hours, and restarting the server logs everyone out.
+- **Forgotten password:** the owner sets a new one on the Owner page. If the owner is locked out, run `npm run reset-password -- akhan` on the host computer and restart the server; that account goes back to `changeme`.
+- **Storage:** passwords are stored only as salted scrypt hashes in `data/users.json`, never in plain text. That file is excluded from git. Back it up with the rest of `data/`.
+
+**Other rules:**
+
+- **Signed requests:** the doctor's name on a request comes from whoever is logged in.
+- **Sessions:** they last 12 hours, and restarting the server logs everyone out.
 - **Wrong passwords:** after 5 wrong attempts, that username is locked for a minute on that computer.
 
-To add or remove an account, edit `SEED_ACCOUNTS` in `auth.js` and restart the server. Accounts removed from the list are deleted from `data/users.json`.
+## Owner page
+
+Owners see **Owner →** in the header. It has three tabs:
+
+- **Retail products / Samples:** add or remove names. They fill the dropdowns on the doctors' Checkout / Retail tab, always in alphabetical order, and update live. Removing a name doesn't affect requests already sent.
+- **Accounts:** see *Accounts and logins* above.
+
+Product and sample names are kept in `data/products.json`. Changes to accounts and lists are recorded in the audit log.
 
 ## Audit log (PHIPA s.10.1)
 
@@ -161,6 +192,7 @@ The server reconciles the list each time: new patients are added and existing on
 ## Pages
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
+- **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients sent by doctors, or handed off after imaging with **Checkout** as the handoff, marked "From imaging". It shows the retail products and samples requested, with notes, plus **Acknowledge** / **Complete**, notifications, chime and repeat reminders.
 - **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
   - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
   - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
@@ -211,6 +243,8 @@ A few details:
   - Every test has an optional **time**
   - **Where to send the patient after:** Waiting room, See after, Checkout, Optician. If **Optician** is chosen, completing imaging puts the patient in the optician's queue, marked "From imaging".
 
+  The **Checkout / Retail** tab: **Retail product** and **Samples**, each with a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. A note can be used instead of a dropdown choice.
+
   The **Optical / Dispensary** tab:
 
   - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments, Myopia Management and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
@@ -227,12 +261,16 @@ server.js              Node http server: static files, JSON API, live updates
 public/index.html      Doctor view
 public/tech.html       Imaging room view (technicians)
 public/optical.html    Optical view (optician)
+public/checkout.html   Checkout / Retail view
+public/admin.html      Owner page (products, samples, accounts)
 public/css/styles.css  Styles
 public/js/catalogue.js Imaging options, doctors, destinations (edit this to change the options)
 public/js/common.js    Shared helpers and the queue component (tabs, reorder, arrows)
 public/js/app.js       Doctor view logic
 public/js/tech.js      Imaging room view logic
 public/js/optical.js   Optical view logic
+public/js/checkout.js  Checkout view logic
+public/js/admin.js     Owner page logic
 public/login.html      Login page
 public/settings.html   Settings (change password)
 auth.js                Accounts, password hashing, sessions
@@ -246,6 +284,7 @@ Install Clinic Certificate.bat  Makes Chrome/Edge trust the portal (run once per
 data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)
 data/audit/            Audit log files (not in git)
+data/products.json     Retail product and sample names (not in git)
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 extension/             The EVisionCare browser extension
 ```

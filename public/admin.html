@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Owner – Milton Eye Care Portal</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="admin-page">
+    <header class="topbar">
+        <div class="brand">
+            <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
+            <h1>Owner</h1>
+        </div>
+        <div class="topbar-stats">
+            <a href="/" class="view-link" data-role="doctor" hidden>Doctor view →</a>
+            <span class="user-box">
+                <strong id="user-name"></strong>
+                <a href="/settings" class="view-link">Settings</a>
+                <button type="button" id="logout" class="link-button">Log out</button>
+            </span>
+            <span id="connection" class="conn conn-off">Connecting…</span>
+        </div>
+    </header>
+
+    <main class="admin-main">
+        <div class="form-tabs" role="tablist">
+            <button type="button" class="form-tab active" data-panel="panel-products" role="tab">Retail products</button>
+            <button type="button" class="form-tab" data-panel="panel-samples" role="tab">Samples</button>
+            <button type="button" class="form-tab" data-panel="panel-accounts" role="tab">Accounts</button>
+        </div>
+
+        <section id="panel-products" class="admin-panel" data-list="products">
+            <p class="admin-help">These appear in the <strong>Retail product</strong> dropdown on the doctors' Checkout / Retail tab.</p>
+            <form class="add-row">
+                <input type="text" name="name" maxlength="80" placeholder="Product name" required>
+                <button type="submit">Add product</button>
+            </form>
+            <p class="form-error" role="alert"></p>
+            <ul class="name-list"></ul>
+        </section>
+
+        <section id="panel-samples" class="admin-panel" data-list="samples" hidden>
+            <p class="admin-help">These appear in the <strong>Samples</strong> dropdown on the doctors' Checkout / Retail tab.</p>
+            <form class="add-row">
+                <input type="text" name="name" maxlength="80" placeholder="Sample name" required>
+                <button type="submit">Add sample</button>
+            </form>
+            <p class="form-error" role="alert"></p>
+            <ul class="name-list"></ul>
+        </section>
+
+        <section id="panel-accounts" class="admin-panel" hidden>
+            <div class="accounts-head">
+                <p class="admin-help">Everyone who can log in. Flags can be combined (e.g. Doctor + Owner).</p>
+                <button type="button" id="add-account">Add account</button>
+            </div>
+            <table class="accounts-table">
+                <thead><tr><th>Username</th><th>First name</th><th>Shown as</th><th>Flags</th><th>eVisionCare name</th><th></th></tr></thead>
+                <tbody id="accounts"></tbody>
+            </table>
+
+            <form id="account-form" class="account-form" hidden>
+                <h2 id="account-form-title">Edit account</h2>
+                <div class="account-grid">
+                    <label>Username <input name="username" maxlength="32" required autocapitalize="none" spellcheck="false"></label>
+                    <label>First name <input name="firstName" maxlength="40" required></label>
+                    <label>Shown as <input name="displayName" maxlength="60" required placeholder="e.g. Dr. Khan"></label>
+                    <label class="evc-field">eVisionCare doctor name
+                        <input name="evcNames" maxlength="120" placeholder="e.g. Dr. Alisa">
+                        <small>As the "Dr Name" column shows it. Separate several with commas.</small>
+                    </label>
+                </div>
+                <fieldset class="flags">
+                    <legend>Flags</legend>
+                    <div id="flag-boxes" class="pill-row"></div>
+                </fieldset>
+                <div class="account-grid">
+                    <label>New password <input name="password" type="password" autocomplete="new-password" maxlength="200">
+                        <small id="password-hint">Leave blank to keep the current password.</small>
+                    </label>
+                    <label class="inline-check"><input type="checkbox" name="mustChange" checked> Must choose their own password at next login</label>
+                </div>
+                <p id="account-error" class="form-error" role="alert"></p>
+                <div class="actions">
+                    <button type="button" id="remove-account" class="secondary danger">Remove account</button>
+                    <span class="spacer"></span>
+                    <button type="button" id="cancel-account" class="secondary">Cancel</button>
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/admin.js"></script>
+</body>
+</html>

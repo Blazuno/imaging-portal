@@ -75,7 +75,10 @@
         try { await api('POST', '/api/logout'); } finally { location.href = '/login'; }
       });
     }
-    document.querySelectorAll('[data-role]').forEach((n) => { n.hidden = n.dataset.role !== user.role; });
+    // Elements marked data-role="doctor owner" show for accounts with any of those flags.
+    document.querySelectorAll('[data-role]').forEach((n) => {
+      n.hidden = !n.dataset.role.split(' ').some((r) => user.roles.includes(r));
+    });
     return user;
   }
 
@@ -99,6 +102,7 @@
   const KIND = {
     order: { path: 'order', complete: 'complete', name: 'Imaging' },
     optical: { path: 'optical', complete: 'optical/complete', name: 'Optical' },
+    checkout: { path: 'checkout', complete: 'checkout/complete', name: 'Checkout' },
   };
 
   /** Patients with a request of this kind: in progress first, then waiting in queue order. */
@@ -294,7 +298,7 @@
   async function completePatient(p, field = 'order') {
     const question = field === 'order'
       ? `Imaging done for ${p.name}? Send them to: ${destinationLabel[p.order.destination]}.`
-      : `Optical done for ${p.name}? They'll be removed from the optical queue.`;
+      : `${KIND[field].name} done for ${p.name}? They'll be removed from the ${KIND[field].name.toLowerCase()} queue.`;
     if (!confirm(question)) return;
     try { await api('POST', `/api/patients/${p.id}/${KIND[field].complete}`); } catch (err) { alert(err.message); }
   }
@@ -348,6 +352,35 @@
       parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
     }
     parts.push(el('div', { class: 'patient-meta', textContent: o.doctor || '' }));
+    return parts;
+  }
+
+  /** A copy sorted alphabetically by name, ignoring upper/lower case. */
+  const byName = (arr) => [...(arr || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
+
+  /** "Retail product: Blue-light drops · note" for one checkout item. */
+  function checkoutItemText(item) {
+    const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
+    return [`${def ? def.label : item.id}${item.productName ? `: ${item.productName}` : ''}`, item.detail].filter(Boolean).join(' · ');
+  }
+
+  /** Card contents for a checkout request (retail product / samples with notes). */
+  function checkoutBody(p) {
+    const c = p.checkout;
+    const list = el('ul', { class: 'patient-tests' });
+    if (c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
+    for (const item of c.items) {
+      const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
+      list.append(el('li', {}, el('span', { class: 'tag tag-checkout', textContent: def ? def.label : item.id }),
+        item.productName ? el('strong', { textContent: ` ${item.productName}` }) : null,
+        item.detail ? ` ${item.detail}` : ''));
+    }
+    if (!c.items.length) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
+    const parts = [locationChip(p), list];
+    if (p.imaging) {
+      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
+    }
+    parts.push(el('div', { class: 'patient-meta', textContent: c.doctor || '' }));
     return parts;
   }
 
@@ -518,7 +551,8 @@
               : minutesSince(p[field].requestedAt) }),
           mover));
 
-        card.append(...(field === 'order' ? imagingBody(p, machine) : opticalBody(p)).filter(Boolean));
+        const body = { order: () => imagingBody(p, machine), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
+        card.append(...body.filter(Boolean));
 
         const actions = el('div', { class: 'patient-actions' });
         if (status === 'queued') actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
@@ -549,7 +583,7 @@
   }
 
   window.MEC = {
-    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText,
+    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
     chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, renderOpticians, locationLabel,
   };

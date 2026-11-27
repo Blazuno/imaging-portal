@@ -1,0 +1,94 @@
+/* global MEC */
+// Checkout / retail page: the checkout queue. Works like the optical page:
+// acknowledge the next patient, mark them complete, reorder, and get alerts.
+// Also shows patients still in imaging who'll be sent to checkout next.
+(function () {
+  'use strict';
+
+  const { $, el } = MEC;
+  let patients = [];
+
+  const queueView = MEC.createQueue({
+    root: $('queue-bar'),
+    layout: 'grid',
+    field: 'checkout',
+    storageKey: 'mec-checkout-unused',
+    getPatients: () => patients,
+    emptyText: 'No one is waiting for checkout.',
+    labels: {
+      start: 'Acknowledge',
+      back: 'Return to queue',
+      inProgress: (p) => (p.checkout.ackName ? `With ${p.checkout.ackName}` : 'At checkout'),
+      complete: () => 'Complete',
+    },
+  });
+
+  /** Patients in imaging who'll come to checkout afterwards (not in the checkout queue yet). */
+  function renderIncoming() {
+    const coming = patients.filter((p) => !p.checkout && p.imaging && p.imaging.toCheckout);
+    $('incoming').hidden = coming.length === 0;
+    $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
+      el('strong', { textContent: p.name }),
+      el('span', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
+      el('span', { class: 'patient-meta', textContent: p.imaging.doctor || '' }))));
+  }
+
+  function render() {
+    queueView.render();
+    renderIncoming();
+    const { waiting, inProgress } = MEC.queueCounts(patients, 'checkout');
+    $('stat-queued').textContent = `${waiting} waiting`;
+    $('stat-progress').textContent = `${inProgress} at checkout`;
+    document.title = waiting ? `(${waiting}) Checkout – Milton Eye Care Portal` : 'Checkout – Milton Eye Care Portal';
+  }
+
+  // ---- Alerts: a patient joins the checkout queue (from a doctor, or handed
+  // off after imaging). Windows notification if allowed, plus the chime.
+  const seenRequests = new Map(); // patient id -> requestedAt
+  let firstSnapshot = true;
+
+  function describe(p) {
+    const c = p.checkout;
+    const what = c.items.map((i) => MEC.checkoutItemText(i)).join(', ') || 'no specific request yet';
+    const where = p.location ? `${MEC.locationLabel[p.location]} · ` : '';
+    return `${where}${c.fromImaging ? 'From imaging · ' : ''}${what}`;
+  }
+
+  function checkNewRequests() {
+    for (const p of patients) {
+      if (!p.checkout) continue;
+      const known = seenRequests.get(p.id);
+      seenRequests.set(p.id, p.checkout.requestedAt);
+      if (firstSnapshot || known === p.checkout.requestedAt || p.checkout.status !== 'queued') continue;
+      const busy = p.imaging ? ' (still in imaging)' : '';
+      MEC.alertUser(`New patient for checkout: ${p.name}${busy}`, describe(p), {
+        tag: `checkout-${p.id}`, onClick: () => queueView.highlight(p.id),
+      });
+    }
+    for (const id of [...seenRequests.keys()]) {
+      if (!patients.some((p) => p.id === id && p.checkout)) seenRequests.delete(id);
+    }
+    firstSnapshot = false;
+  }
+
+  MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted when a patient joins the checkout queue.');
+  MEC.setupChimeButton($('chime-toggle'));
+  MEC.setupRepeat({
+    checkbox: $('repeat-on'),
+    minutes: $('repeat-min'),
+    storageKey: 'mec-repeat-checkout',
+    what: 'checkout',
+    getWaiting: () => patients
+      .filter((p) => p.checkout && p.checkout.status === 'queued')
+      .map((p) => ({ name: p.name, since: p.checkout.requestedAt })),
+  });
+
+  render();
+  MEC.initHeader().then(() => {
+    MEC.connect((data) => {
+      patients = data.patients;
+      render();
+      checkNewRequests();
+    });
+  }).catch(() => { /* api() redirects to login */ });
+})();

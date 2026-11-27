@@ -68,33 +68,31 @@ function newId() {
 }
 
 /**
- * The two kinds of request. Each has its own queue, and the staff role that
- * works it (doctors can act on both).
- *   imaging: patient.order    worked by 'tech'     (co-op, /tech)
- *   optical: patient.optical  worked by 'optician' (/optical)
+ * The three kinds of request. Each has its own queue, and the staff flag
+ * that works it (doctors can act on all of them).
+ *   imaging:  patient.order     worked by 'tech'      (co-op, /tech)
+ *   optical:  patient.optical   worked by 'optician'  (/optical)
+ *   checkout: patient.checkout  worked by 'checkout'  (/checkout)
  */
 const KINDS = {
   order: { field: 'order', staff: 'tech', audit: 'imaging', none: 'No imaging requested for this patient.' },
   optical: { field: 'optical', staff: 'optician', audit: 'optical', none: 'No optical request for this patient.' },
+  checkout: { field: 'checkout', staff: 'checkout', audit: 'checkout', none: 'No checkout request for this patient.' },
 };
+// Imaging handoffs that put the patient straight into another queue.
+const HANDOFF_TO = { optician: 'optical', checkout: 'checkout' };
 
-const hasRequest = (p) => !!(p.order || p.optical);
+const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
+const { hasRole } = auth;
 
-/** May this user request/change imaging or optical for this patient? */
+/** May this user make requests for this patient? (their doctor, or anyone for unassigned) */
 function canEdit(user, patient) {
-  return user.role === 'doctor' && (!patient.doctorUsername || patient.doctorUsername === user.username);
+  return hasRole(user, 'doctor') && (!patient.doctorUsername || patient.doctorUsername === user.username);
 }
 
 /** May this user acknowledge / complete / reorder this kind of request? */
-const canWork = (user, kind) => user.role === 'doctor' || user.role === KINDS[kind].staff;
+const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[kind].staff);
 
-/**
- * What a given user is allowed to see (each role gets only what it needs):
- * - doctors:   their own patients, unassigned patients, and both queues
- * - co-op:     the imaging queue only (no optical details)
- * - optician:  the optical queue, plus patients in imaging who are coming to
- *              the optician next (no imaging test details)
- */
 /**
  * The opticians, and for each: online (has the optical page open) and the
  * patients they've acknowledged (= busy).
@@ -103,7 +101,7 @@ function opticianStatus() {
   const online = new Set();
   for (const token of clients.values()) {
     const u = auth.userForToken(token);
-    if (u && u.role === 'optician') online.add(u.username);
+    if (hasRole(u, 'optician')) online.add(u.username);
   }
   return auth.accountsWithRole('optician').map((o) => ({
     name: o.firstName,
@@ -114,44 +112,77 @@ function opticianStatus() {
   }));
 }
 
+/**
+ * What a given user is allowed to see (each flag gets only what it needs;
+ * someone with several flags gets the combination):
+ * - doctors:   their own patients, unassigned patients, and every queue
+ * - co-op:     the imaging queue (no optical / checkout details)
+ * - optician:  the optical queue, plus patients still in imaging who are
+ *              coming to the optician next (no imaging test details)
+ * - checkout:  the checkout queue, plus patients still in imaging who are
+ *              coming to checkout next
+ */
 function snapshotFor(user) {
   const all = [...patients.values()];
-  if (user.role === 'tech') {
+  const extras = { opticians: opticianStatus(), products: productDb.products, samples: productDb.samples };
+  if (hasRole(user, 'doctor')) {
     return {
-      patients: all.filter((p) => p.order).map((p) => ({ id: p.id, name: p.name, location: p.location, order: p.order })),
-    };
-  }
-  if (user.role === 'optician') {
-    // `imaging` tells the optician whether the patient is still busy with
-    // imaging (and whether they'll be sent over afterwards) - no test details.
-    const comingAfterImaging = (p) => p.order && p.order.destination === 'optician';
-    return {
-      opticians: opticianStatus(),
-      patients: all.filter((p) => p.optical || comingAfterImaging(p)).map((p) => ({
+      ...extras,
+      patients: all.filter((p) => hasRequest(p) || canEdit(user, p)).map((p) => ({
         id: p.id,
         name: p.name,
         location: p.location,
+        addedAt: p.addedAt,
+        order: p.order,
         optical: p.optical,
-        imaging: p.order
-          ? { status: p.order.status, toOptician: p.order.destination === 'optician', doctor: p.order.doctor }
-          : null,
+        checkout: p.checkout,
+        pendingRemoval: p.pendingRemoval,
+        editable: canEdit(user, p),
+        unassigned: !p.doctorUsername,
       })),
     };
   }
-  return {
-    opticians: opticianStatus(),
-    patients: all.filter((p) => hasRequest(p) || canEdit(user, p)).map((p) => ({
-      id: p.id,
-      name: p.name,
-      location: p.location,
-      addedAt: p.addedAt,
-      order: p.order,
-      optical: p.optical,
-      pendingRemoval: p.pendingRemoval,
-      editable: canEdit(user, p),
-      unassigned: !p.doctorUsername,
-    })),
+  // Staff: build each patient from the parts this account's flags allow.
+  const seen = new Map();
+  const add = (p, part) => {
+    const row = seen.get(p.id) || { id: p.id, name: p.name, location: p.location };
+    Object.assign(row, part);
+    seen.set(p.id, row);
   };
+  const imagingStatus = (p) => (p.order
+    ? { status: p.order.status, doctor: p.order.doctor, toOptician: p.order.destination === 'optician', toCheckout: p.order.destination === 'checkout' }
+    : null);
+  for (const p of all) {
+    if (hasRole(user, 'tech') && p.order) add(p, { order: p.order });
+    if (hasRole(user, 'optician') && (p.optical || (p.order && p.order.destination === 'optician'))) {
+      add(p, { optical: p.optical, imaging: imagingStatus(p) });
+    }
+    if (hasRole(user, 'checkout') && (p.checkout || (p.order && p.order.destination === 'checkout'))) {
+      add(p, { checkout: p.checkout, imaging: imagingStatus(p) });
+    }
+  }
+  return { ...extras, patients: [...seen.values()] };
+}
+
+// ---------------------------------------------------------------------------
+// Products and samples (Checkout / Retail dropdowns), managed by the owner.
+// Kept in data/products.json (names only, no patient data).
+// ---------------------------------------------------------------------------
+const PRODUCTS_FILE = path.join(__dirname, 'data', 'products.json');
+let productDb = { products: [], samples: [] };
+try {
+  productDb = { products: [], samples: [], ...JSON.parse(fs.readFileSync(PRODUCTS_FILE, 'utf8')) };
+} catch { /* first start */ }
+/** Alphabetical, ignoring upper/lower case ("apple" before "Banana"). */
+const sortByName = (arr) => arr.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
+sortByName(productDb.products);
+sortByName(productDb.samples);
+
+function saveProducts() {
+  fs.mkdirSync(path.dirname(PRODUCTS_FILE), { recursive: true, mode: 0o700 });
+  const tmp = `${PRODUCTS_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(productDb, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, PRODUCTS_FILE);
 }
 
 /**
@@ -215,6 +246,29 @@ function opticalSummary(optical) {
   return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging };
 }
 
+/** Turns an untrusted checkout request into a clean one (products from the owner's lists). */
+function sanitizeCheckout(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('Checkout request is missing.');
+  const items = [];
+  for (const item of CATALOGUE.checkout.items) {
+    const r = (raw.items || {})[item.id];
+    if (!r || r.selected !== true) continue;
+    const detail = cleanText(r.detail, 300);
+    const chosen = productDb[item.list].find((x) => x.id === r.productId);
+    if (!chosen && !detail) throw new Error(`For ${item.label}, choose one from the list or add a note.`);
+    items.push({ id: item.id, productId: chosen ? chosen.id : null, productName: chosen ? chosen.name : '', detail });
+  }
+  if (!items.length) throw new Error('Tick Retail product and/or Samples.');
+  return { items };
+}
+
+function checkoutSummary(c) {
+  if (!c) return null;
+  const label = (id) => CATALOGUE.checkout.items.find((i) => i.id === id).label;
+  // Product names come from the owner's list (not patient data); notes aren't copied.
+  return { items: c.items.map((i) => `${label(i.id)}${i.productName ? `: ${i.productName}` : ''}`), fromImaging: !!c.fromImaging };
+}
+
 const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 
 function syncFromExtension(list) {
@@ -235,10 +289,12 @@ function syncFromExtension(list) {
     seen.add(ref);
 
     // Match eVisionCare's "Dr Name" column (e.g. "Dr. Keren") to an account.
-    const doctorUsername = auth.doctorFor(cleanText(raw.doctor, 60));
+    const evcDoctor = cleanText(raw.doctor, 60);
+    const doctorUsername = auth.doctorFor(evcDoctor);
 
     const existing = byRef.get(ref);
     if (existing) {
+      existing.evcDoctor = evcDoctor;
       if (existing.name !== name || existing.doctorUsername !== doctorUsername) {
         existing.name = name;
         existing.doctorUsername = doctorUsername;
@@ -246,8 +302,8 @@ function syncFromExtension(list) {
       }
     } else {
       const patient = {
-        id: newId(), ref, name, doctorUsername, addedAt: Date.now(),
-        order: null, optical: null, pendingRemoval: false,
+        id: newId(), ref, name, evcDoctor, doctorUsername, addedAt: Date.now(),
+        order: null, optical: null, checkout: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
       added.push(patient.id);
@@ -269,6 +325,21 @@ function syncFromExtension(list) {
   if (added.length) audit.log('patients.received', { user: 'evisioncare-extension', details: { patients: added } });
   if (removed.length) audit.log('patients.discarded', { user: 'evisioncare-extension', details: { patients: removed } });
   return changed;
+}
+
+/**
+ * After the owner changes accounts: re-match patients to doctors (names or
+ * eVisionCare names may have changed) and follow any username change.
+ */
+function accountsChanged(oldUsername, newUsername) {
+  for (const p of patients.values()) {
+    if (oldUsername && p.doctorUsername === oldUsername) p.doctorUsername = newUsername;
+    p.doctorUsername = auth.doctorFor(p.evcDoctor) || (p.evcDoctor ? null : p.doctorUsername);
+    for (const field of ['order', 'optical', 'checkout']) {
+      if (oldUsername && p[field] && p[field].ackBy === oldUsername) p[field].ackBy = newUsername;
+    }
+  }
+  broadcast();
 }
 
 function tokenMatches(value) {
@@ -438,15 +509,15 @@ function servePage(req, res, pathname) {
   const { user } = session;
   const page = pathname.replace(/\.html$/, '').replace(/^\/index$/, '/');
   if (isPage && user.mustChangePassword && page !== '/settings') return redirect(res, '/settings');
-  // Co-op and the optician each have one page (plus Settings).
-  const home = { tech: '/tech', optician: '/optical' }[user.role];
-  if (isPage && home && page !== home && page !== '/settings') return redirect(res, home);
+  // Each flag opens certain pages; anything else goes to the account's home page.
+  if (isPage && page !== '/settings' && !auth.pagesFor(user).includes(page)) return redirect(res, auth.homeFor(user));
   return serveStatic(req, res, pathname);
 }
 
 function serveStatic(req, res, pathname) {
   const aliases = {
-    '/': 'index.html', '/tech': 'tech.html', '/optical': 'optical.html', '/login': 'login.html', '/settings': 'settings.html',
+    '/': 'index.html', '/tech': 'tech.html', '/optical': 'optical.html', '/checkout': 'checkout.html',
+    '/admin': 'admin.html', '/login': 'login.html', '/settings': 'settings.html',
   };
   const rel = aliases[pathname] || decodeURIComponent(pathname).replace(/^\/+/, '');
   const filePath = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -552,9 +623,9 @@ async function handleApi(req, res, pathname) {
     clients.set(res, session.token);
     req.on('close', () => {
       clients.delete(res);
-      if (user.role === 'optician') broadcast(); // someone went offline
+      if (hasRole(user, 'optician')) broadcast(); // someone went offline
     });
-    if (user.role === 'optician') broadcast(); // someone came online
+    if (hasRole(user, 'optician')) broadcast(); // someone came online
     return;
   }
 
@@ -582,6 +653,64 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // ---- Owner page: products, samples and accounts -------------------------
+  if (parts[1] === 'products' || parts[1] === 'accounts') {
+    if (!hasRole(user, 'owner')) return sendJson(res, 403, { error: 'Only the owner can do this.' });
+
+    // POST /api/products/:list { name }   DELETE /api/products/:list/:id
+    if (parts[1] === 'products') {
+      const list = parts[2];
+      if (!['products', 'samples'].includes(list)) return sendJson(res, 404, { error: 'Not found.' });
+      if (req.method === 'POST' && parts.length === 3) {
+        const name = cleanText((await readJson(req)).name, 80);
+        if (!name) return sendJson(res, 400, { error: 'Enter a name.' });
+        if (productDb[list].some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+          return sendJson(res, 400, { error: `"${name}" is already on the list.` });
+        }
+        productDb[list].push({ id: newId(), name });
+        sortByName(productDb[list]);
+        saveProducts();
+        audit.log(`${list}.added`, { user: user.username, ip: clientIp(req), details: { name } });
+        broadcast();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (req.method === 'DELETE' && parts.length === 4) {
+        const item = productDb[list].find((x) => x.id === parts[3]);
+        if (!item) return sendJson(res, 404, { error: 'Not found.' });
+        productDb[list] = productDb[list].filter((x) => x.id !== parts[3]);
+        saveProducts();
+        audit.log(`${list}.removed`, { user: user.username, ip: clientIp(req), details: { name: item.name } });
+        broadcast();
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 405, { error: 'Method not allowed.' });
+    }
+
+    // GET /api/accounts   POST /api/accounts   PUT|DELETE /api/accounts/:username
+    if (req.method === 'GET' && parts.length === 2) return sendJson(res, 200, { accounts: auth.listAccounts(), roles: auth.ROLES });
+    const target = parts[2] ? decodeURIComponent(parts[2]) : null;
+    if ((req.method === 'POST' && parts.length === 2) || (req.method === 'PUT' && target)) {
+      const body = await readJson(req);
+      const result = auth.saveAccount(req.method === 'PUT' ? target : null, body, user.username);
+      if (result.error) return sendJson(res, 400, { error: result.error });
+      const a = result.account;
+      audit.log(req.method === 'POST' ? 'account.created' : 'account.updated', {
+        user: user.username, ip: clientIp(req),
+        details: { account: a.username, renamedFrom: result.renamedFrom, roles: a.roles, passwordSet: !!body.password },
+      });
+      accountsChanged(result.renamedFrom, a.username);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'DELETE' && target) {
+      const error = auth.removeAccount(target, user.username);
+      if (error) return sendJson(res, 400, { error });
+      audit.log('account.removed', { user: user.username, ip: clientIp(req), details: { account: target } });
+      accountsChanged();
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
 
   const patient = patients.get(parts[2]);
@@ -589,13 +718,13 @@ async function handleApi(req, res, pathname) {
 
   // Which request this is about: /api/patients/:id/order... or /optical...
   // (imaging's "complete" is /api/patients/:id/complete for compatibility)
-  const kind = parts[3] === 'optical' ? 'optical' : 'order';
+  const kind = KINDS[parts[3]] ? parts[3] : 'order';
   const { field, audit: what, none } = KINDS[kind];
   const ip = clientIp(req);
 
   // POST /api/patients/:id/complete  or  /api/patients/:id/optical/complete
   const isComplete = req.method === 'POST'
-    && ((parts[3] === 'complete' && parts.length === 4) || (parts[3] === 'optical' && parts[4] === 'complete'));
+    && ((parts[3] === 'complete' && parts.length === 4) || (KINDS[parts[3]] && parts[3] !== 'order' && parts[4] === 'complete'));
   if (isComplete) {
     if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
     const request = patient[field];
@@ -604,13 +733,14 @@ async function handleApi(req, res, pathname) {
       user: user.username, ip, patient: patient.id, details: request.destination ? { destination: request.destination } : null,
     });
     patient[field] = null;
-    // Imaging -> optician handoff: the patient joins the optician's queue.
-    if (kind === 'order' && request.destination === 'optician' && !patient.optical) {
-      patient.optical = {
+    // Imaging -> optician / checkout handoff: the patient joins that queue.
+    const handoff = kind === 'order' && HANDOFF_TO[request.destination];
+    if (handoff && !patient[handoff]) {
+      patient[handoff] = {
         items: [], notes: '', fromImaging: true, doctor: request.doctor,
         status: 'queued', position: nextPosition++, requestedAt: Date.now(), updatedAt: Date.now(),
       };
-      audit.log('optical.handoff-from-imaging', { user: user.username, ip, patient: patient.id });
+      audit.log(`${KINDS[handoff].audit}.handoff-from-imaging`, { user: user.username, ip, patient: patient.id });
     }
     // If EVisionCare no longer lists them, they can go now.
     if (patient.pendingRemoval && !hasRequest(patient)) patients.delete(patient.id);
@@ -631,11 +761,11 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
-  if (!['order', 'optical'].includes(parts[3]) || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
+  if (!KINDS[parts[3]] || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
 
   // Requesting or cancelling is for the patient's doctor only.
   const doctorOnly = req.method === 'PUT' || req.method === 'DELETE';
-  if (doctorOnly && user.role !== 'doctor') return sendJson(res, 403, { error: 'Only doctors can make requests.' });
+  if (doctorOnly && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Only doctors can make requests.' });
   if (doctorOnly && !canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
 
   // PUT -> create or replace the request
@@ -643,7 +773,7 @@ async function handleApi(req, res, pathname) {
     const body = await readJson(req);
     let clean;
     try {
-      clean = kind === 'order' ? sanitizeOrder(body) : sanitizeOptical(body);
+      clean = { order: sanitizeOrder, optical: sanitizeOptical, checkout: sanitizeCheckout }[kind](body);
     } catch (e) {
       return sendJson(res, 400, { error: e.message });
     }
@@ -667,7 +797,7 @@ async function handleApi(req, res, pathname) {
     };
     audit.log(previous ? `${what}.request-changed` : `${what}.requested`, {
       user: user.username, ip, patient: patient.id,
-      details: kind === 'order' ? orderSummary(patient.order) : opticalSummary(patient.optical),
+      details: { order: orderSummary, optical: opticalSummary, checkout: checkoutSummary }[kind](patient[field]),
     });
     broadcast();
     return sendJson(res, 200, { ok: true });

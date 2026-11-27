@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout – Milton Eye Care Portal</title>
+    <link rel="icon" href="img/mec-logo.png">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="tech-page checkout-page">
+    <header class="topbar">
+        <div class="brand">
+            <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
+            <h1>Checkout / Retail</h1>
+        </div>
+        <div class="topbar-stats">
+            <span id="stat-queued">0 waiting</span>
+            <span id="stat-progress">0 at checkout</span>
+            <button type="button" id="notify-toggle" class="notify-btn">🔔 Enable notifications</button>
+            <button type="button" id="chime-toggle" class="notify-btn">🔊 Chime on</button>
+            <label class="repeat-ctl" title="Remind me about patients still waiting">
+                <input type="checkbox" id="repeat-on"> Repeat every
+                <input type="number" id="repeat-min" min="1" max="120" value="5"> min
+            </label>
+            <a href="/" class="view-link" data-role="doctor" hidden>Doctor view →</a>
+            <a href="/admin" class="view-link" data-role="owner" hidden>Owner →</a>
+            <span class="user-box">
+                <strong id="user-name"></strong>
+                <a href="/settings" class="view-link">Settings</a>
+                <button type="button" id="logout" class="link-button">Log out</button>
+            </span>
+            <span id="connection" class="conn conn-off">Connecting…</span>
+        </div>
+    </header>
+
+    <section id="queue-bar" class="queue-bar" aria-label="Checkout queue">
+        <div class="queue-top">
+            <h2>Checkout queue</h2>
+            <span class="queue-hint">Drag a waiting patient (or use ▲ ▼) to change the order</span>
+        </div>
+        <ol class="queue grid"></ol>
+        <p class="queue-empty empty">No one is waiting for checkout.</p>
+
+        <div id="incoming" class="incoming" hidden>
+            <h2>On the way from imaging</h2>
+            <ul id="incoming-list" class="incoming-list"></ul>
+        </div>
+    </section>
+
+    <script src="js/catalogue.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/checkout.js"></script>
+</body>
+</html>

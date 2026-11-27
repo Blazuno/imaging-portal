@@ -20,26 +20,36 @@ const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || 'changeme';
 const SESSION_HOURS = 12;
 const SESSION_COOKIE = 'mec_session';
 
-// The accounts that exist. Add a line to add an account; remove a line to
-// remove one (it is deleted from data/users.json at the next start).
+// Flags an account can have (an account can have several):
+//   doctor    request imaging / optical / checkout for their patients
+//   tech      imaging room (co-op)
+//   optician  optical queue
+//   checkout  checkout / retail queue
+//   owner     owner page: products, samples and accounts
+const ROLES = ['doctor', 'tech', 'optician', 'checkout', 'owner'];
+
+// The STARTING accounts. They are only used to create data/users.json the
+// first time (and to upgrade an older file once). After that, accounts are
+// managed by the owner on the Owner page, not here.
 //
 // evcNames: how eVisionCare's "Dr Name" column shows this doctor (it uses
 // first names, e.g. "Dr. Keren"). A doctor only sees patients booked under
 // one of these names. Patients whose doctor matches nobody are shown to
 // every doctor, so no one gets lost.
 const SEED_ACCOUNTS = [
-  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', role: 'doctor', evcNames: ['Dr. Keren'] },
-  { username: 'ggrewal', displayName: 'Dr. Grewal', role: 'doctor', evcNames: ['Dr. Gurkamal'] },
-  { username: 'akhan', displayName: 'Dr. Khan', role: 'doctor', evcNames: ['Dr. Alisa'] },
-  { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: ['Dr. Lauren'] },
-  { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: ['Dr. Anamika'] },
-  { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
-  // firstName is what doctors see in the "opticians online" strip.
-  { username: 'khiggs', displayName: 'Kennedy Higgs', firstName: 'Kennedy', role: 'optician' },
-  { username: 'mamobi', displayName: 'Maureen Amobi', firstName: 'Maureen', role: 'optician' },
-  { username: 'ctan', displayName: 'Charlotte Tan', firstName: 'Charlotte', role: 'optician' },
-  { username: 'ssingh', displayName: 'Shelonda Singh', firstName: 'Shelonda', role: 'optician' },
+  { username: 'kdelossantos', displayName: 'Dr. Delos Santos', firstName: 'Keren', roles: ['doctor'], evcNames: ['Dr. Keren'] },
+  { username: 'ggrewal', displayName: 'Dr. Grewal', firstName: 'Gurkamal', roles: ['doctor'], evcNames: ['Dr. Gurkamal'] },
+  { username: 'akhan', displayName: 'Dr. Khan', firstName: 'Alisa', roles: ['doctor', 'owner'], evcNames: ['Dr. Alisa'] },
+  { username: 'llesage', displayName: 'Dr. Lesage', firstName: 'Lauren', roles: ['doctor'], evcNames: ['Dr. Lauren'] },
+  { username: 'aohri', displayName: 'Dr. Ohri', firstName: 'Anamika', roles: ['doctor'], evcNames: ['Dr. Anamika'] },
+  { username: 'coop', displayName: 'Co-op (Imaging)', firstName: 'Co-op', roles: ['tech'] },
+  { username: 'khiggs', displayName: 'Kennedy Higgs', firstName: 'Kennedy', roles: ['optician'] },
+  { username: 'mamobi', displayName: 'Maureen Amobi', firstName: 'Maureen', roles: ['optician'] },
+  { username: 'ctan', displayName: 'Charlotte Tan', firstName: 'Charlotte', roles: ['optician'] },
+  { username: 'ssingh', displayName: 'Shelonda Singh', firstName: 'Shelonda', roles: ['optician'] },
+  { username: 'skhan', displayName: 'Seher Khan', firstName: 'Seher', roles: ['checkout'] },
 ];
+const USERS_VERSION = 2; // 2 = flags (roles[]), firstName and evcNames stored in the file
 
 // ---------------------------------------------------------------------------
 // Password hashing (scrypt, built into Node)
@@ -68,41 +78,65 @@ const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 // ---------------------------------------------------------------------------
 // Account storage
 // ---------------------------------------------------------------------------
-/** @type {Map<string, {username:string, displayName:string, role:'doctor'|'tech', hash:string, mustChangePassword:boolean}>} */
+/**
+ * @type {Map<string, {username:string, displayName:string, firstName:string, roles:string[],
+ *   evcNames:string[], hash:string, mustChangePassword:boolean}>}
+ */
 let users = new Map();
 
 function saveUsers() {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   const tmp = `${USERS_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ users: [...users.values()] }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify({ version: USERS_VERSION, users: [...users.values()] }, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, USERS_FILE); // atomic replace
 }
 
-function loadUsers() {
-  if (fs.existsSync(USERS_FILE)) {
-    const data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-    users = new Map(data.users.map((u) => [u.username, u]));
-  }
-  // Remove accounts that are no longer listed, so old usernames can't log in.
-  const listed = new Set(SEED_ACCOUNTS.map((a) => a.username));
-  const removed = [...users.keys()].filter((name) => !listed.has(name));
-  removed.forEach((name) => users.delete(name));
+const newAccount = (seed) => ({
+  username: seed.username,
+  displayName: seed.displayName,
+  firstName: seed.firstName || seed.displayName,
+  roles: [...seed.roles],
+  evcNames: [...(seed.evcNames || [])],
+  hash: hashPassword(DEFAULT_PASSWORD),
+  mustChangePassword: true,
+});
 
-  // Create any listed accounts that don't exist yet; keep names/roles in sync.
+/**
+ * Loads data/users.json. First start: creates the starting accounts.
+ * Older file (one role each, names in code): upgraded once to the current
+ * format, keeping everyone's password. After that the file is the only
+ * source of truth (managed on the Owner page).
+ */
+function loadUsers() {
   const created = [];
-  for (const seed of SEED_ACCOUNTS) {
-    const existing = users.get(seed.username);
-    const { evcNames, firstName, ...account } = seed; // these are read from this file, not stored
-    if (existing) {
-      Object.assign(existing, { displayName: account.displayName, role: account.role });
-      continue;
+  const removed = [];
+  let data = null;
+  if (fs.existsSync(USERS_FILE)) data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+  users = new Map((data ? data.users : []).map((u) => [u.username, u]));
+
+  if (!data || (data.version || 1) < USERS_VERSION) {
+    // Upgrade (or first start): match the starting list, keep passwords.
+    const listed = new Set(SEED_ACCOUNTS.map((a) => a.username));
+    for (const name of [...users.keys()]) {
+      if (!listed.has(name)) { users.delete(name); removed.push(name); }
     }
-    users.set(seed.username, { ...account, hash: hashPassword(DEFAULT_PASSWORD), mustChangePassword: true });
-    created.push(seed.username);
+    for (const seed of SEED_ACCOUNTS) {
+      const existing = users.get(seed.username);
+      if (existing) {
+        const { hash, mustChangePassword } = existing;
+        users.set(seed.username, { ...newAccount(seed), hash, mustChangePassword });
+      } else {
+        users.set(seed.username, newAccount(seed));
+        created.push(seed.username);
+      }
+    }
   }
+  for (const u of users.values()) delete u.role; // old single-role field
   saveUsers();
   return { created, removed };
 }
+
+const hasRole = (u, role) => !!u && Array.isArray(u.roles) && u.roles.includes(role);
 
 // "Dr. Keren" / "keren" / "DR KEREN" all compare equal.
 const normalizeDoctor = (name) => String(name || '').toLowerCase().replace(/^\s*dr\.?\s*/, '').replace(/[^a-z]/g, '');
@@ -111,12 +145,92 @@ const normalizeDoctor = (name) => String(name || '').toLowerCase().replace(/^\s*
 function doctorFor(evcDoctor) {
   const wanted = normalizeDoctor(evcDoctor);
   if (!wanted) return null;
-  const match = SEED_ACCOUNTS.find((a) => a.role === 'doctor' && (a.evcNames || []).some((n) => normalizeDoctor(n) === wanted));
+  const match = [...users.values()].find((u) => hasRole(u, 'doctor') && (u.evcNames || []).some((n) => normalizeDoctor(n) === wanted));
   return match ? match.username : null;
 }
 
+// Which page each flag opens; an account's home is the first one it has.
+const PAGES = [['doctor', '/'], ['tech', '/tech'], ['optician', '/optical'], ['checkout', '/checkout'], ['owner', '/admin']];
+const pagesFor = (u) => PAGES.filter(([r]) => hasRole(u, r) || (r !== 'owner' && hasRole(u, 'doctor'))).map(([, p]) => p);
+const homeFor = (u) => (PAGES.find(([r]) => hasRole(u, r)) || [null, '/settings'])[1];
+
 function publicUser(u) {
-  return { username: u.username, displayName: u.displayName, role: u.role, mustChangePassword: u.mustChangePassword };
+  return {
+    username: u.username, displayName: u.displayName, firstName: u.firstName, roles: u.roles,
+    home: homeFor(u), mustChangePassword: u.mustChangePassword,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Owner: manage accounts
+// ---------------------------------------------------------------------------
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+
+/** What the owner sees for each account (never the password hash). */
+function listAccounts() {
+  return [...users.values()].map((u) => ({
+    username: u.username, displayName: u.displayName, firstName: u.firstName, roles: u.roles,
+    evcNames: u.evcNames || [], mustChangePassword: u.mustChangePassword,
+  })).sort((a, b) => a.username.localeCompare(b.username));
+}
+
+const ownerCount = (except) => [...users.values()].filter((u) => u.username !== except && hasRole(u, 'owner')).length;
+
+/**
+ * Creates or updates an account. `original` = current username (null to create).
+ * Returns { error } or { account, renamedFrom }.
+ */
+function saveAccount(original, input, actingUsername) {
+  const username = clean(input.username, 32).toLowerCase();
+  const displayName = clean(input.displayName, 60);
+  const firstName = clean(input.firstName, 40);
+  const roles = ROLES.filter((r) => Array.isArray(input.roles) && input.roles.includes(r));
+  const evcNames = (Array.isArray(input.evcNames) ? input.evcNames : String(input.evcNames || '').split(','))
+    .map((n) => clean(n, 40)).filter(Boolean).slice(0, 5);
+  const password = typeof input.password === 'string' ? input.password : '';
+
+  if (!USERNAME_RE.test(username)) return { error: 'Username: 2–32 lowercase letters, numbers, dots, dashes or underscores.' };
+  if (!firstName) return { error: 'Enter a first name.' };
+  if (!displayName) return { error: 'Enter the name shown on requests (e.g. "Dr. Khan").' };
+  if (!roles.length) return { error: 'Tick at least one flag.' };
+  if (password.length > 200) return { error: 'Password is too long.' };
+
+  const existing = original ? users.get(original) : null;
+  if (original && !existing) return { error: 'That account no longer exists.' };
+  if (username !== original && users.has(username)) return { error: `The username "${username}" is already taken.` };
+  if (!existing && !password) return { error: 'Set a starting password for the new account.' };
+  if (existing && hasRole(existing, 'owner') && !roles.includes('owner') && ownerCount(original) === 0) {
+    return { error: 'At least one account must keep the Owner flag.' };
+  }
+  if (original === actingUsername && !roles.includes('owner')) {
+    return { error: 'You can\'t remove your own Owner flag (ask another owner).' };
+  }
+
+  const account = existing || { hash: null, mustChangePassword: true };
+  Object.assign(account, { username, displayName, firstName, roles, evcNames: roles.includes('doctor') ? evcNames : [] });
+  if (password) {
+    account.hash = hashPassword(password);
+    account.mustChangePassword = input.mustChangePassword !== false;
+  }
+  if (existing && username !== original) {
+    users.delete(original);
+    for (const s of sessions.values()) if (s.username === original) s.username = username;
+  }
+  users.set(username, account);
+  saveUsers();
+  return { account, renamedFrom: existing && username !== original ? original : null };
+}
+
+function removeAccount(username, actingUsername) {
+  const u = users.get(username);
+  if (!u) return 'That account no longer exists.';
+  if (username === actingUsername) return 'You can\'t remove your own account.';
+  if (hasRole(u, 'owner') && ownerCount(username) === 0) return 'At least one account must keep the Owner flag.';
+  users.delete(username);
+  endUserSessions(username);
+  saveUsers();
+  return null;
 }
 
 function changePassword(username, current, next) {
@@ -260,6 +374,7 @@ module.exports = {
   createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
   /** [{ username, displayName }] for every account with this role. */
-  accountsWithRole: (role) => SEED_ACCOUNTS.filter((a) => a.role === role)
+  accountsWithRole: (role) => [...users.values()].filter((u) => hasRole(u, role))
     .map(({ username, displayName, firstName }) => ({ username, displayName, firstName: firstName || displayName })),
+  ROLES, hasRole, pagesFor, homeFor, listAccounts, saveAccount, removeAccount,
 };

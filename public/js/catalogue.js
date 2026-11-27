@@ -70,6 +70,16 @@
         tests: [{ id: 'myah', label: 'MYAH' }],
       },
     ],
+    // Checkout / retail requests (doctor's "Checkout / Retail" tab). `list`
+    // items have a dropdown filled from the products / samples the owner
+    // adds on the Owner page, plus a notes box.
+    checkout: {
+      title: 'Checkout / Retail',
+      items: [
+        { id: 'retail', label: 'Retail product', list: 'products' },
+        { id: 'samples', label: 'Samples', list: 'samples' },
+      ],
+    },
     // Where the patient is right now (required when a doctor sends a request).
     locations: [
       { id: 'exam-room', label: 'Exam room' },

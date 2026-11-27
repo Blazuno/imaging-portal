@@ -144,7 +144,7 @@
   async function saveLocation() {
     $('location-pick').classList.remove('missing');
     const patient = selectedPatient();
-    if (!patient || !(patient.order || patient.optical)) return;
+    if (!patient || !(patient.order || patient.optical || patient.checkout)) return;
     try {
       await api('PATCH', `/api/patients/${patient.id}/location`, { location: currentLocation() });
       $('location-saved').textContent = 'Saved';
@@ -258,20 +258,117 @@
     }
   }
 
-  // Imaging / Optical tabs on the request form
+  // ---------------------------------------------------------------------
+  // Checkout / Retail tab: Retail product and Samples, each with a dropdown
+  // (from the owner's lists) and a notes box.
+  // ---------------------------------------------------------------------
+  const lists = { products: [], samples: [] };
+
+  function buildCheckoutForm() {
+    const wrap = $('checkout-items');
+    for (const item of CATALOGUE.checkout.items) {
+      const checkbox = el('input', { type: 'checkbox', name: `checkout:${item.id}` });
+      const select = el('select', { name: `checkout:${item.id}:product`, class: 'checkout-select', disabled: true });
+      const detail = el('input', {
+        type: 'text', class: 'optical-detail', name: `checkout:${item.id}:detail`,
+        maxLength: 300, placeholder: 'Additional notes here', disabled: true,
+      });
+      const row = el('div', { class: 'test-row optical-row' },
+        el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })), select, detail);
+      checkbox.addEventListener('change', () => {
+        row.classList.toggle('selected', checkbox.checked);
+        select.disabled = !checkbox.checked;
+        detail.disabled = !checkbox.checked;
+      });
+      wrap.append(row);
+    }
+    $('checkout-form').addEventListener('submit', submitCheckout);
+    $('cancel-checkout').addEventListener('click', cancelCheckout);
+  }
+
+  /** Refills the dropdowns when the owner changes the lists (keeps each current choice). */
+  function updateProductLists(products, samples) {
+    const next = { products: MEC.byName(products), samples: MEC.byName(samples) };
+    if (JSON.stringify(next) === JSON.stringify(lists)) return;
+    Object.assign(lists, next);
+    const form = $('checkout-form');
+    for (const item of CATALOGUE.checkout.items) {
+      const select = form[`checkout:${item.id}:product`];
+      const current = select.value;
+      const empty = lists[item.list].length ? `Choose ${item.list === 'samples' ? 'a sample' : 'a product'}…` : 'None added yet (ask the owner)';
+      select.replaceChildren(el('option', { value: '', textContent: empty }),
+        ...lists[item.list].map((x) => el('option', { value: x.id, textContent: x.name })));
+      select.value = lists[item.list].some((x) => x.id === current) ? current : '';
+    }
+  }
+
+  function readCheckout() {
+    const form = $('checkout-form');
+    const items = {};
+    for (const item of CATALOGUE.checkout.items) {
+      items[item.id] = {
+        selected: form[`checkout:${item.id}`].checked,
+        productId: form[`checkout:${item.id}:product`].value,
+        detail: form[`checkout:${item.id}:detail`].value,
+      };
+    }
+    return { items, location: currentLocation() };
+  }
+
+  function fillCheckout(checkout) {
+    const form = $('checkout-form');
+    const byId = Object.fromEntries((checkout?.items || []).map((i) => [i.id, i]));
+    for (const item of CATALOGUE.checkout.items) {
+      const saved = byId[item.id];
+      const cb = form[`checkout:${item.id}`];
+      cb.checked = !!saved;
+      const select = form[`checkout:${item.id}:product`];
+      select.value = saved?.productId && lists[item.list].some((x) => x.id === saved.productId) ? saved.productId : '';
+      form[`checkout:${item.id}:detail`].value = saved?.detail || '';
+      cb.dispatchEvent(new Event('change'));
+    }
+    $('checkout-error').textContent = '';
+    $('submit-checkout').textContent = checkout ? 'Update checkout request' : 'Send to checkout';
+    $('cancel-checkout').hidden = !checkout;
+  }
+
+  async function submitCheckout(e) {
+    e.preventDefault();
+    const patient = selectedPatient();
+    if (!patient) return;
+    $('checkout-error').textContent = '';
+    if (!requireLocation($('checkout-error'))) return;
+    try {
+      await api('PUT', `/api/patients/${patient.id}/checkout`, readCheckout());
+    } catch (err) {
+      $('checkout-error').textContent = err.message;
+    }
+  }
+
+  async function cancelCheckout() {
+    const patient = selectedPatient();
+    if (!patient || !confirm(`Cancel the checkout request for ${patient.name}?`)) return;
+    try {
+      await api('DELETE', `/api/patients/${patient.id}/checkout`);
+    } catch (err) {
+      $('checkout-error').textContent = err.message;
+    }
+  }
+
+  // Imaging / Optical / Checkout tabs on the request form
   function showFormTab(formId) {
     document.querySelectorAll('.form-tab').forEach((t) => t.classList.toggle('active', t.dataset.form === formId));
-    $('order-form').hidden = formId !== 'order-form';
-    $('optical-form').hidden = formId !== 'optical-form';
+    for (const id of ['order-form', 'optical-form', 'checkout-form']) $(id).hidden = formId !== id;
   }
   document.querySelectorAll('.form-tab').forEach((t) => t.addEventListener('click', () => showFormTab(t.dataset.form)));
 
   const REQUEST_STATUS = {
     order: { queued: 'waiting', 'in-progress': 'in imaging' },
     optical: { queued: 'waiting', 'in-progress': 'with optician' },
+    checkout: { queued: 'waiting', 'in-progress': 'at checkout' },
   };
   function updateTabStatus(p) {
-    for (const field of ['order', 'optical']) {
+    for (const field of ['order', 'optical', 'checkout']) {
       const r = p && p[field];
       $(`tab-status-${field}`).textContent = r ? `· ${REQUEST_STATUS[field][r.status]}` : '';
     }
@@ -305,6 +402,7 @@
       $('order-patient').textContent = patient.name;
       fillForm(patient.order);
       fillOptical(patient.optical);
+      fillCheckout(patient.checkout);
       fillLocation(patient.location);
       updateTabStatus(patient);
     }
@@ -325,7 +423,7 @@
     // ---- Left: patient list (in queue first, then newest arrivals)
     const list = $('patient-list');
     list.replaceChildren();
-    const rank = (p) => (p.order ? 0 : p.optical ? 1 : 2);
+    const rank = (p) => (p.order ? 0 : p.optical ? 1 : p.checkout ? 2 : 3);
     const queueIndex = new Map(queue.map((p, i) => [p.id, i]));
     const sorted = [...state.patients].sort((a, b) =>
       rank(a) - rank(b) ||
@@ -350,6 +448,10 @@
           p.optical
             ? el('span', { class: 'badge badge-optical',
                 textContent: p.optical.status === 'queued' ? 'Optical: waiting' : 'With optician' })
+            : null,
+          p.checkout
+            ? el('span', { class: 'badge badge-checkout',
+                textContent: p.checkout.status === 'queued' ? 'Checkout: waiting' : 'At checkout' })
             : null)));
       list.append(item);
     }
@@ -414,6 +516,7 @@
     const prevSelected = selectedPatient();
     state.patients = data.patients;
     MEC.renderOpticians($('opticians'), data.opticians);
+    updateProductLists(data.products, data.samples);
     const nowSelected = selectedPatient();
 
     renderList();
@@ -423,6 +526,7 @@
       // Someone (maybe us) changed this patient's requests – refresh the forms.
       if (JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) fillForm(nowSelected.order);
       if (JSON.stringify(prevSelected?.optical) !== JSON.stringify(nowSelected.optical)) fillOptical(nowSelected.optical);
+      if (JSON.stringify(prevSelected?.checkout) !== JSON.stringify(nowSelected.checkout)) fillCheckout(nowSelected.checkout);
       updateTabStatus(nowSelected);
       if (prevSelected?.location !== nowSelected.location) fillLocation(nowSelected.location);
     }
@@ -430,6 +534,7 @@
 
   buildForm();
   buildOpticalForm();
+  buildCheckoutForm();
   buildLocationPicker();
   renderList();
   MEC.initHeader().then((me) => {
