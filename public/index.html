@@ -46,6 +46,7 @@
     <section id="optical-bar" class="queue-bar optical-bar" aria-label="Optical queue">
         <div class="queue-top">
             <h2>Optical queue</h2>
+            <div id="opticians" class="opticians" aria-label="Opticians"></div>
         </div>
         <div class="queue-scroller">
             <button type="button" class="queue-arrow prev" aria-label="Scroll optical queue left" hidden>‹</button>
@@ -75,6 +76,12 @@
                     <h2>Requests for <span id="order-patient"></span></h2>
                     <span class="doctor">Requested by <strong id="order-doctor"></strong></span>
                 </div>
+
+                <fieldset class="location-pick" id="location-pick">
+                    <legend>Patient is in the <span class="required">(required)</span></legend>
+                    <div id="locations" class="pill-row"></div>
+                    <span id="location-saved" class="location-saved" role="status"></span>
+                </fieldset>
 
                 <div class="form-tabs" role="tablist">
                     <button type="button" class="form-tab active" data-form="order-form" role="tab">

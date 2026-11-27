@@ -49,6 +49,9 @@
   const notify = (title, body, { patientId, tag, sticky } = {}) =>
     MEC.alertUser(title, body, { tag, sticky, onClick: () => patientId && queueView.highlight(patientId) });
 
+  /** "📍 Exam room · " for alerts. */
+  const where = (p) => (p.location ? `📍 ${MEC.locationLabel[p.location]} · ` : '');
+
   const relevant = (p) => queueView.hasMachine(p, queueView.machine());
 
   /** "OCT Macula, VF Threshold 24-2 Standard" (only this computer's machine when a tab is chosen). */
@@ -69,7 +72,7 @@
       if (firstSnapshot || known === p.order.requestedAt) continue;
       if (p.order.status !== 'queued' || !relevant(p)) continue;
       notify(`New patient for imaging: ${p.name}`,
-        `${testsText(p)} · then ${destinationLabel[p.order.destination]}`,
+        `${where(p)}${testsText(p)} · then ${destinationLabel[p.order.destination]}`,
         { patientId: p.id, tag: `new-${p.id}` });
     }
     for (const id of [...seenRequests.keys()]) {
@@ -93,7 +96,7 @@
           if (dueShown.has(key)) continue;
           rememberDue(key);
           notify(`${formatTime(t.time)}: ${p.name} is due`,
-            `${sectionById[sec.id].title} ${testLabel(sec.id, t)} was requested for ${formatTime(t.time)}.`,
+            `${where(p)}${sectionById[sec.id].title} ${testLabel(sec.id, t)} was requested for ${formatTime(t.time)}.`,
             { patientId: p.id, tag: `due-${key}`, sticky: true });
         }
       }
@@ -102,6 +105,15 @@
 
   MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted about new patients and requested times.');
   MEC.setupChimeButton($('chime-toggle'));
+  MEC.setupRepeat({
+    checkbox: $('repeat-on'),
+    minutes: $('repeat-min'),
+    storageKey: 'mec-repeat-imaging',
+    what: 'imaging',
+    getWaiting: () => patients
+      .filter((p) => p.order && p.order.status === 'queued' && relevant(p))
+      .map((p) => ({ name: p.name, since: p.order.requestedAt })),
+  });
   setInterval(checkDueTimes, 15000);
 
   render();

@@ -70,6 +70,11 @@
         tests: [{ id: 'myah', label: 'MYAH' }],
       },
     ],
+    // Where the patient is right now (required when a doctor sends a request).
+    locations: [
+      { id: 'exam-room', label: 'Exam room' },
+      { id: 'waiting-room', label: 'Waiting room' },
+    ],
     destinations: [
       { id: 'waiting-room', label: 'Waiting room' },
       { id: 'see-after', label: 'See after' },
@@ -85,6 +90,7 @@
         { id: 'a-la-carte', label: 'À la carte' },
         { id: 'package', label: 'Package Deal' },
         { id: 'adjustments', label: 'Adjustments' },
+        { id: 'myopia-management', label: 'Myopia Management' },
         // `choices`: sub-checkboxes; at least one must be ticked
         { id: 'warranties', label: 'Warranties', choices: [{ id: 'lenses', label: 'Lenses' }, { id: 'frames', label: 'Frames' }] },
       ],

@@ -190,6 +190,64 @@
     };
   }
 
+  // -----------------------------------------------------------------------
+  // Repeat reminders: while patients are still waiting (not acknowledged),
+  // send one reminder listing them every N minutes. On/off and N are
+  // remembered per computer.
+  // -----------------------------------------------------------------------
+  /**
+   * @param {object} o
+   * @param {HTMLInputElement} o.checkbox     "Repeat" on/off
+   * @param {HTMLInputElement} o.minutes      number of minutes
+   * @param {string} o.storageKey
+   * @param {() => {name:string, since:number}[]} o.getWaiting   patients still waiting
+   * @param {string} o.what                   e.g. 'imaging' or 'optical'
+   */
+  function setupRepeat(o) {
+    const saved = JSON.parse(store(o.storageKey) || '{"on":false,"minutes":5}');
+    o.checkbox.checked = !!saved.on;
+    o.minutes.value = saved.minutes || 5;
+    o.minutes.disabled = !o.checkbox.checked;
+    let lastReminder = Date.now();
+    const save = () => {
+      const minutes = Math.min(120, Math.max(1, Math.round(Number(o.minutes.value) || 5)));
+      o.minutes.value = minutes;
+      o.minutes.disabled = !o.checkbox.checked;
+      store(o.storageKey, JSON.stringify({ on: o.checkbox.checked, minutes }));
+      lastReminder = Date.now(); // count from now after a change
+    };
+    o.checkbox.addEventListener('change', save);
+    o.minutes.addEventListener('change', save);
+
+    setInterval(() => {
+      if (!o.checkbox.checked) return;
+      const every = Number(o.minutes.value) * 60000;
+      if (Date.now() - lastReminder < every) return;
+      lastReminder = Date.now();
+      const waiting = o.getWaiting();
+      if (!waiting.length) return;
+      const list = waiting.map((w) => `${w.name} (${minutesSince(w.since)})`).join(', ');
+      alertUser(`Still waiting for ${o.what}: ${waiting.length} patient${waiting.length === 1 ? '' : 's'}`, list, { tag: `repeat-${o.what}` });
+    }, 15000);
+  }
+
+  /** "🟢 K. Higgs free · 🟠 C. Tan with Amy A. · ⚪ M. Amobi offline" */
+  function renderOpticians(container, opticians) {
+    if (!container) return;
+    container.replaceChildren(...(opticians || []).map((o) => {
+      const busy = o.with && o.with.length;
+      const state = !o.online && !busy ? 'offline' : busy ? 'busy' : 'free';
+      const text = state === 'busy' ? `with ${o.with.join(', ')}` : state;
+      return el('span', { class: `optician-chip optician-${state}`, title: o.online ? 'Has the optical page open' : 'Not on the optical page' },
+        el('span', { class: 'dot' }), el('strong', { textContent: o.name }), ` ${text}`);
+    }));
+  }
+
+  const locationLabel = Object.fromEntries(CATALOGUE.locations.map((l) => [l.id, l.label]));
+  const locationChip = (p) => (p.location
+    ? el('span', { class: `loc-chip loc-${p.location}`, textContent: `📍 ${locationLabel[p.location]}` })
+    : null);
+
   /** Wires an "Enable notifications" button. */
   function setupNotifyButton(btn, testText) {
     const update = () => {
@@ -258,7 +316,7 @@
           el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
       }
     }
-    return [tests, el('div', { class: 'patient-meta',
+    return [locationChip(p), tests, el('div', { class: 'patient-meta',
       textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` })];
   }
 
@@ -284,7 +342,7 @@
     }
     if (o.notes) list.append(el('li', { class: 'note' }, el('span', { class: 'tag tag-optical', textContent: 'Note' }), ` “${o.notes}”`));
     if (!o.items.length && !o.notes) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
-    const parts = [list];
+    const parts = [locationChip(p), list];
     // Optician: is the patient still busy with imaging?
     if (p.imaging) {
       parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? '⏳ In imaging now' : '⏳ Waiting for imaging first' }));
@@ -455,10 +513,12 @@
           el('strong', { textContent: p.name },
             opts.isMine && opts.isMine(p) ? el('span', { class: 'mine-badge', textContent: 'Yours' }) : null),
           el('span', { class: 'queue-wait', title: 'Time since requested',
-            textContent: status === 'in-progress' ? (opts.labels.inProgress || 'In imaging') : minutesSince(p[field].requestedAt) }),
+            textContent: status === 'in-progress'
+              ? (typeof opts.labels.inProgress === 'function' ? opts.labels.inProgress(p) : opts.labels.inProgress || 'In imaging')
+              : minutesSince(p[field].requestedAt) }),
           mover));
 
-        card.append(...(field === 'order' ? imagingBody(p, machine) : opticalBody(p)));
+        card.append(...(field === 'order' ? imagingBody(p, machine) : opticalBody(p)).filter(Boolean));
 
         const actions = el('div', { class: 'patient-actions' });
         if (status === 'queued') actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
@@ -491,6 +551,6 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, renderOpticians, locationLabel,
   };
 })();

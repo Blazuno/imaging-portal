@@ -47,6 +47,7 @@ const EXTENSION_TOKEN = loadExtensionToken();
 const CATALOGUE = require('./public/js/catalogue.js');
 
 const DESTINATIONS = CATALOGUE.destinations.map((d) => d.id);
+const LOCATIONS = CATALOGUE.locations.map((l) => l.id);
 const STATUSES = ['queued', 'in-progress'];
 
 // ---------------------------------------------------------------------------
@@ -94,19 +95,42 @@ const canWork = (user, kind) => user.role === 'doctor' || user.role === KINDS[ki
  * - optician:  the optical queue, plus patients in imaging who are coming to
  *              the optician next (no imaging test details)
  */
+/**
+ * The opticians, and for each: online (has the optical page open) and the
+ * patients they've acknowledged (= busy).
+ */
+function opticianStatus() {
+  const online = new Set();
+  for (const token of clients.values()) {
+    const u = auth.userForToken(token);
+    if (u && u.role === 'optician') online.add(u.username);
+  }
+  return auth.accountsWithRole('optician').map((o) => ({
+    name: o.firstName,
+    online: online.has(o.username),
+    with: [...patients.values()]
+      .filter((p) => p.optical && p.optical.status === 'in-progress' && p.optical.ackBy === o.username)
+      .map((p) => p.name),
+  }));
+}
+
 function snapshotFor(user) {
   const all = [...patients.values()];
   if (user.role === 'tech') {
-    return { patients: all.filter((p) => p.order).map((p) => ({ id: p.id, name: p.name, order: p.order })) };
+    return {
+      patients: all.filter((p) => p.order).map((p) => ({ id: p.id, name: p.name, location: p.location, order: p.order })),
+    };
   }
   if (user.role === 'optician') {
     // `imaging` tells the optician whether the patient is still busy with
     // imaging (and whether they'll be sent over afterwards) - no test details.
     const comingAfterImaging = (p) => p.order && p.order.destination === 'optician';
     return {
+      opticians: opticianStatus(),
       patients: all.filter((p) => p.optical || comingAfterImaging(p)).map((p) => ({
         id: p.id,
         name: p.name,
+        location: p.location,
         optical: p.optical,
         imaging: p.order
           ? { status: p.order.status, toOptician: p.order.destination === 'optician', doctor: p.order.doctor }
@@ -115,9 +139,11 @@ function snapshotFor(user) {
     };
   }
   return {
+    opticians: opticianStatus(),
     patients: all.filter((p) => hasRequest(p) || canEdit(user, p)).map((p) => ({
       id: p.id,
       name: p.name,
+      location: p.location,
       addedAt: p.addedAt,
       order: p.order,
       optical: p.optical,
@@ -524,7 +550,11 @@ async function handleApi(req, res, pathname) {
     });
     res.write(`data: ${JSON.stringify(snapshotFor(user))}\n\n`);
     clients.set(res, session.token);
-    req.on('close', () => clients.delete(res));
+    req.on('close', () => {
+      clients.delete(res);
+      if (user.role === 'optician') broadcast(); // someone went offline
+    });
+    if (user.role === 'optician') broadcast(); // someone came online
     return;
   }
 
@@ -588,6 +618,19 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // PATCH /api/patients/:id/location { location }  -> exam room / waiting room
+  if (req.method === 'PATCH' && parts[3] === 'location' && parts.length === 4) {
+    if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor can change this.' });
+    const body = await readJson(req);
+    if (!LOCATIONS.includes(body.location)) return sendJson(res, 400, { error: 'Choose exam room or waiting room.' });
+    if (patient.location !== body.location) {
+      patient.location = body.location;
+      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+      broadcast();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (!['order', 'optical'].includes(parts[3]) || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
 
   // Requesting or cancelling is for the patient's doctor only.
@@ -604,11 +647,20 @@ async function handleApi(req, res, pathname) {
     } catch (e) {
       return sendJson(res, 400, { error: e.message });
     }
+    // Required: is the patient in the exam room or the waiting room?
+    if (!LOCATIONS.includes(body.location)) {
+      return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+    }
+    if (patient.location !== body.location) {
+      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+    }
+    patient.location = body.location;
     const previous = patient[field];
     patient[field] = {
       ...clean,
       doctor: user.displayName,
       status: previous ? previous.status : 'queued',
+      ...(previous && previous.ackBy ? { ackBy: previous.ackBy, ackName: previous.ackName } : {}),
       position: previous ? previous.position : nextPosition++,
       requestedAt: previous ? previous.requestedAt : Date.now(),
       updatedAt: Date.now(),
@@ -643,6 +695,14 @@ async function handleApi(req, res, pathname) {
     }
     patient[field].status = body.status;
     patient[field].updatedAt = Date.now();
+    // Remember who took the patient (shows doctors which optician is busy).
+    if (body.status === 'in-progress') {
+      patient[field].ackBy = user.username;
+      patient[field].ackName = user.displayName;
+    } else {
+      delete patient[field].ackBy;
+      delete patient[field].ackName;
+    }
     broadcast();
     return sendJson(res, 200, { ok: true });
   }

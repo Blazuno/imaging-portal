@@ -582,3 +582,59 @@ button.link-button:hover { text-decoration: underline; filter: none; }
   color: #3b2a00;
   vertical-align: middle;
 }
+
+/* ---------------- Patient location (exam room / waiting room) ---------------- */
+.location-pick {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem 0.75rem;
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.location-pick legend { font-weight: 800; padding: 0 0.4rem; color: var(--mec-navy); }
+.location-pick .required { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
+.location-pick.missing { border-color: var(--danger); box-shadow: 0 0 0 2px #fdecea; }
+.location-saved { font-size: 0.85rem; color: var(--done); font-weight: 600; }
+.loc-chip {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #e6f4ea;
+  color: #1e6b3a;
+}
+.loc-chip.loc-exam-room { background: #fff1d6; color: #8a5300; }
+
+/* ---------------- Opticians online / busy ---------------- */
+.opticians { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.optician-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.optician-chip .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #9aa0b5; }
+.optician-free .dot { background: #4cd07d; }
+.optician-busy .dot { background: #f5a623; }
+.optician-offline { opacity: 0.6; }
+
+/* ---------------- Repeat reminders control ---------------- */
+.repeat-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--mec-navy);
+}
+.repeat-ctl input[type="number"] { width: 3.5rem; padding: 0.15rem 0.3rem; }

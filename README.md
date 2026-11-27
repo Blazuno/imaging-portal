@@ -99,7 +99,7 @@ Everyone logs in. The accounts are created automatically the first time the serv
 |---|---|---|
 | `kdelossantos`, `ggrewal`, `akhan`, `llesage`, `aohri` | Doctors | Doctor view (request imaging) and imaging room view |
 | `coop` | Imaging technicians | Imaging room view only (acknowledge, complete, reorder) |
-| `optician` | Optician / dispensary | Optical view only (acknowledge, complete, reorder) |
+| `khiggs`, `mamobi`, `ctan`, `ssingh` | Opticians (Kennedy, Maureen, Charlotte, Shelonda) | Optical view only (acknowledge, complete, reorder) |
 
 - **First login:** every account starts with the password `changeme` (set `DEFAULT_PASSWORD` to use a different one). The first time someone logs in, they must choose their own password before they can do anything else.
 - **Changing a password later:** click **Settings** in the header. This logs that account out on every other computer.
@@ -176,6 +176,8 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 - **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
 - **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
 
+**Repeat reminders:** tick **🔁 Repeat every [5] min** to get one reminder listing everyone still waiting to be acknowledged, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
+
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
 A few details:
@@ -196,9 +198,11 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
-- **Top right:** the **optical queue**, so doctors can see when the optician has acknowledged their patients. Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
+- **Top right:** the **optical queue**, so doctors can see when the optician has acknowledged their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've acknowledged someone) or **offline** (they don't have the optical page open). Acknowledged cards say who has the patient, e.g. "With Kennedy Higgs". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
-- **Right:** requests for the selected patient, in two tabs. The **Imaging** tab:
+- **Right:** requests for the selected patient.
+  - **Exam room or waiting room (required):** the patient's location must be chosen before sending to either queue. It shows on every card and alert as **📍 Exam room** / **📍 Waiting room**. If a request is already open, changing it saves straight away.
+  - The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions
   - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, Monocular Esterman, written instructions
@@ -209,7 +213,7 @@ A few details:
 
   The **Optical / Dispensary** tab:
 
-  - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
+  - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments, Myopia Management and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
   - **Warranties:** has two sub-checkboxes, **Lenses** and **Frames**. Tick one or both.
   - **Send to optician:** puts the patient in the optician's queue. This works any time, so a doctor can choose **See after** for imaging, see the patient, then send them to the optician.
   - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.

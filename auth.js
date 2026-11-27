@@ -34,7 +34,11 @@ const SEED_ACCOUNTS = [
   { username: 'llesage', displayName: 'Dr. Lesage', role: 'doctor', evcNames: ['Dr. Lauren'] },
   { username: 'aohri', displayName: 'Dr. Ohri', role: 'doctor', evcNames: ['Dr. Anamika'] },
   { username: 'coop', displayName: 'Co-op (Imaging)', role: 'tech' },
-  { username: 'optician', displayName: 'Optician', role: 'optician' },
+  // firstName is what doctors see in the "opticians online" strip.
+  { username: 'khiggs', displayName: 'Kennedy Higgs', firstName: 'Kennedy', role: 'optician' },
+  { username: 'mamobi', displayName: 'Maureen Amobi', firstName: 'Maureen', role: 'optician' },
+  { username: 'ctan', displayName: 'Charlotte Tan', firstName: 'Charlotte', role: 'optician' },
+  { username: 'ssingh', displayName: 'Shelonda Singh', firstName: 'Shelonda', role: 'optician' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -88,7 +92,7 @@ function loadUsers() {
   const created = [];
   for (const seed of SEED_ACCOUNTS) {
     const existing = users.get(seed.username);
-    const { evcNames, ...account } = seed; // evcNames are read from this file, not stored
+    const { evcNames, firstName, ...account } = seed; // these are read from this file, not stored
     if (existing) {
       Object.assign(existing, { displayName: account.displayName, role: account.role });
       continue;
@@ -255,4 +259,7 @@ module.exports = {
   loadUsers, publicUser, changePassword, resetPassword, login,
   createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
+  /** [{ username, displayName }] for every account with this role. */
+  accountsWithRole: (role) => SEED_ACCOUNTS.filter((a) => a.role === role)
+    .map(({ username, displayName, firstName }) => ({ username, displayName, firstName: firstName || displayName })),
 };

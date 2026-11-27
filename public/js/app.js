@@ -74,7 +74,7 @@
   // Read the form into the shape the server expects.
   function readForm() {
     const form = $('order-form');
-    const order = { sections: {}, destination: form.destination.value };
+    const order = { sections: {}, destination: form.destination.value, location: currentLocation() };
     for (const section of CATALOGUE.sections) {
       const s = { tests: {} };
       for (const test of section.tests) {
@@ -117,11 +117,57 @@
     $('cancel-order').hidden = !order;
   }
 
+  // ---------------------------------------------------------------------
+  // Exam room / waiting room (required when sending; can be changed later)
+  // ---------------------------------------------------------------------
+  function buildLocationPicker() {
+    const wrap = $('locations');
+    for (const l of CATALOGUE.locations) {
+      const radio = el('input', { type: 'radio', name: 'patient-location', value: l.id });
+      radio.addEventListener('change', saveLocation);
+      wrap.append(el('label', { class: 'pill' }, radio, el('span', { textContent: l.label })));
+    }
+  }
+
+  function currentLocation() {
+    const checked = document.querySelector('input[name="patient-location"]:checked');
+    return checked ? checked.value : '';
+  }
+
+  function fillLocation(location) {
+    document.querySelectorAll('input[name="patient-location"]').forEach((r) => { r.checked = r.value === location; });
+    $('location-pick').classList.remove('missing');
+    $('location-saved').textContent = '';
+  }
+
+  /** If a request is already open, a change is saved straight away. */
+  async function saveLocation() {
+    $('location-pick').classList.remove('missing');
+    const patient = selectedPatient();
+    if (!patient || !(patient.order || patient.optical)) return;
+    try {
+      await api('PATCH', `/api/patients/${patient.id}/location`, { location: currentLocation() });
+      $('location-saved').textContent = '✓ Saved';
+      setTimeout(() => { $('location-saved').textContent = ''; }, 2000);
+    } catch (err) {
+      $('location-saved').textContent = err.message;
+    }
+  }
+
+  /** Required before sending: highlight the choice if it's missing. */
+  function requireLocation(errorEl) {
+    if (currentLocation()) return true;
+    $('location-pick').classList.add('missing');
+    errorEl.textContent = 'Choose whether the patient is in the exam room or the waiting room.';
+    return false;
+  }
+
   async function submitOrder(e) {
     e.preventDefault();
     const patient = selectedPatient();
     if (!patient) return;
     $('form-error').textContent = '';
+    if (!requireLocation($('form-error'))) return;
     try {
       await api('PUT', `/api/patients/${patient.id}/order`, readForm());
     } catch (err) {
@@ -169,7 +215,7 @@
         items[item.id].choices = Object.fromEntries(item.choices.map((c) => [c.id, form[`optical:${item.id}:${c.id}`].checked]));
       }
     }
-    return { items, notes: form['optical-notes'].value };
+    return { items, notes: form['optical-notes'].value, location: currentLocation() };
   }
 
   function fillOptical(optical) {
@@ -194,6 +240,7 @@
     const patient = selectedPatient();
     if (!patient) return;
     $('optical-error').textContent = '';
+    if (!requireLocation($('optical-error'))) return;
     try {
       await api('PUT', `/api/patients/${patient.id}/optical`, readOptical());
     } catch (err) {
@@ -258,6 +305,7 @@
       $('order-patient').textContent = patient.name;
       fillForm(patient.order);
       fillOptical(patient.optical);
+      fillLocation(patient.location);
       updateTabStatus(patient);
     }
   }
@@ -348,7 +396,12 @@
       selectPatient(id);
       showFormTab('optical-form');
     },
-    labels: { start: 'Acknowledge', back: 'Back to queue', inProgress: 'With optician', complete: () => 'Complete' },
+    labels: {
+      start: 'Acknowledge',
+      back: 'Back to queue',
+      inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician'),
+      complete: () => 'Complete',
+    },
     isMine: (p) => p.editable && !p.unassigned,
   });
 
@@ -360,6 +413,7 @@
   function applySnapshot(data) {
     const prevSelected = selectedPatient();
     state.patients = data.patients;
+    MEC.renderOpticians($('opticians'), data.opticians);
     const nowSelected = selectedPatient();
 
     renderList();
@@ -370,11 +424,13 @@
       if (JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) fillForm(nowSelected.order);
       if (JSON.stringify(prevSelected?.optical) !== JSON.stringify(nowSelected.optical)) fillOptical(nowSelected.optical);
       updateTabStatus(nowSelected);
+      if (prevSelected?.location !== nowSelected.location) fillLocation(nowSelected.location);
     }
   }
 
   buildForm();
   buildOpticalForm();
+  buildLocationPicker();
   renderList();
   MEC.initHeader().then((me) => {
     state.me = me;

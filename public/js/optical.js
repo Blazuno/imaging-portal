@@ -18,7 +18,7 @@
     labels: {
       start: 'Acknowledge',
       back: 'Return to queue',
-      inProgress: 'With optician',
+      inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician'),
       complete: () => 'Complete',
     },
   });
@@ -52,7 +52,8 @@
     const items = o.items.map((i) => MEC.opticalItemText(i));
     if (o.notes) items.push(`Note: ${o.notes}`);
     const what = items.join(', ') || 'no specific request yet';
-    return o.fromImaging ? `From imaging · ${what}` : what;
+    const where = p.location ? `📍 ${MEC.locationLabel[p.location]} · ` : '';
+    return `${where}${o.fromImaging ? 'From imaging · ' : ''}${what}`;
   }
 
   function checkNewRequests() {
@@ -74,12 +75,22 @@
 
   MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted when a patient joins the optical queue.');
   MEC.setupChimeButton($('chime-toggle'));
+  MEC.setupRepeat({
+    checkbox: $('repeat-on'),
+    minutes: $('repeat-min'),
+    storageKey: 'mec-repeat-optical',
+    what: 'optical',
+    getWaiting: () => patients
+      .filter((p) => p.optical && p.optical.status === 'queued')
+      .map((p) => ({ name: p.name, since: p.optical.requestedAt })),
+  });
 
   render();
   MEC.initHeader().then(() => {
     MEC.connect((data) => {
       patients = data.patients;
       render();
+      MEC.renderOpticians($('opticians'), data.opticians);
       checkNewRequests();
     });
   }).catch(() => { /* api() redirects to login */ });
