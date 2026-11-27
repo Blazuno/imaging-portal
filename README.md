@@ -176,7 +176,7 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 - **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
 - **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
 
-**Repeat reminders:** tick **🔁 Repeat every [5] min** to get one reminder listing everyone still waiting to be acknowledged, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
+**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be acknowledged, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
 
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
@@ -201,7 +201,7 @@ A few details:
 - **Top right:** the **optical queue**, so doctors can see when the optician has acknowledged their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've acknowledged someone) or **offline** (they don't have the optical page open). Acknowledged cards say who has the patient, e.g. "With Kennedy Higgs". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
 - **Right:** requests for the selected patient.
-  - **Exam room or waiting room (required):** the patient's location must be chosen before sending to either queue. It shows on every card and alert as **📍 Exam room** / **📍 Waiting room**. If a request is already open, changing it saves straight away.
+  - **Exam room or waiting room (required):** the patient's location must be chosen before sending to either queue. It shows on every card and alert as **Exam room** / **Waiting room**. If a request is already open, changing it saves straight away.
   - The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions

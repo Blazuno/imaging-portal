@@ -49,8 +49,8 @@
   const notify = (title, body, { patientId, tag, sticky } = {}) =>
     MEC.alertUser(title, body, { tag, sticky, onClick: () => patientId && queueView.highlight(patientId) });
 
-  /** "📍 Exam room · " for alerts. */
-  const where = (p) => (p.location ? `📍 ${MEC.locationLabel[p.location]} · ` : '');
+  /** "Exam room · " for alerts. */
+  const where = (p) => (p.location ? `${MEC.locationLabel[p.location]} · ` : '');
 
   const relevant = (p) => queueView.hasMachine(p, queueView.machine());
 

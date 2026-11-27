@@ -41,7 +41,7 @@ chrome.storage.local.get(keys, ({ lastSync, lastFound, lastNotFound, portalUrl, 
   } else if (!lastSync) {
     show(statusEl, 'Nothing sent to the portal yet.', '');
   } else if (lastSync.ok) {
-    show(statusEl, `✓ Portal received ${lastSync.count} patient${lastSync.count === 1 ? '' : 's'} (${ago(lastSync.time)}).`, 'ok');
+    show(statusEl, `Portal received ${lastSync.count} patient${lastSync.count === 1 ? '' : 's'} (${ago(lastSync.time)}).`, 'ok');
   } else {
     show(statusEl, `Sending failed (${ago(lastSync.time)}): ${lastSync.error}`, 'error');
   }

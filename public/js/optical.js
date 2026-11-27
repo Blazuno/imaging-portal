@@ -29,7 +29,7 @@
     $('incoming').hidden = coming.length === 0;
     $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
       el('strong', { textContent: p.name }),
-      el('span', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? '⏳ In imaging now' : '⏳ Waiting for imaging' }),
+      el('span', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
       el('span', { class: 'patient-meta', textContent: p.imaging.doctor || '' }))));
   }
 
@@ -52,7 +52,7 @@
     const items = o.items.map((i) => MEC.opticalItemText(i));
     if (o.notes) items.push(`Note: ${o.notes}`);
     const what = items.join(', ') || 'no specific request yet';
-    const where = p.location ? `📍 ${MEC.locationLabel[p.location]} · ` : '';
+    const where = p.location ? `${MEC.locationLabel[p.location]} · ` : '';
     return `${where}${o.fromImaging ? 'From imaging · ' : ''}${what}`;
   }
 

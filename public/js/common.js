@@ -231,7 +231,7 @@
     }, 15000);
   }
 
-  /** "🟢 K. Higgs free · 🟠 C. Tan with Amy A. · ⚪ M. Amobi offline" */
+  /** "Kennedy free · Charlotte with Amy A. · Maureen offline" (with a coloured dot) */
   function renderOpticians(container, opticians) {
     if (!container) return;
     container.replaceChildren(...(opticians || []).map((o) => {
@@ -245,7 +245,7 @@
 
   const locationLabel = Object.fromEntries(CATALOGUE.locations.map((l) => [l.id, l.label]));
   const locationChip = (p) => (p.location
-    ? el('span', { class: `loc-chip loc-${p.location}`, textContent: `📍 ${locationLabel[p.location]}` })
+    ? el('span', { class: `loc-chip loc-${p.location}`, textContent: locationLabel[p.location] })
     : null);
 
   /** Wires an "Enable notifications" button. */
@@ -345,7 +345,7 @@
     const parts = [locationChip(p), list];
     // Optician: is the patient still busy with imaging?
     if (p.imaging) {
-      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? '⏳ In imaging now' : '⏳ Waiting for imaging first' }));
+      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
     }
     parts.push(el('div', { class: 'patient-meta', textContent: o.doctor || '' }));
     return parts;

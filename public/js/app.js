@@ -147,7 +147,7 @@
     if (!patient || !(patient.order || patient.optical)) return;
     try {
       await api('PATCH', `/api/patients/${patient.id}/location`, { location: currentLocation() });
-      $('location-saved').textContent = '✓ Saved';
+      $('location-saved').textContent = 'Saved';
       setTimeout(() => { $('location-saved').textContent = ''; }, 2000);
     } catch (err) {
       $('location-saved').textContent = err.message;
