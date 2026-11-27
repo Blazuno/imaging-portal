@@ -200,7 +200,7 @@ The server reconciles the list each time: new patients are added and existing on
   - **+ New patient:** adds a patient by hand, e.g. when the eVisionCare extension is down, or for a walk-in glasses pickup.
     - **Names:** first and last name. Only the first name and last initial are kept.
     - **Seeing doctor (optional):** puts the patient in that doctor's list, tagged **"Added manually"**, so the doctor can send imaging, optical or checkout requests as usual.
-    - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. Exam room or waiting room is required when sending to optical.
+    - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. No location is asked for here; a doctor sets one if they later send a request.
     - **At least one of the two is required;** both can be used.
     - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared overnight, or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
 - **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.

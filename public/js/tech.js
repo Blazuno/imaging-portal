@@ -125,8 +125,6 @@
   const QUICK = CATALOGUE.optical.quickItems;
 
   function buildQuickForm() {
-    $('quick-locations').append(...CATALOGUE.locations.map((l) => el('label', { class: 'pill' },
-      el('input', { type: 'radio', name: 'quick-location', value: l.id }), el('span', { textContent: l.label }))));
     for (const item of QUICK) {
       const checkbox = el('input', { type: 'checkbox', name: `q:${item.id}` });
       const extras = [];
@@ -158,11 +156,7 @@
       if (item.choices) items[item.id].choices = Object.fromEntries(item.choices.map((c) => [c.id, form[`q:${item.id}:${c.id}`].checked]));
       if (item.note) items[item.id].detail = form[`q:${item.id}:detail`].value;
     }
-    const loc = form.querySelector('input[name="quick-location"]:checked');
-    return {
-      firstName: form.firstName.value, lastName: form.lastName.value, doctor: form.doctor.value,
-      location: loc ? loc.value : '', items,
-    };
+    return { firstName: form.firstName.value, lastName: form.lastName.value, doctor: form.doctor.value, items };
   }
 
   function openQuick() {
@@ -171,7 +165,6 @@
     // Untick everything and grey out the sub-boxes / notes again.
     for (const item of QUICK) form[`q:${item.id}`].dispatchEvent(new Event('change'));
     $('quick-error').textContent = '';
-    $('quick-location').classList.remove('missing');
     $('quick-dialog').showModal();
     form.firstName.focus();
   }
@@ -182,15 +175,9 @@
     e.preventDefault();
     const body = readQuickForm();
     $('quick-error').textContent = '';
-    $('quick-location').classList.remove('missing');
     const toOptical = Object.values(body.items).some((i) => i.selected);
     if (!body.doctor && !toOptical) {
       $('quick-error').textContent = 'Choose the doctor they\'re seeing, and/or what they need from optical.';
-      return;
-    }
-    if (toOptical && !body.location) {
-      $('quick-location').classList.add('missing');
-      $('quick-error').textContent = 'Choose whether the patient is in the exam room or the waiting room.';
       return;
     }
     try {

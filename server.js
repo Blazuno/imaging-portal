@@ -792,9 +792,6 @@ async function handleApi(req, res, pathname) {
     }
     let optical = null;
     if (wantsOptical) {
-      if (!LOCATIONS.includes(body.location)) {
-        return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
-      }
       try {
         optical = sanitizeOptical(body, CATALOGUE.optical.quickItems);
       } catch (e) {
@@ -807,7 +804,6 @@ async function handleApi(req, res, pathname) {
     const patient = {
       id: newId(), ref: `manual:${newId()}`, name, evcDoctor: '', manual: true,
       doctorUsername: doctor ? doctor.username : NO_DOCTOR,
-      location: LOCATIONS.includes(body.location) ? body.location : undefined,
       addedAt: Date.now(), order: null, checkout: null, pendingRemoval: false,
       optical: optical && {
         ...optical, newPatient: true, doctor: `Sent by ${user.displayName}`,
@@ -817,7 +813,7 @@ async function handleApi(req, res, pathname) {
     patients.set(patient.id, patient);
     const ip = clientIp(req);
     audit.log('patient.added-manually', {
-      user: user.username, ip, patient: patient.id, details: { doctor: doctor ? doctor.username : null, location: patient.location || null },
+      user: user.username, ip, patient: patient.id, details: { doctor: doctor ? doctor.username : null },
     });
     if (optical) audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
     broadcast();
