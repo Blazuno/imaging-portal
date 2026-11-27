@@ -90,6 +90,7 @@
           { id: '1y', label: '1 year' },
           { id: '18m', label: '18 months' },
           { id: '2y', label: '2 years' },
+          { id: 'other', label: 'Other' },
         ],
         reasons: [
           { id: 'full-exam', label: 'Full exam' },
@@ -99,12 +100,16 @@
           { id: 'cl1', label: 'CL1' },
           { id: 'cl2', label: 'CL2' },
           { id: 'cl3', label: 'CL3' },
+          { id: 'other', label: 'Other' },
         ],
         paperwork: [
           { id: 'release-rx', label: 'Release Rx' },
           { id: 'release-tpa', label: 'Release TPA prescription (pharmacy)' },
           { id: 'consent-release', label: 'Patient consent release form' },
+          { id: 'other', label: 'Other' },
         ],
+        // Choosing "Other" in a group needs a short description of the custom request.
+        otherMax: 80,
       },
     },
     // Where the patient is right now (required when a doctor sends a request).

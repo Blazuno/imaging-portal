@@ -268,17 +268,44 @@
 
   /** Follow-up: when (dropdown), reasons and paperwork (tick boxes). */
   function buildFollowup(item) {
+    // A box for the custom text, shown when "Other" is chosen in that group.
+    const otherBox = (key, placeholder) => el('input', {
+      type: 'text', class: 'followup-other', name: `checkout:${item.id}:other:${key}`,
+      maxLength: F.otherMax, placeholder, disabled: true, hidden: true,
+    });
     const when = el('select', { name: `checkout:${item.id}:when`, class: 'checkout-select', disabled: true },
       el('option', { value: '', textContent: 'When…' }), ...F.when.map((w) => el('option', { value: w.id, textContent: w.label })));
-    const group = (title, key, opts) => el('div', { class: 'followup-group' },
+    const whenOther = otherBox('when', 'Describe when');
+    when.addEventListener('change', updateFollowupOther);
+    const group = (title, key, opts, placeholder) => el('div', { class: 'followup-group' },
       el('span', { class: 'followup-title', textContent: title }),
-      el('div', { class: 'pill-row small' }, ...opts.map((o) => el('label', { class: 'pill' },
-        el('input', { type: 'checkbox', name: `checkout:${item.id}:${key}`, value: o.id, disabled: true }),
-        el('span', { textContent: o.label })))));
+      el('div', { class: 'pill-row small' }, ...opts.map((o) => {
+        const box = el('input', { type: 'checkbox', name: `checkout:${item.id}:${key}`, value: o.id, disabled: true });
+        if (o.id === 'other') box.addEventListener('change', updateFollowupOther);
+        return el('label', { class: 'pill' }, box, el('span', { textContent: o.label }));
+      })),
+      otherBox(key, placeholder));
     return el('div', { class: 'followup' },
-      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }), when),
-      group('Reason', 'reasons', F.reasons),
-      group('Paperwork', 'paperwork', F.paperwork));
+      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }), when, whenOther),
+      group('Reason', 'reasons', F.reasons, 'Describe the reason'),
+      group('Paperwork', 'paperwork', F.paperwork, 'Describe the paperwork'));
+  }
+
+  /** Shows each "Other" text box only while Other is chosen in its group. */
+  function updateFollowupOther() {
+    const form = $('checkout-form');
+    const on = form['checkout:followup'].checked;
+    const chosen = {
+      when: form['checkout:followup:when'].value === 'other',
+      reasons: !!form.querySelector('input[name="checkout:followup:reasons"][value="other"]:checked'),
+      paperwork: !!form.querySelector('input[name="checkout:followup:paperwork"][value="other"]:checked'),
+    };
+    for (const [key, isOther] of Object.entries(chosen)) {
+      const box = form[`checkout:followup:other:${key}`];
+      box.hidden = !isOther;
+      box.disabled = !on || !isOther;
+      box.required = on && isOther;
+    }
   }
 
   const followupBoxes = (item, key) => [...$('checkout-form').querySelectorAll(`input[name="checkout:${item.id}:${key}"]`)];
@@ -298,7 +325,8 @@
           el('div', { class: 'followup-wrap' }, block, detail));
         checkbox.addEventListener('change', () => {
           row.classList.toggle('selected', checkbox.checked);
-          row.querySelectorAll('select, input:not([name="checkout:followup"])').forEach((x) => { x.disabled = !checkbox.checked; });
+          row.querySelectorAll('select, input:not([name="checkout:followup"]):not(.followup-other)').forEach((x) => { x.disabled = !checkbox.checked; });
+          updateFollowupOther();
         });
         wrap.append(row);
         continue;
@@ -349,6 +377,7 @@
           when: form[`checkout:${item.id}:when`].value,
           reasons: followupBoxes(item, 'reasons').filter((b) => b.checked).map((b) => b.value),
           paperwork: followupBoxes(item, 'paperwork').filter((b) => b.checked).map((b) => b.value),
+          other: Object.fromEntries(['when', 'reasons', 'paperwork'].map((k) => [k, form[`checkout:${item.id}:other:${k}`].value])),
         };
       } else {
         items[item.id] = { ...base, productId: form[`checkout:${item.id}:product`].value };
@@ -369,6 +398,7 @@
         for (const key of ['reasons', 'paperwork']) {
           followupBoxes(item, key).forEach((b) => { b.checked = !!saved?.[key]?.includes(b.value); });
         }
+        for (const key of ['when', 'reasons', 'paperwork']) form[`checkout:${item.id}:other:${key}`].value = saved?.other?.[key] || '';
       } else {
         const select = form[`checkout:${item.id}:product`];
         select.value = saved?.productId && lists[item.list].some((x) => x.id === saved.productId) ? saved.productId : '';

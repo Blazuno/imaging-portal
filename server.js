@@ -263,7 +263,14 @@ function sanitizeCheckout(raw) {
       if (!when && !reasons.length && !paperwork.length && !detail) {
         throw new Error('For Follow-up, choose when, a reason, paperwork, or add a note.');
       }
-      items.push({ id: item.id, when, reasons, paperwork, detail });
+      // "Other" in a group needs its custom text.
+      const other = {};
+      for (const [key, title, chosen] of [['when', 'When', when === 'other'], ['reasons', 'Reason', reasons.includes('other')], ['paperwork', 'Paperwork', paperwork.includes('other')]]) {
+        if (!chosen) continue;
+        other[key] = cleanText(r.other && r.other[key], F.otherMax);
+        if (!other[key]) throw new Error(`For Follow-up, describe the "Other" ${title.toLowerCase()}.`);
+      }
+      items.push({ id: item.id, when, reasons, paperwork, other, detail });
       continue;
     }
     const chosen = productDb[item.list].find((x) => x.id === r.productId);

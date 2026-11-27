@@ -251,6 +251,7 @@ A few details:
     - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2 or CL3. Tick any that apply.
     - **Paperwork:** Release Rx, Release TPA prescription (pharmacy) or Patient consent release form. Tick any that apply.
     - **Notes:** an "Additional notes here" box.
+    - **Other:** each list (When, Reason, Paperwork) also has **Other**. Choosing it opens a box for the custom request, e.g. "2 weeks", which must be filled in. The checkout card shows that text in its place; the audit log just records "Other".
     - **Required:** any one of these is enough, so it can be used for paperwork only.
 
   The **Optical / Dispensary** tab:

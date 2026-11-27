@@ -362,10 +362,13 @@
   /** Follow-up as text: "6 months · Full exam, Dilation · Paperwork: Release Rx". */
   function followupText(item) {
     const F = CATALOGUE.checkout.followup;
-    const names = (opts, ids) => (ids || []).map((id) => (opts.find((o) => o.id === id) || { label: id }).label);
-    const when = item.when ? (F.when.find((w) => w.id === item.when) || { label: item.when }).label : '';
-    const reasons = names(F.reasons, item.reasons).join(', ');
-    const paperwork = names(F.paperwork, item.paperwork).join(', ');
+    const other = item.other || {};
+    // "Other" shows the custom text the doctor typed.
+    const name = (opts, id, key) => (id === 'other' && other[key] ? other[key] : (opts.find((o) => o.id === id) || { label: id }).label);
+    const names = (opts, ids, key) => (ids || []).map((id) => name(opts, id, key));
+    const when = item.when ? name(F.when, item.when, 'when') : '';
+    const reasons = names(F.reasons, item.reasons, 'reasons').join(', ');
+    const paperwork = names(F.paperwork, item.paperwork, 'paperwork').join(', ');
     return [when, reasons, paperwork ? `Paperwork: ${paperwork}` : ''].filter(Boolean).join(' · ');
   }
 

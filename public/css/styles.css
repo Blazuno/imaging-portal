@@ -691,3 +691,4 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .followup-group { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .followup-title { flex: 0 0 5.5rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .followup .checkout-select { flex: 0 0 200px; }
+.followup-other { flex: 1 1 200px; min-width: 160px; max-width: 320px; padding: 0.2rem 0.45rem; }
