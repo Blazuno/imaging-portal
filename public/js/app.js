@@ -264,9 +264,45 @@
   // ---------------------------------------------------------------------
   const lists = { products: [], samples: [] };
 
+  const F = CATALOGUE.checkout.followup;
+
+  /** Follow-up: when (dropdown), reasons and paperwork (tick boxes). */
+  function buildFollowup(item) {
+    const when = el('select', { name: `checkout:${item.id}:when`, class: 'checkout-select', disabled: true },
+      el('option', { value: '', textContent: 'When…' }), ...F.when.map((w) => el('option', { value: w.id, textContent: w.label })));
+    const group = (title, key, opts) => el('div', { class: 'followup-group' },
+      el('span', { class: 'followup-title', textContent: title }),
+      el('div', { class: 'pill-row small' }, ...opts.map((o) => el('label', { class: 'pill' },
+        el('input', { type: 'checkbox', name: `checkout:${item.id}:${key}`, value: o.id, disabled: true }),
+        el('span', { textContent: o.label })))));
+    return el('div', { class: 'followup' },
+      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }), when),
+      group('Reason', 'reasons', F.reasons),
+      group('Paperwork', 'paperwork', F.paperwork));
+  }
+
+  const followupBoxes = (item, key) => [...$('checkout-form').querySelectorAll(`input[name="checkout:${item.id}:${key}"]`)];
+
   function buildCheckoutForm() {
     const wrap = $('checkout-items');
     for (const item of CATALOGUE.checkout.items) {
+      if (item.type === 'followup') {
+        const checkbox = el('input', { type: 'checkbox', name: `checkout:${item.id}` });
+        const detail = el('input', {
+          type: 'text', class: 'optical-detail', name: `checkout:${item.id}:detail`,
+          maxLength: 300, placeholder: 'Additional notes here', disabled: true,
+        });
+        const block = buildFollowup(item);
+        const row = el('div', { class: 'test-row optical-row followup-row' },
+          el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })),
+          el('div', { class: 'followup-wrap' }, block, detail));
+        checkbox.addEventListener('change', () => {
+          row.classList.toggle('selected', checkbox.checked);
+          row.querySelectorAll('select, input:not([name="checkout:followup"])').forEach((x) => { x.disabled = !checkbox.checked; });
+        });
+        wrap.append(row);
+        continue;
+      }
       const checkbox = el('input', { type: 'checkbox', name: `checkout:${item.id}` });
       const select = el('select', { name: `checkout:${item.id}:product`, class: 'checkout-select', disabled: true });
       const detail = el('input', {
@@ -292,7 +328,7 @@
     if (JSON.stringify(next) === JSON.stringify(lists)) return;
     Object.assign(lists, next);
     const form = $('checkout-form');
-    for (const item of CATALOGUE.checkout.items) {
+    for (const item of CATALOGUE.checkout.items.filter((i) => i.list)) {
       const select = form[`checkout:${item.id}:product`];
       const current = select.value;
       const empty = lists[item.list].length ? `Choose ${item.list === 'samples' ? 'a sample' : 'a product'}…` : 'None added yet (ask the owner)';
@@ -306,11 +342,17 @@
     const form = $('checkout-form');
     const items = {};
     for (const item of CATALOGUE.checkout.items) {
-      items[item.id] = {
-        selected: form[`checkout:${item.id}`].checked,
-        productId: form[`checkout:${item.id}:product`].value,
-        detail: form[`checkout:${item.id}:detail`].value,
-      };
+      const base = { selected: form[`checkout:${item.id}`].checked, detail: form[`checkout:${item.id}:detail`].value };
+      if (item.type === 'followup') {
+        items[item.id] = {
+          ...base,
+          when: form[`checkout:${item.id}:when`].value,
+          reasons: followupBoxes(item, 'reasons').filter((b) => b.checked).map((b) => b.value),
+          paperwork: followupBoxes(item, 'paperwork').filter((b) => b.checked).map((b) => b.value),
+        };
+      } else {
+        items[item.id] = { ...base, productId: form[`checkout:${item.id}:product`].value };
+      }
     }
     return { items, location: currentLocation() };
   }
@@ -322,8 +364,15 @@
       const saved = byId[item.id];
       const cb = form[`checkout:${item.id}`];
       cb.checked = !!saved;
-      const select = form[`checkout:${item.id}:product`];
-      select.value = saved?.productId && lists[item.list].some((x) => x.id === saved.productId) ? saved.productId : '';
+      if (item.type === 'followup') {
+        form[`checkout:${item.id}:when`].value = saved?.when || '';
+        for (const key of ['reasons', 'paperwork']) {
+          followupBoxes(item, key).forEach((b) => { b.checked = !!saved?.[key]?.includes(b.value); });
+        }
+      } else {
+        const select = form[`checkout:${item.id}:product`];
+        select.value = saved?.productId && lists[item.list].some((x) => x.id === saved.productId) ? saved.productId : '';
+      }
       form[`checkout:${item.id}:detail`].value = saved?.detail || '';
       cb.dispatchEvent(new Event('change'));
     }

@@ -359,9 +359,21 @@
   const byName = (arr) => [...(arr || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
 
   /** "Retail product: Blue-light drops · note" for one checkout item. */
+  /** Follow-up as text: "6 months · Full exam, Dilation · Paperwork: Release Rx". */
+  function followupText(item) {
+    const F = CATALOGUE.checkout.followup;
+    const names = (opts, ids) => (ids || []).map((id) => (opts.find((o) => o.id === id) || { label: id }).label);
+    const when = item.when ? (F.when.find((w) => w.id === item.when) || { label: item.when }).label : '';
+    const reasons = names(F.reasons, item.reasons).join(', ');
+    const paperwork = names(F.paperwork, item.paperwork).join(', ');
+    return [when, reasons, paperwork ? `Paperwork: ${paperwork}` : ''].filter(Boolean).join(' · ');
+  }
+
   function checkoutItemText(item) {
     const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
-    return [`${def ? def.label : item.id}${item.productName ? `: ${item.productName}` : ''}`, item.detail].filter(Boolean).join(' · ');
+    const label = def ? def.label : item.id;
+    const main = item.id === 'followup' ? `${label}: ${followupText(item)}` : `${label}${item.productName ? `: ${item.productName}` : ''}`;
+    return [main, item.detail].filter(Boolean).join(' · ');
   }
 
   /** Card contents for a checkout request (retail product / samples with notes). */
@@ -371,8 +383,9 @@
     if (c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
     for (const item of c.items) {
       const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
+      const main = item.id === 'followup' ? followupText(item) : item.productName;
       list.append(el('li', {}, el('span', { class: 'tag tag-checkout', textContent: def ? def.label : item.id }),
-        item.productName ? el('strong', { textContent: ` ${item.productName}` }) : null,
+        main ? el('strong', { textContent: ` ${main}` }) : null,
         item.detail ? ` ${item.detail}` : ''));
     }
     if (!c.items.length) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));

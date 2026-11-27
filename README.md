@@ -243,7 +243,15 @@ A few details:
   - Every test has an optional **time**
   - **Where to send the patient after:** Waiting room, See after, Checkout, Optician. If **Optician** is chosen, completing imaging puts the patient in the optician's queue, marked "From imaging".
 
-  The **Checkout / Retail** tab: **Retail product** and **Samples**, each with a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. A note can be used instead of a dropdown choice.
+  The **Checkout / Retail** tab has three parts:
+
+  - **Retail product** and **Samples:** each has a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. A note can be used instead of a dropdown choice.
+  - **Follow-up:**
+    - **When:** Next available, 1 week, 3 months, 6 months, 1 year, 18 months or 2 years.
+    - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2 or CL3. Tick any that apply.
+    - **Paperwork:** Release Rx, Release TPA prescription (pharmacy) or Patient consent release form. Tick any that apply.
+    - **Notes:** an "Additional notes here" box.
+    - **Required:** any one of these is enough, so it can be used for paperwork only.
 
   The **Optical / Dispensary** tab:
 

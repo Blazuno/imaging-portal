@@ -78,7 +78,34 @@
       items: [
         { id: 'retail', label: 'Retail product', list: 'products' },
         { id: 'samples', label: 'Samples', list: 'samples' },
+        // type 'followup': when + reasons + paperwork (see `followup` below)
+        { id: 'followup', label: 'Follow-up', type: 'followup' },
       ],
+      followup: {
+        when: [
+          { id: 'next-available', label: 'Next available' },
+          { id: '1w', label: '1 week' },
+          { id: '3m', label: '3 months' },
+          { id: '6m', label: '6 months' },
+          { id: '1y', label: '1 year' },
+          { id: '18m', label: '18 months' },
+          { id: '2y', label: '2 years' },
+        ],
+        reasons: [
+          { id: 'full-exam', label: 'Full exam' },
+          { id: 'partial', label: 'Partial' },
+          { id: 'dilation', label: 'Dilation' },
+          { id: 'cyclo', label: 'Cyclo' },
+          { id: 'cl1', label: 'CL1' },
+          { id: 'cl2', label: 'CL2' },
+          { id: 'cl3', label: 'CL3' },
+        ],
+        paperwork: [
+          { id: 'release-rx', label: 'Release Rx' },
+          { id: 'release-tpa', label: 'Release TPA prescription (pharmacy)' },
+          { id: 'consent-release', label: 'Patient consent release form' },
+        ],
+      },
     },
     // Where the patient is right now (required when a doctor sends a request).
     locations: [
