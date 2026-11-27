@@ -1,6 +1,6 @@
 /* global MEC */
 // Checkout / retail page: the checkout queue. Works like the optical page:
-// acknowledge the next patient, mark them complete, reorder, and get alerts.
+// start the next patient, mark them complete, reorder, and get alerts.
 // Also shows patients still in imaging who'll be sent to checkout next.
 (function () {
   'use strict';
@@ -16,7 +16,7 @@
     getPatients: () => patients,
     emptyText: 'No one is waiting for checkout.',
     labels: {
-      start: 'Acknowledge',
+      start: 'Start',
       back: 'Return to queue',
       inProgress: (p) => (p.checkout.ackName ? `With ${p.checkout.ackName}` : 'At checkout'),
       complete: () => 'Complete',

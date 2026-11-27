@@ -576,7 +576,7 @@
   });
 
   // Optical queue (next to the imaging queue): shows when the optician has
-  // acknowledged a patient ("NOW · With optician").
+  // started a patient ("NOW · With optician").
   const opticalView = MEC.createQueue({
     root: $('optical-bar'),
     layout: 'row',
@@ -591,7 +591,7 @@
       showFormTab('optical-form');
     },
     labels: {
-      start: 'Acknowledge',
+      start: 'Start',
       back: 'Back to queue',
       inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician'),
       complete: () => 'Complete',

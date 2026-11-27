@@ -192,8 +192,8 @@ The server reconciles the list each time: new patients are added and existing on
 ## Pages
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
-- **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients sent by doctors, or handed off after imaging with **Checkout** as the handoff, marked "From imaging". It shows the retail products and samples requested, with notes, plus **Acknowledge** / **Complete**, notifications, chime and repeat reminders.
-- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
+- **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients sent by doctors, or handed off after imaging with **Checkout** as the handoff, marked "From imaging". It shows the retail products and samples requested, with notes, plus **Start** / **Complete**, notifications, chime and repeat reminders.
+- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Start** and **Complete**. Two extras:
   - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
   - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
@@ -203,7 +203,7 @@ The server reconciles the list each time: new patients are added and existing on
     - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. Exam room or waiting room is required when sending to optical.
     - **At least one of the two is required;** both can be used.
     - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared overnight, or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
-- **Imaging room details:** Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
+- **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
@@ -215,7 +215,7 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 - **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
 - **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
 
-**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be acknowledged, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
+**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
 
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
@@ -237,7 +237,7 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
-- **Top right:** the **optical queue**, so doctors can see when the optician has acknowledged their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've acknowledged someone) or **offline** (they don't have the optical page open). Acknowledged cards say who has the patient, e.g. "With Kennedy Higgs". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
+- **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (they don't have the optical page open). Started cards say who has the patient, e.g. "With Kennedy Higgs". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position.
 - **Right:** requests for the selected patient.
   - **Exam room or waiting room (required):** the patient's location must be chosen before sending to either queue. It shows on every card and alert as **Exam room** / **Waiting room**. If a request is already open, changing it saves straight away.

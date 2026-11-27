@@ -1,6 +1,6 @@
 /* global MEC */
 // Optician page: the optical / dispensary queue. Works like the imaging room:
-// acknowledge the next patient, mark them complete, reorder, and get alerts.
+// start the next patient, mark them complete, reorder, and get alerts.
 // Also shows patients still in imaging who'll be sent to the optician next.
 (function () {
   'use strict';
@@ -16,7 +16,7 @@
     getPatients: () => patients,
     emptyText: 'No one is waiting for the optician.',
     labels: {
-      start: 'Acknowledge',
+      start: 'Start',
       back: 'Return to queue',
       inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician'),
       complete: () => 'Complete',

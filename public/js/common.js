@@ -197,7 +197,7 @@
   }
 
   // -----------------------------------------------------------------------
-  // Repeat reminders: while patients are still waiting (not acknowledged),
+  // Repeat reminders: while patients are still waiting (not started),
   // send one reminder listing them every N minutes. On/off and N are
   // remembered per computer.
   // -----------------------------------------------------------------------

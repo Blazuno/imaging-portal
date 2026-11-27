@@ -1,5 +1,5 @@
 /* global MEC, CATALOGUE */
-// Imaging room page: the technicians see the queue, acknowledge the next
+// Imaging room page: the technicians see the queue, start the next
 // patient (they're now in imaging) and mark them complete.
 (function () {
   'use strict';
@@ -13,7 +13,7 @@
     storageKey: 'mec-imaging-room-machine',
     getPatients: () => patients,
     labels: {
-      start: 'Acknowledge',
+      start: 'Start',
       back: 'Return to queue',
       complete: (p) => `Complete → ${destinationLabel[p.order.destination]}`,
     },
