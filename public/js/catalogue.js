@@ -127,6 +127,14 @@
     // Each item has a box for details; there's also a notes box.
     optical: {
       title: 'Optical / Dispensary',
+      // What technicians can send for a quick (walk-in) patient.
+      // `note: true` = needs a note; `choices` = at least one sub-box.
+      quickItems: [
+        { id: 'order-glasses', label: 'Order glasses' },
+        { id: 'pickup', label: 'Pickup', choices: [{ id: 'glasses', label: 'Glasses' }, { id: 'lens', label: 'Lens' }] },
+        { id: 'repair', label: 'Repair' },
+        { id: 'other', label: 'Other', note: true },
+      ],
       items: [
         { id: 'pof-lens-update', label: 'POF Lens Update' },
         { id: 'a-la-carte', label: 'À la carte' },

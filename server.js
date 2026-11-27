@@ -83,6 +83,9 @@ const KINDS = {
 const HANDOFF_TO = { optician: 'optical', checkout: 'checkout' };
 
 const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
+// Quick (walk-in) patients belong to no doctor: they appear in the queues
+// but not in any doctor's own patient list, and can't be edited by doctors.
+const QUICK = '__quick__';
 const { hasRole } = auth;
 
 /** May this user make requests for this patient? (their doctor, or anyone for unassigned) */
@@ -213,10 +216,10 @@ function orderSummary(order) {
 }
 
 /** Turns an untrusted optical request into a clean one (catalogue items only). */
-function sanitizeOptical(raw) {
+function sanitizeOptical(raw, list = CATALOGUE.optical.items) {
   if (!raw || typeof raw !== 'object') throw new Error('Optical request is missing.');
   const items = [];
-  for (const item of CATALOGUE.optical.items) {
+  for (const item of list) {
     const r = (raw.items || {})[item.id];
     if (!r || r.selected !== true) continue;
     if (item.choices) {
@@ -227,7 +230,9 @@ function sanitizeOptical(raw) {
       items.push({ id: item.id, choices: chosen, detail: cleanText(r.detail, 300) });
       continue;
     }
-    items.push({ id: item.id, detail: cleanText(r.detail, 300) });
+    const detail = cleanText(r.detail, 300);
+    if (item.note && !detail) throw new Error(`For ${item.label}, add a note.`);
+    items.push({ id: item.id, detail });
   }
   const notes = cleanText(raw.notes, 500);
   if (!items.length && !notes) throw new Error('Tick at least one optical option or add a note.');
@@ -237,13 +242,13 @@ function sanitizeOptical(raw) {
 /** For the audit log: which optical items, never the typed details (health info). */
 function opticalSummary(optical) {
   if (!optical) return null;
-  const def = (id) => CATALOGUE.optical.items.find((i) => i.id === id);
+  const def = (id) => [...CATALOGUE.optical.items, ...CATALOGUE.optical.quickItems].find((i) => i.id === id);
   const name = (i) => {
     const d = def(i.id);
     if (!i.choices) return d.label;
     return `${d.label} (${i.choices.map((c) => d.choices.find((x) => x.id === c).label).join(', ')})`;
   };
-  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging };
+  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging, quick: !!optical.quick };
 }
 
 /** Turns an untrusted checkout request into a clean one (products from the owner's lists). */
@@ -739,6 +744,40 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 405, { error: 'Method not allowed.' });
   }
 
+  // POST /api/quick-patients  { firstName, lastName, location, items }
+  // Technicians (and doctors) create a quick patient and send them to optical.
+  if (req.method === 'POST' && parts[1] === 'quick-patients' && parts.length === 2) {
+    if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+    const body = await readJson(req);
+    const first = cleanText(body.firstName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
+    const last = cleanText(body.lastName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
+    if (!first || !last) return sendJson(res, 400, { error: 'Enter the patient\'s first and last name.' });
+    if (!LOCATIONS.includes(body.location)) return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+    let optical;
+    try {
+      optical = sanitizeOptical(body, CATALOGUE.optical.quickItems);
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+    // Only first name + last initial are kept (as for eVisionCare patients).
+    const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+    const name = `${cap(first.split(' ')[0])} ${last.trim().charAt(0).toUpperCase()}.`;
+    const patient = {
+      id: newId(), ref: `quick:${newId()}`, name, evcDoctor: '', doctorUsername: QUICK, quick: true,
+      location: body.location, addedAt: Date.now(), order: null, checkout: null, pendingRemoval: false,
+      optical: {
+        ...optical, quick: true, doctor: `Sent by ${user.displayName}`,
+        status: 'queued', position: nextPosition++, requestedAt: Date.now(), updatedAt: Date.now(),
+      },
+    };
+    patients.set(patient.id, patient);
+    const ip = clientIp(req);
+    audit.log('quick-patient.created', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+    audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
+    broadcast();
+    return sendJson(res, 200, { ok: true, name });
+  }
+
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
 
   const patient = patients.get(parts[2]);
@@ -770,8 +809,8 @@ async function handleApi(req, res, pathname) {
       };
       audit.log(`${KINDS[handoff].audit}.handoff-from-imaging`, { user: user.username, ip, patient: patient.id });
     }
-    // If EVisionCare no longer lists them, they can go now.
-    if (patient.pendingRemoval && !hasRequest(patient)) patients.delete(patient.id);
+    // If EVisionCare no longer lists them (or it was a quick patient), they can go now.
+    if ((patient.pendingRemoval || patient.quick) && !hasRequest(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -835,7 +874,7 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'DELETE') {
     if (patient[field]) audit.log(`${what}.request-cancelled`, { user: user.username, ip, patient: patient.id });
     patient[field] = null;
-    if (patient.pendingRemoval && !hasRequest(patient)) patients.delete(patient.id);
+    if ((patient.pendingRemoval || patient.quick) && !hasRequest(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
   }

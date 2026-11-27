@@ -39,9 +39,39 @@
             <div class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
             <span class="queue-hint">Drag a waiting patient (or use ▲ ▼) to change the order</span>
         </div>
+        <div class="tech-tools">
+            <div class="optician-strip"><span class="strip-title">Opticians</span>
+                <div id="opticians" class="opticians" aria-label="Opticians"></div></div>
+            <button type="button" id="quick-open" class="quick-open">+ Quick patient → Optical</button>
+            <span id="quick-done" class="quick-done" role="status"></span>
+        </div>
         <ol class="queue grid"></ol>
         <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
+
+    <dialog id="quick-dialog" class="quick-dialog" aria-labelledby="quick-title">
+        <form id="quick-form" autocomplete="off">
+            <h2 id="quick-title">Quick patient → Optical</h2>
+            <div class="quick-names">
+                <label>First name <input type="text" name="firstName" maxlength="40" required></label>
+                <label>Last name <input type="text" name="lastName" maxlength="40" required></label>
+            </div>
+            <p class="quick-hint">Only the first name and last initial are kept (e.g. "Jane D.").</p>
+            <fieldset class="location-pick" id="quick-location">
+                <legend>Patient is in the <span class="required">(required)</span></legend>
+                <div id="quick-locations" class="pill-row"></div>
+            </fieldset>
+            <fieldset class="section-card quick-options">
+                <legend>Send to optical for</legend>
+                <div id="quick-items"></div>
+            </fieldset>
+            <p id="quick-error" class="form-error" role="alert"></p>
+            <div class="actions">
+                <button type="button" id="quick-cancel" class="secondary">Cancel</button>
+                <button type="submit">Send to optical</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="js/catalogue.js"></script>
     <script src="js/common.js"></script>

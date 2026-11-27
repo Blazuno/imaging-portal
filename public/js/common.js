@@ -98,7 +98,9 @@
   }
 
   // Two kinds of request: imaging (patient.order) and optical (patient.optical).
-  const opticalLabel = Object.fromEntries(CATALOGUE.optical.items.map((i) => [i.id, i.label]));
+  // Optical options: the doctor's list plus the technicians' quick-patient list.
+  const OPTICAL_DEFS = [...CATALOGUE.optical.items, ...CATALOGUE.optical.quickItems];
+  const opticalLabel = Object.fromEntries(OPTICAL_DEFS.map((i) => [i.id, i.label]));
   const KIND = {
     order: { path: 'order', complete: 'complete', name: 'Imaging' },
     optical: { path: 'optical', complete: 'optical/complete', name: 'Optical' },
@@ -326,7 +328,7 @@
 
   /** "Warranties: Lenses, Frames" style text for one optical item (with its notes). */
   function opticalItemText(item) {
-    const def = CATALOGUE.optical.items.find((i) => i.id === item.id);
+    const def = OPTICAL_DEFS.find((i) => i.id === item.id);
     const label = def ? def.label : item.id;
     const choices = (item.choices || []).map((c) => def.choices.find((x) => x.id === c)?.label || c).join(', ');
     return [label + (choices ? `: ${choices}` : ''), item.detail].filter(Boolean).join(' · ');
@@ -337,8 +339,9 @@
     const o = p.optical;
     const list = el('ul', { class: 'patient-tests' });
     if (o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
+    if (o.quick) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'Quick patient' })));
     for (const item of o.items) {
-      const def = CATALOGUE.optical.items.find((i) => i.id === item.id);
+      const def = OPTICAL_DEFS.find((i) => i.id === item.id);
       const choices = (item.choices || []).map((c) => def.choices.find((x) => x.id === c)?.label || c).join(' + ');
       list.append(el('li', {}, el('span', { class: 'tag tag-optical', textContent: opticalLabel[item.id] || item.id }),
         choices ? el('strong', { textContent: ` ${choices}` }) : null,

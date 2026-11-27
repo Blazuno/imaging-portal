@@ -1,4 +1,4 @@
-/* global MEC */
+/* global MEC, CATALOGUE */
 // Imaging room page: the technicians see the queue, acknowledge the next
 // patient (they're now in imaging) and mark them complete.
 (function () {
@@ -116,11 +116,90 @@
   });
   setInterval(checkDueTimes, 15000);
 
+  // -------------------------------------------------------------------------
+  // Quick patient -> Optical: a walk-in (e.g. glasses pickup) who isn't in
+  // the imaging queue. Only first name + last initial are kept.
+  // -------------------------------------------------------------------------
+  const { el } = MEC;
+  const QUICK = CATALOGUE.optical.quickItems;
+
+  function buildQuickForm() {
+    $('quick-locations').append(...CATALOGUE.locations.map((l) => el('label', { class: 'pill' },
+      el('input', { type: 'radio', name: 'quick-location', value: l.id }), el('span', { textContent: l.label }))));
+    for (const item of QUICK) {
+      const checkbox = el('input', { type: 'checkbox', name: `q:${item.id}` });
+      const extras = [];
+      for (const c of item.choices || []) {
+        extras.push(el('label', { class: 'pill' }, el('input', { type: 'checkbox', name: `q:${item.id}:${c.id}`, disabled: true }),
+          el('span', { textContent: c.label })));
+      }
+      const note = item.note
+        ? el('input', { type: 'text', class: 'optical-detail', name: `q:${item.id}:detail`, maxLength: 300, placeholder: 'Additional notes here', disabled: true })
+        : null;
+      const row = el('div', { class: 'test-row optical-row' },
+        el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })),
+        extras.length ? el('div', { class: 'pill-row small' }, ...extras) : null, note);
+      checkbox.addEventListener('change', () => {
+        row.classList.toggle('selected', checkbox.checked);
+        row.querySelectorAll('input:not([name="q:' + item.id + '"])').forEach((x) => { x.disabled = !checkbox.checked; });
+        if (note) note.required = checkbox.checked;
+        if (checkbox.checked && note) note.focus();
+      });
+      $('quick-items').append(row);
+    }
+  }
+
+  function readQuickForm() {
+    const form = $('quick-form');
+    const items = {};
+    for (const item of QUICK) {
+      items[item.id] = { selected: form[`q:${item.id}`].checked };
+      if (item.choices) items[item.id].choices = Object.fromEntries(item.choices.map((c) => [c.id, form[`q:${item.id}:${c.id}`].checked]));
+      if (item.note) items[item.id].detail = form[`q:${item.id}:detail`].value;
+    }
+    const loc = form.querySelector('input[name="quick-location"]:checked');
+    return { firstName: form.firstName.value, lastName: form.lastName.value, location: loc ? loc.value : '', items };
+  }
+
+  function openQuick() {
+    const form = $('quick-form');
+    form.reset();
+    // Untick everything and grey out the sub-boxes / notes again.
+    for (const item of QUICK) form[`q:${item.id}`].dispatchEvent(new Event('change'));
+    $('quick-error').textContent = '';
+    $('quick-location').classList.remove('missing');
+    $('quick-dialog').showModal();
+    form.firstName.focus();
+  }
+
+  $('quick-open').addEventListener('click', openQuick);
+  $('quick-cancel').addEventListener('click', () => $('quick-dialog').close());
+  $('quick-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = readQuickForm();
+    $('quick-error').textContent = '';
+    if (!body.location) {
+      $('quick-location').classList.add('missing');
+      $('quick-error').textContent = 'Choose whether the patient is in the exam room or the waiting room.';
+      return;
+    }
+    try {
+      const { name } = await MEC.api('POST', '/api/quick-patients', body);
+      $('quick-dialog').close();
+      $('quick-done').textContent = `Sent ${name} to optical.`;
+      setTimeout(() => { $('quick-done').textContent = ''; }, 6000);
+    } catch (err) {
+      $('quick-error').textContent = err.message;
+    }
+  });
+  buildQuickForm();
+
   render();
   MEC.initHeader().then(() => {
     MEC.connect((data) => {
       patients = data.patients;
       render();
+      MEC.renderOpticians($('opticians'), data.opticians);
       checkNewRequests();
       checkDueTimes();
     });

@@ -196,7 +196,13 @@ The server reconciles the list each time: new patients are added and existing on
 - **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Acknowledge** and **Complete**. Two extras:
   - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
   - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
-- **Imaging room view:** https://localhost:3000/tech — for technicians. Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
+- **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
+  - **Quick patient → Optical:** this button sends someone who isn't in the imaging queue to the optician, e.g. a glasses pickup.
+  - **The form:** first and last name, exam room or waiting room, and what they need: **Order glasses**, **Pickup** (Glasses and/or Lens), **Repair**, or **Other** (with a note, which is required).
+  - **Names:** only the first name and last initial are kept.
+  - **What the optician sees:** the patient joins the optical queue marked "Quick patient", with who sent them.
+  - **Afterwards:** the quick patient is deleted once the optician completes them. Doctors see quick patients in the optical queue, not in their own patient lists.
+- **Imaging room details:** Shows the full queue in large cards. **Acknowledge** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
