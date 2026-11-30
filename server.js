@@ -114,6 +114,9 @@ function activate(step) {
  * Returns the step that was just put into a queue, if any.
  */
 function normalizeFlow(p) {
+  // Back from imaging for the doctor (see after / waiting room): later steps
+  // wait until the doctor sends the patient on.
+  if (p.hold) return null;
   let activated = null;
   let first = true;
   for (const field of FLOW) {
@@ -130,11 +133,18 @@ function normalizeFlow(p) {
   return activated;
 }
 
-/** "Optician", "Checkout", "See after"... where the patient goes after this step. */
+/**
+ * Where the patient goes after this step: "See after" / "Waiting room" after
+ * imaging (the doctor chose to see them, the ticket stays open), otherwise
+ * the next step of the ticket ("Optician", "Checkout"), or '' at the end.
+ */
 function flowNext(p, field) {
+  if (field === 'order' && DESTINATIONS.includes(p.after)) return destinationName(p.after);
   for (const later of FLOW.slice(FLOW.indexOf(field) + 1)) if (p[later]) return STEP_LABEL[later];
-  return destinationName(p.after);
+  return '';
 }
+// After imaging the patient can also go straight on to the ticket's next step.
+const STRAIGHT_ON = 'next';
 const withNext = (p, field) => (p[field] ? { ...p[field], next: flowNext(p, field) } : p[field]);
 
 const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
@@ -217,6 +227,7 @@ function snapshotFor(user) {
         optical: withNext(p, 'optical'),
         checkout: withNext(p, 'checkout'),
         after: p.after || null,
+        hold: p.hold || null,
         pendingRemoval: p.pendingRemoval,
         manual: !!p.manual,
         sortKey: p.sortKey,
@@ -237,10 +248,10 @@ function snapshotFor(user) {
   for (const p of all) {
     if (hasRole(user, 'tech') && p.order) add(p, { order: withNext(p, 'order') });
     if (hasRole(user, 'optician') && p.optical) {
-      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order) });
+      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold });
     }
     if (hasRole(user, 'checkout') && p.checkout) {
-      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical) });
+      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical), held: !!p.hold });
     }
   }
   return { ...extras, patients: [...seen.values()] };
@@ -902,6 +913,12 @@ async function handleApi(req, res, pathname) {
       user: user.username, ip, patient: patient.id, details: request.destination ? { destination: request.destination } : null,
     });
     patient[field] = null;
+    // "See after" / "Waiting room": back to the doctor with the ticket still
+    // open. Anything else on it waits until the doctor sends them on.
+    if (kind === 'order' && DESTINATIONS.includes(patient.after)) {
+      patient.hold = { to: patient.after, since: Date.now() };
+      if (patient.after === 'waiting-room') patient.location = 'waiting-room';
+    }
     // Next step of the ticket (imaging -> optician -> checkout) joins its queue.
     const next = normalizeFlow(patient);
     if (next) {
@@ -946,7 +963,9 @@ async function handleApi(req, res, pathname) {
     if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
     if (req.method === 'DELETE') {
       if (hasRequest(patient)) audit.log('ticket.cancelled', { user: user.username, ip, patient: patient.id });
+      else if (patient.hold) audit.log('ticket.closed', { user: user.username, ip, patient: patient.id });
       for (const f of FLOW) patient[f] = null;
+      patient.hold = null;
       if (removable(patient)) patients.delete(patient.id);
       broadcast();
       return sendJson(res, 200, { ok: true });
@@ -965,14 +984,19 @@ async function handleApi(req, res, pathname) {
     if (!LOCATIONS.includes(body.location)) {
       return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
     }
-    const after = DESTINATIONS.includes(body.after) ? body.after : null;
-    if (parts3.order && !after) return sendJson(res, 400, { error: 'Choose where to send the patient when they\'re finished.' });
+    // "After imaging": waiting room / see after (back to the doctor), or
+    // straight on to the ticket's next step.
+    const hasLater = !!(parts3.optical || parts3.checkout);
+    const after = DESTINATIONS.includes(body.after) || (body.after === STRAIGHT_ON && hasLater) ? body.after : null;
+    if (parts3.order && !after) return sendJson(res, 400, { error: 'Choose where to send the patient after imaging.' });
     if (patient.location !== body.location) {
       audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
     }
     patient.location = body.location;
-    patient.after = after;
-    const isNew = !hasRequest(patient);
+    patient.after = parts3.order ? after : null;
+    const isNew = !hasRequest(patient) && !patient.hold;
+    const released = !!patient.hold;
+    patient.hold = null; // sending the ticket (again) sends the patient on
     for (const f of FLOW) {
       if (parts3[f]) {
         if (f === 'order') parts3[f].destination = after;
@@ -982,7 +1006,7 @@ async function handleApi(req, res, pathname) {
       }
     }
     normalizeFlow(patient);
-    audit.log(isNew ? 'ticket.sent' : 'ticket.changed', {
+    audit.log(isNew ? 'ticket.sent' : released ? 'ticket.sent-on' : 'ticket.changed', {
       user: user.username, ip, patient: patient.id,
       details: {
         imaging: orderSummary(patient.order), optical: opticalSummary(patient.optical),
@@ -1019,6 +1043,7 @@ async function handleApi(req, res, pathname) {
     patient.location = body.location;
     const previous = patient[field];
     patient[field] = makeStep(clean, previous, user);
+    patient.hold = null;
     normalizeFlow(patient);
     audit.log(previous ? `${what}.request-changed` : `${what}.requested`, {
       user: user.username, ip, patient: patient.id,

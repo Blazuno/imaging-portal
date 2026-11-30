@@ -29,7 +29,7 @@
     $('incoming').hidden = coming.length === 0;
     $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
       el('strong', { textContent: p.name }),
-      el('span', { class: 'busy-note', textContent: p.imaging && p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
+      el('span', { class: 'busy-note', textContent: p.held ? 'With the doctor first' : p.imaging && p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
       el('span', { class: 'patient-meta', textContent: p.optical.doctor || '' }))));
   }
 

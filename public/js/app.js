@@ -66,6 +66,10 @@
         el('input', { type: 'radio', name: 'destination', value: d.id }),
         el('span', { textContent: d.label })));
     }
+    // "Straight to Optician / Checkout": only when the ticket has a later step.
+    destWrap.append(el('label', { class: 'pill', id: 'after-next', hidden: true },
+      el('input', { type: 'radio', name: 'destination', value: 'next' }),
+      el('span', { id: 'after-next-label' })));
   }
 
   // Read the form into the shape the server expects.
@@ -176,26 +180,54 @@
 
   const afterChoice = () => document.querySelector('input[name="destination"]:checked')?.value || '';
 
-  /** "This ticket: Imaging → Optician → Waiting room" under the tabs. */
+  /** "This ticket: Imaging → See after → Optician" under the tabs. */
   function updateTicketSummary() {
     const inc = includedParts();
-    const steps = TABS.filter((t) => inc[t.field]).map((t) => t.label);
-    const after = CATALOGUE.destinations.find((d) => d.id === afterChoice());
-    if (after) steps.push(after.label);
-    $('ticket-summary').textContent = steps.length
-      ? `This ticket: ${steps.join(' → ')}`
-      : 'Fill in any of the tabs and send them together as one ticket. It runs Imaging → Optician → Checkout.';
+    const later = TABS.filter((t) => t.field !== 'order' && inc[t.field]).map((t) => t.label);
+    // "After imaging" only matters when imaging is on the ticket.
+    $('after-pick').hidden = !inc.order;
+    $('after-next').hidden = !later.length;
+    $('after-next-label').textContent = later.length ? `Straight to ${later[0]}` : '';
+    const nextRadio = $('after-next').querySelector('input');
+    if (!later.length && nextRadio.checked) nextRadio.checked = false;
+
+    const steps = [];
+    let held = false;
+    if (inc.order) {
+      steps.push('Imaging');
+      const after = CATALOGUE.destinations.find((d) => d.id === afterChoice());
+      if (after) { steps.push(after.label); held = later.length > 0; }
+    }
+    steps.push(...later);
+    let text = 'Fill in any of the tabs and send them together as one ticket. It runs Imaging → Optician → Checkout.';
+    if (steps.length) {
+      text = `This ticket: ${steps.join(' → ')}`;
+      if (held) text += `. ${later.join(' and ')} ${later.length > 1 ? 'wait' : 'waits'} until you send the patient on.`;
+    }
+    $('ticket-summary').textContent = text;
     $('ticket-summary').classList.toggle('filled', steps.length > 0);
-    $('after-required').hidden = !inc.order;
   }
+
+  const holdLabel = (p) => CATALOGUE.destinations.find((d) => d.id === p.hold?.to)?.label || '';
+  const isOpen = (p) => !!(p && (p.order || p.optical || p.checkout || p.hold));
 
   /** Fills the shared ticket footer for the selected patient. */
   function fillTicket(patient) {
-    const open = !!(patient && (patient.order || patient.optical || patient.checkout));
-    const after = patient ? patient.after || patient.order?.destination || '' : '';
+    const open = isOpen(patient);
+    // Once imaging is done the choice is used up; a new imaging step asks again.
+    const after = patient?.order ? patient.after || patient.order.destination || '' : '';
     document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; });
     $('ticket-error').textContent = '';
-    $('send-ticket').textContent = open ? 'Update ticket' : 'Send ticket';
+    const held = !!patient?.hold;
+    const waiting = TABS.filter((t) => patient?.[t.field]).map((t) => t.label);
+    $('ticket-hold').hidden = !held;
+    $('ticket-hold').textContent = held
+      ? `Back from imaging (${holdLabel(patient)}). The ticket is still open. ${waiting.length
+        ? `Next: ${waiting.join(' → ')}. Press Send on when ready, or add or change anything first.`
+        : 'Add Imaging, Optical or Checkout and press Send on, or press Close ticket when you\'re done.'}`
+      : '';
+    $('send-ticket').textContent = held ? 'Send on' : open ? 'Update ticket' : 'Send ticket';
+    $('cancel-ticket').textContent = held && !waiting.length ? 'Close ticket' : 'Cancel ticket';
     $('cancel-ticket').hidden = !open;
     updateTicketSummary();
   }
@@ -219,11 +251,10 @@
       }
     }
     if (inc.order && !afterChoice()) {
-      $('ticket-error').textContent = 'Choose where to send the patient when everything is finished.';
+      $('ticket-error').textContent = 'Choose where to send the patient after imaging.';
       return;
     }
-    const opened = !!(patient.order || patient.optical || patient.checkout);
-    if (opened) {
+    if (isOpen(patient)) {
       const dropped = TABS.filter((t) => patient[t.field] && !inc[t.field]).map((t) => t.label);
       if (dropped.length && !confirm(`Remove ${dropped.join(' and ')} from ${patient.name}'s ticket?`)) return;
     }
@@ -242,7 +273,8 @@
 
   async function cancelTicket() {
     const patient = selectedPatient();
-    if (!patient || !confirm(`Cancel the whole ticket for ${patient.name}?`)) return;
+    const closing = patient && patient.hold && !(patient.optical || patient.checkout || patient.order);
+    if (!patient || !confirm(closing ? `Close ${patient.name}'s ticket?` : `Cancel the whole ticket for ${patient.name}?`)) return;
     try {
       await api('DELETE', `/api/patients/${patient.id}/ticket`);
     } catch (err) {
@@ -480,6 +512,7 @@
     const r = p && p[field];
     if (!r) return '';
     if (r.status !== 'pending') return REQUEST_STATUS[field][r.status];
+    if (p.hold) return 'waiting for you';
     const before = TABS.slice(0, TABS.findIndex((t) => t.field === field)).filter((t) => p[t.field]).pop();
     return before ? `after ${before.label.toLowerCase()}` : 'next';
   }
@@ -554,7 +587,8 @@
     const sorted = [...state.patients].sort((a, b) => orderKey(a) - orderKey(b) || a.addedAt - b.addedAt);
 
     const mine = sorted.filter((p) => p.editable);
-    const isSent = (p) => !!(p.order || p.optical || p.checkout);
+    // Back from imaging (see after / waiting room) counts as back with the doctor.
+    const isSent = (p) => !!(p.order || p.optical || p.checkout) && !p.hold;
     const sent = mine.filter(isSent);
     const showSent = $('show-sent').checked;
     $('show-sent-label').textContent = `Show sent patients (${sent.length})`;
@@ -570,8 +604,9 @@
         el('strong', { textContent: p.name },
           p.unassigned ? el('span', { class: 'unassigned', textContent: 'Unassigned', title: 'eVisionCare doctor not matched to an account' }) : null,
           p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually', title: 'Added on the imaging room page, not from eVisionCare' }) : null,
-          p.manual && !(p.order || p.optical || p.checkout) ? removeButton(p) : null),
+          p.manual && !isOpen(p) ? removeButton(p) : null),
         el('span', { class: 'badges' },
+          p.hold ? el('span', { class: 'badge badge-back', textContent: `Back · ${holdLabel(p)}` }) : null,
           status
             ? el('span', { class: `badge badge-${status}`,
                 textContent: status === 'queued' ? `#${queuePos.get(p.id)} in queue` : STATUS_LABEL[status] })
@@ -669,7 +704,7 @@
       if (JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) fillForm(nowSelected.order);
       if (JSON.stringify(prevSelected?.optical) !== JSON.stringify(nowSelected.optical)) fillOptical(nowSelected.optical);
       if (JSON.stringify(prevSelected?.checkout) !== JSON.stringify(nowSelected.checkout)) fillCheckout(nowSelected.checkout);
-      const ticketKey = (p) => JSON.stringify([!!p?.order, !!p?.optical, !!p?.checkout, p?.after]);
+      const ticketKey = (p) => JSON.stringify([!!p?.order, !!p?.optical, !!p?.checkout, p?.after, p?.hold]);
       if (ticketKey(prevSelected) !== ticketKey(nowSelected)) fillTicket(nowSelected);
       updateTabStatus(nowSelected);
       if (prevSelected?.location !== nowSelected.location) fillLocation(nowSelected.location);

@@ -25,6 +25,7 @@
 
   /** Where a patient on the way is right now (an earlier step of their ticket). */
   function whereNow(p) {
+    if (p.held) return 'With the doctor first';
     if (p.imaging) return p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging';
     if (p.opticalStep) return p.opticalStep.status === 'in-progress' ? 'With the optician now' : 'Waiting for the optician';
     return 'On the way';

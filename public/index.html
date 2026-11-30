@@ -121,11 +121,11 @@
                 </form>
 
                 <div class="ticket-footer">
+                    <p class="ticket-hold" id="ticket-hold" role="status" hidden></p>
                     <p class="ticket-flow" id="ticket-summary"></p>
 
-                    <fieldset class="destination">
-                        <legend>When everything is finished, send patient to
-                            <span class="required" id="after-required">(required with imaging)</span></legend>
+                    <fieldset class="destination" id="after-pick" hidden>
+                        <legend>After imaging, send patient to <span class="required">(required)</span></legend>
                         <div id="destinations" class="pill-row"></div>
                     </fieldset>
 
