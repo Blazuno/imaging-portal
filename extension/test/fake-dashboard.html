@@ -43,7 +43,11 @@
     window.TODAY = `${new Date().toLocaleString('en-US', { month: 'short' })} ${new Date().getDate()}`;
     window.ALL = FIRST.map((f, i) => ({
       name: `${f} Testperson${String.fromCharCode(65 + (i % 26))}`.replace(/Testperson(.)/, (m, c) => `${c}tester`),
-      app: `${TODAY} ${String(9 + Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')} AM`,
+      app: (() => { // real 12-hour times like eVisionCare: 09:00 AM ... 03:30 PM
+        const h24 = 9 + Math.floor(i / 4);
+        const h12 = ((h24 + 11) % 12) + 1;
+        return `${TODAY} ${String(h12).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
+      })(),
       dr: DRS[i % DRS.length],
       status: i === 2 ? 'Closed' : 'Booked',
     }));

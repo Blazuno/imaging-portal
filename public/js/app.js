@@ -513,11 +513,14 @@
     // ---- Left: patient list (in queue first, then newest arrivals)
     const list = $('patient-list');
     list.replaceChildren();
-    const rank = (p) => (p.order ? 0 : p.optical ? 1 : p.checkout ? 2 : 3);
-    const queueIndex = new Map(queue.map((p, i) => [p.id, i]));
-    const sorted = [...state.patients].sort((a, b) =>
-      rank(a) - rank(b) ||
-      (a.order ? queueIndex.get(a.id) - queueIndex.get(b.id) : b.addedAt - a.addedAt));
+    // Same order as eVisionCare (by appointment time). Patients added by hand
+    // slot in by the time they were added.
+    const orderKey = (p) => {
+      if (typeof p.sortKey === 'number') return p.sortKey;
+      const t = new Date(p.addedAt);
+      return (t.getHours() * 60 + t.getMinutes()) * 1000 + 999;
+    };
+    const sorted = [...state.patients].sort((a, b) => orderKey(a) - orderKey(b) || a.addedAt - b.addedAt);
 
     const mine = sorted.filter((p) => p.editable);
     for (const p of mine) {

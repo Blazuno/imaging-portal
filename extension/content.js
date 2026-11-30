@@ -90,13 +90,25 @@
     return m[1] === month && Number(m[2]) === now.getDate();
   }
 
+  /** "Nov 24 03:10 PM" -> minutes after midnight (15:10 -> 910). Unknown -> end of day. */
+  function minutesOf(appTime) {
+    const m = String(appTime).match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+    if (!m) return 24 * 60;
+    let h = Number(m[1]) % 12;
+    if (m[3] && m[3].toUpperCase() === 'PM') h += 12;
+    if (!m[3]) h = Number(m[1]); // 24-hour clock
+    return h * 60 + Number(m[2]);
+  }
+
   /** Reads the visible rows: { rows, removedRefs }. */
   async function readPage(grid) {
     const excludedStatuses = toSet(settings.excludedStatuses);
     const excludedDoctors = toSet(settings.excludedDoctors);
     const rows = [];
     const removedRefs = new Set();
+    let position = 0;
     for (const row of grid.querySelectorAll('clr-dg-row')) {
+      position += 1;
       const nameEl = row.querySelector('.column-name span') || row.querySelector('.column-name');
       const full = clean(nameEl && nameEl.textContent);
       if (!full) continue;
@@ -109,7 +121,9 @@
         removedRefs.add(ref);
         continue;
       }
-      rows.push({ name: shortName(full), doctor, ref });
+      // eVisionCare lists patients by appointment time; send it so the portal
+      // can show them in the same order (ties keep the dashboard's order).
+      rows.push({ name: shortName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position });
     }
     return { rows, removedRefs };
   }

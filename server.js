@@ -163,6 +163,7 @@ function snapshotFor(user) {
         checkout: p.checkout,
         pendingRemoval: p.pendingRemoval,
         manual: !!p.manual,
+        sortKey: p.sortKey,
         editable: canEdit(user, p),
         unassigned: !p.doctorUsername,
       })),
@@ -348,17 +349,21 @@ function syncFromExtension(list) {
     const evcDoctor = cleanText(raw.doctor, 60);
     const doctorUsername = auth.doctorFor(evcDoctor);
 
+    // Position in eVisionCare's list (appointment time), so the portal shows the same order.
+    const sortKey = Number.isFinite(Number(raw.sortKey)) && raw.sortKey !== null ? Number(raw.sortKey) : null;
+
     const existing = byRef.get(ref);
     if (existing) {
       existing.evcDoctor = evcDoctor;
-      if (existing.name !== name || existing.doctorUsername !== doctorUsername) {
+      if (existing.name !== name || existing.doctorUsername !== doctorUsername || existing.sortKey !== sortKey) {
         existing.name = name;
         existing.doctorUsername = doctorUsername;
+        existing.sortKey = sortKey;
         changed = true;
       }
     } else {
       const patient = {
-        id: newId(), ref, name, evcDoctor, doctorUsername, addedAt: Date.now(),
+        id: newId(), ref, name, evcDoctor, doctorUsername, sortKey, addedAt: Date.now(),
         order: null, optical: null, checkout: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
