@@ -72,7 +72,7 @@
   }
 
   MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted when a patient joins the checkout queue.');
-  MEC.setupChimeButton($('chime-toggle'));
+  MEC.setupChimeButton($('chime-toggle'), $('chime-volume'));
   MEC.setupRepeat({
     checkbox: $('repeat-on'),
     minutes: $('repeat-min'),

@@ -18,6 +18,9 @@
             <span id="stat-progress">0 at checkout</span>
             <button type="button" id="notify-toggle" class="notify-btn">🔔 Enable notifications</button>
             <button type="button" id="chime-toggle" class="notify-btn">🔊 Chime on</button>
+            <label class="volume-ctl" title="Chime volume">Volume
+                <input type="range" id="chime-volume" min="0" max="100" step="5" aria-label="Chime volume">
+            </label>
             <label class="repeat-ctl" title="Remind me about patients still waiting">
                 <input type="checkbox" id="repeat-on"> Repeat every
                 <input type="number" id="repeat-min" min="1" max="120" value="5"> min

@@ -720,3 +720,12 @@ button.remove-patient {
   background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; vertical-align: middle;
 }
 button.remove-patient:hover { color: var(--danger); border-color: var(--danger); filter: none; }
+
+/* Chime volume slider */
+.volume-ctl { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--mec-navy); }
+.volume-ctl input[type="range"] { width: 90px; accent-color: var(--mec-blue); }
+
+/* Header: never break a label mid-phrase; wrap whole items onto a second row instead */
+.topbar { gap: 1rem; }
+.topbar-stats { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.4rem; }
+.topbar-stats > *, .user-box > *, .brand h1 { white-space: nowrap; }

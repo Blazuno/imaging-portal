@@ -129,7 +129,13 @@
   // -----------------------------------------------------------------------
   const chime = (() => {
     const KEY = 'mec-chime';
+    const VOLUME_KEY = 'mec-chime-volume';
+    const DEFAULT_VOLUME = 80; // percent
     let ctx = null;
+    const volume = () => {
+      const v = Number(store(VOLUME_KEY));
+      return Number.isFinite(v) && store(VOLUME_KEY) !== null ? Math.min(100, Math.max(0, v)) : DEFAULT_VOLUME;
+    };
     const unlock = () => {
       try {
         ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -141,29 +147,50 @@
       enabled: () => store(KEY) !== 'off',
       set: (on) => store(KEY, on ? 'on' : 'off'),
       ready: () => !!ctx && ctx.state === 'running',
+      volume,
+      setVolume: (v) => store(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(Number(v) || 0))))),
       play() {
         if (store(KEY) === 'off') return;
+        const level = volume() / 100;
+        if (level <= 0) return;
         unlock();
         if (!ctx || ctx.state !== 'running') return;
         const t0 = ctx.currentTime;
+        // A limiter keeps loud chimes clean (no crackle when notes overlap).
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.ratio.value = 12;
+        limiter.connect(ctx.destination);
         [[880, 0], [1318.5, 0.18]].forEach(([freq, at]) => { // A5 then E6
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.0001, t0 + at);
-          gain.gain.exponentialRampToValueAtTime(0.35, t0 + at + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.6);
-          osc.connect(gain).connect(ctx.destination);
-          osc.start(t0 + at);
-          osc.stop(t0 + at + 0.65);
+          // Each note: a clear sine plus a brighter triangle layer, so it carries.
+          for (const [type, mix] of [['sine', 0.75], ['triangle', 0.45]]) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            const peak = Math.max(0.0002, level * mix);
+            gain.gain.setValueAtTime(0.0001, t0 + at);
+            gain.gain.exponentialRampToValueAtTime(peak, t0 + at + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.9);
+            osc.connect(gain).connect(limiter);
+            osc.start(t0 + at);
+            osc.stop(t0 + at + 0.95);
+          }
         });
       },
     };
   })();
 
-  /** Wires a "Chime on/off" button. */
-  function setupChimeButton(btn) {
+  /** Wires a "Chime on/off" button, and the volume slider next to it (if present). */
+  function setupChimeButton(btn, slider) {
+    if (slider) {
+      slider.value = chime.volume();
+      const show = () => { slider.title = `Chime volume: ${slider.value}%`; };
+      show();
+      slider.addEventListener('input', () => { chime.setVolume(slider.value); show(); });
+      // Play a sample when the slider is let go, so they hear the new level.
+      slider.addEventListener('change', () => { chime.setVolume(slider.value); if (chime.enabled()) chime.play(); });
+    }
     const update = () => {
       const on = chime.enabled();
       btn.textContent = on ? '🔊 Chime on' : '🔇 Chime off';

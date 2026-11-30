@@ -217,7 +217,7 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 
 **Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
 
-**Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
+**Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Next to it, the **Volume** slider sets how loud it is: 80% to start, and letting go plays a sample. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
 A few details:
 

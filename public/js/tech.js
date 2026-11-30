@@ -104,7 +104,7 @@
   }
 
   MEC.setupNotifyButton($('notify-toggle'), 'You\'ll be alerted about new patients and requested times.');
-  MEC.setupChimeButton($('chime-toggle'));
+  MEC.setupChimeButton($('chime-toggle'), $('chime-volume'));
   MEC.setupRepeat({
     checkbox: $('repeat-on'),
     minutes: $('repeat-min'),
