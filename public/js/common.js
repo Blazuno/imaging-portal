@@ -347,6 +347,15 @@
   }
 
   /** "Then → Optician · Dr. Khan": the next step of the ticket and who sent it. */
+  /** What the doctor chose for after imaging ("See after" / "Waiting room"), for the next step's staff. */
+  function afterImagingTag(step) {
+    const label = (CATALOGUE.destinations.find((d) => d.id === step.afterImaging) || {}).label || '';
+    return el('li', {}, el('span', {
+      class: 'tag tag-after', textContent: `Doctor: ${label}`,
+      title: `After imaging the doctor chose "${label}"`,
+    }));
+  }
+
   function metaLine(step) {
     const text = [step.next ? `Then → ${step.next}` : '', step.doctor || ''].filter(Boolean).join(' · ');
     return el('div', { class: 'patient-meta', textContent: text });
@@ -385,6 +394,7 @@
     const o = p.optical;
     const list = el('ul', { class: 'patient-tests' });
     if (o.fromPrevious || o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(o.fromPrevious || 'imaging').toLowerCase()}` })));
+    if (o.afterImaging) list.append(afterImagingTag(o));
     if (o.newPatient) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'New patient' })));
     for (const item of o.items) {
       const def = OPTICAL_DEFS.find((i) => i.id === item.id);
@@ -433,6 +443,7 @@
     const c = p.checkout;
     const list = el('ul', { class: 'patient-tests' });
     if (c.fromPrevious || c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(c.fromPrevious || 'imaging').toLowerCase()}` })));
+    if (c.afterImaging) list.append(afterImagingTag(c));
     for (const item of c.items) {
       const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
       const main = item.id === 'followup' ? followupText(item) : item.productName;

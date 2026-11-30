@@ -66,10 +66,6 @@
         el('input', { type: 'radio', name: 'destination', value: d.id }),
         el('span', { textContent: d.label })));
     }
-    // "Straight to Optician / Checkout": only when the ticket has a later step.
-    destWrap.append(el('label', { class: 'pill', id: 'after-next', hidden: true },
-      el('input', { type: 'radio', name: 'destination', value: 'next' }),
-      el('span', { id: 'after-next-label' })));
   }
 
   // Read the form into the shape the server expects.
@@ -186,23 +182,17 @@
     const later = TABS.filter((t) => t.field !== 'order' && inc[t.field]).map((t) => t.label);
     // "After imaging" only matters when imaging is on the ticket.
     $('after-pick').hidden = !inc.order;
-    $('after-next').hidden = !later.length;
-    $('after-next-label').textContent = later.length ? `Straight to ${later[0]}` : '';
-    const nextRadio = $('after-next').querySelector('input');
-    if (!later.length && nextRadio.checked) nextRadio.checked = false;
 
     const steps = [];
-    let held = false;
-    if (inc.order) {
-      steps.push('Imaging');
-      const after = CATALOGUE.destinations.find((d) => d.id === afterChoice());
-      if (after) { steps.push(after.label); held = later.length > 0; }
-    }
+    const after = inc.order ? CATALOGUE.destinations.find((d) => d.id === afterChoice()) : null;
+    if (inc.order) steps.push('Imaging');
     steps.push(...later);
+    // Nothing after imaging: the patient comes back to you (ticket stays open).
+    if (after && !later.length) steps.push(`${after.label} (back to you)`);
     let text = 'Fill in any of the tabs and send them together as one ticket. It runs Imaging → Optician → Checkout.';
     if (steps.length) {
       text = `This ticket: ${steps.join(' → ')}`;
-      if (held) text += `. ${later.join(' and ')} ${later.length > 1 ? 'wait' : 'waits'} until you send the patient on.`;
+      if (after && later.length) text += `. ${later[0]} will see "Doctor: ${after.label}" on the card.`;
     }
     $('ticket-summary').textContent = text;
     $('ticket-summary').classList.toggle('filled', steps.length > 0);

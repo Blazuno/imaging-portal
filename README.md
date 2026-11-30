@@ -270,9 +270,10 @@ A few details:
   **One ticket for everything.** Under the tabs there's one **Send ticket** button. Whatever is filled in on any of the three tabs is sent together, and the patient goes through it in this order: **Imaging → Optician → Checkout**. The line above the button shows the route, e.g. "This ticket: Imaging → Optician → Checkout → See after".
 
   - **Queues:** only the first step is in a queue. Later steps wait. The optician and checkout see them under **On the way**, and they join the queue when the step before is completed. Each card shows what comes next, e.g. "Then → Checkout".
-  - **After imaging, send patient to (required with imaging):**
-    - **Waiting room** or **See after:** the patient comes back to you and **the ticket stays open**. The patient returns to your main list marked **Back · See after** (or **Back · Waiting room**, which also sets their location to the waiting room). Any Optician / Checkout steps already on the ticket wait ("waiting for you"), and the optician and checkout see them under **On the way** as "With the doctor first". When you're ready, press **Send on**. You can add, change or remove steps first, including more imaging. If nothing else is needed, press **Close ticket**.
-    - **Straight to Optician / Checkout:** only offered when the ticket has a later step. The patient goes straight on to it when imaging is completed.
+  - **After imaging, send patient to (required with imaging):** Waiting room or See after.
+    - **Ticket also has Optician / Checkout:** the patient moves on to the next step as usual when imaging is completed. The optician (or checkout) card shows a yellow **Doctor: See after** / **Doctor: Waiting room** tag, also on the **On the way** strip, so they know what the doctor wants.
+    - **Imaging only:** the patient comes back to you and **the ticket stays open**. They return to your main list marked **Back · See after** (or **Back · Waiting room**). Add Imaging, Optical or Checkout and press **Send on**, or press **Close ticket** if nothing else is needed.
+    - **Waiting room** also sets the patient's location to the waiting room once imaging is done.
   - **Tab status:** each tab shows its step's status, e.g. "waiting", "in imaging" or "after imaging".
   - **Changing a ticket:** edit any tab and press **Update ticket**. Unticking everything on a tab removes that step, after a confirmation. Steps that are already finished are cleared from the tabs, so they aren't sent again.
   - **Cancel ticket:** removes every step that's still open.

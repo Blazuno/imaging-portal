@@ -38,6 +38,7 @@
     $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
       el('strong', { textContent: p.name }),
       el('span', { class: 'busy-note', textContent: whereNow(p) }),
+      p.afterImaging ? el('span', { class: 'tag tag-after', textContent: `Doctor: ${MEC.destinationLabel[p.afterImaging]}` }) : null,
       el('span', { class: 'patient-meta', textContent: p.checkout.doctor || '' }))));
   }
 

@@ -417,6 +417,7 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: var(--mec-navy); }
   margin: 0.25rem 0 0.5rem; padding: 0.6rem 0.9rem; border-radius: var(--radius);
   background: #fff4d6; border: 1px solid #f0c75e; color: #6b4a00; font-weight: 600;
 }
+.tag-after { background: #fff4d6; color: #6b4a00; border: 1px solid #f0c75e; }
 .badge-back { background: #fff4d6; color: #6b4a00; border: 1px solid #f0c75e; }
 
 /* ---------------- Header: logged-in user ---------------- */
