@@ -391,8 +391,8 @@ function checkoutSummary(c) {
       const when = i.when ? F.when.find((w) => w.id === i.when).label : '';
       return `Follow-up: ${[when, ...names(F.reasons, i.reasons), ...names(F.paperwork, i.paperwork)].filter(Boolean).join(', ')}`;
     }
-    const names = (i.products || []).map((x) => x.name).join(', ');
-    return `${label(i.id)}${names ? `: ${names}` : ''}`;
+    const productList = (i.products || []).map((x) => x.name).join(', ');
+    return `${label(i.id)}${productList ? `: ${productList}` : ''}`;
   };
   return { items: c.items.map(text), fromPrevious: c.fromPrevious || null };
 }
