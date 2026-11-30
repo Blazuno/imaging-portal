@@ -366,9 +366,15 @@ function sanitizeCheckout(raw) {
       items.push({ id: item.id, when, reasons, paperwork, other, detail });
       continue;
     }
-    const chosen = productDb[item.list].find((x) => x.id === r.productId);
-    if (!chosen && !detail) throw new Error(`For ${item.label}, choose one from the list or add a note.`);
-    items.push({ id: item.id, productId: chosen ? chosen.id : null, productName: chosen ? chosen.name : '', detail });
+    // Several products / samples per item (each once), from the owner's list.
+    const ids = Array.isArray(r.productIds) ? r.productIds : [r.productId];
+    const products = [];
+    for (const id of ids.slice(0, 50)) {
+      const found = productDb[item.list].find((x) => x.id === id);
+      if (found && !products.some((x) => x.id === found.id)) products.push({ id: found.id, name: found.name });
+    }
+    if (!products.length && !detail) throw new Error(`For ${item.label}, choose one from the list or add a note.`);
+    items.push({ id: item.id, products, detail });
   }
   if (!items.length) throw new Error('Tick Retail product, Samples and/or Follow-up.');
   return { items };
@@ -385,7 +391,8 @@ function checkoutSummary(c) {
       const when = i.when ? F.when.find((w) => w.id === i.when).label : '';
       return `Follow-up: ${[when, ...names(F.reasons, i.reasons), ...names(F.paperwork, i.paperwork)].filter(Boolean).join(', ')}`;
     }
-    return `${label(i.id)}${i.productName ? `: ${i.productName}` : ''}`;
+    const names = (i.products || []).map((x) => x.name).join(', ');
+    return `${label(i.id)}${names ? `: ${names}` : ''}`;
   };
   return { items: c.items.map(text), fromPrevious: c.fromPrevious || null };
 }

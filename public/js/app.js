@@ -411,20 +411,63 @@
         continue;
       }
       const checkbox = el('input', { type: 'checkbox', name: `checkout:${item.id}` });
-      const select = el('select', { name: `checkout:${item.id}:product`, class: 'checkout-select', disabled: true });
       const detail = el('input', {
         type: 'text', class: 'optical-detail', name: `checkout:${item.id}:detail`,
         maxLength: 300, placeholder: 'Additional notes here', disabled: true,
       });
+      // One dropdown per product; "+ Add another" adds more.
+      const picks = el('div', { class: 'product-picks', dataset: { item: item.id } });
+      const addBtn = el('button', {
+        type: 'button', class: 'link-button add-pick', disabled: true,
+        textContent: `+ Add another ${item.list === 'samples' ? 'sample' : 'product'}`,
+      });
+      addBtn.addEventListener('click', () => { addPick(item, '').focus(); });
       const row = el('div', { class: 'test-row optical-row' },
-        el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })), select, detail);
+        el('label', { class: 'test-check' }, checkbox, el('span', { textContent: item.label })),
+        el('div', { class: 'product-col' }, picks, addBtn), detail);
       checkbox.addEventListener('change', () => {
         row.classList.toggle('selected', checkbox.checked);
-        select.disabled = !checkbox.checked;
+        row.querySelectorAll('.product-col select, .product-col button').forEach((x) => { x.disabled = !checkbox.checked; });
         detail.disabled = !checkbox.checked;
       });
       wrap.append(row);
+      addPick(item, '');
     }
+  }
+
+  const picksOf = (item) => $('checkout-form').querySelector(`.product-picks[data-item="${item.id}"]`);
+  const pickSelects = (item) => [...picksOf(item).querySelectorAll('select')];
+
+  function fillOptions(select, item, value) {
+    const empty = lists[item.list].length ? `Choose ${item.list === 'samples' ? 'a sample' : 'a product'}…` : 'None added yet (ask the owner)';
+    select.replaceChildren(el('option', { value: '', textContent: empty }),
+      ...lists[item.list].map((x) => el('option', { value: x.id, textContent: x.name })));
+    select.value = lists[item.list].some((x) => x.id === value) ? value : '';
+  }
+
+  /** Adds one product dropdown (the first can't be removed). */
+  function addPick(item, value) {
+    const wrap = picksOf(item);
+    const enabled = $('checkout-form')[`checkout:${item.id}`].checked;
+    const select = el('select', { class: 'checkout-select', disabled: !enabled, 'aria-label': item.label });
+    fillOptions(select, item, value);
+    const line = el('div', { class: 'product-pick' }, select);
+    if (wrap.children.length) {
+      const remove = el('button', { type: 'button', class: 'remove-pick', textContent: '×', title: 'Remove', disabled: !enabled });
+      remove.addEventListener('click', () => { line.remove(); updateTicketSummary(); });
+      line.append(remove);
+    } else {
+      line.append(el('span', { class: 'remove-pick-spacer' })); // keeps the dropdowns lined up
+    }
+    wrap.append(line);
+    return select;
+  }
+
+  /** Resets an item's dropdowns to these product ids (at least one dropdown). */
+  function setPicks(item, ids) {
+    picksOf(item).replaceChildren();
+    const keep = ids.filter((id) => lists[item.list].some((x) => x.id === id));
+    (keep.length ? keep : ['']).forEach((id) => addPick(item, id));
   }
 
   /** Refills the dropdowns when the owner changes the lists (keeps each current choice). */
@@ -432,14 +475,8 @@
     const next = { products: MEC.byName(products), samples: MEC.byName(samples) };
     if (JSON.stringify(next) === JSON.stringify(lists)) return;
     Object.assign(lists, next);
-    const form = $('checkout-form');
     for (const item of CATALOGUE.checkout.items.filter((i) => i.list)) {
-      const select = form[`checkout:${item.id}:product`];
-      const current = select.value;
-      const empty = lists[item.list].length ? `Choose ${item.list === 'samples' ? 'a sample' : 'a product'}…` : 'None added yet (ask the owner)';
-      select.replaceChildren(el('option', { value: '', textContent: empty }),
-        ...lists[item.list].map((x) => el('option', { value: x.id, textContent: x.name })));
-      select.value = lists[item.list].some((x) => x.id === current) ? current : '';
+      for (const select of pickSelects(item)) fillOptions(select, item, select.value);
     }
   }
 
@@ -457,7 +494,7 @@
           other: Object.fromEntries(['when', 'reasons', 'paperwork'].map((k) => [k, form[`checkout:${item.id}:other:${k}`].value])),
         };
       } else {
-        items[item.id] = { ...base, productId: form[`checkout:${item.id}:product`].value };
+        items[item.id] = { ...base, productIds: pickSelects(item).map((s) => s.value).filter(Boolean) };
       }
     }
     return { items };
@@ -477,8 +514,7 @@
         }
         for (const key of ['when', 'reasons', 'paperwork']) form[`checkout:${item.id}:other:${key}`].value = saved?.other?.[key] || '';
       } else {
-        const select = form[`checkout:${item.id}:product`];
-        select.value = saved?.productId && lists[item.list].some((x) => x.id === saved.productId) ? saved.productId : '';
+        setPicks(item, (saved?.products || []).map((x) => x.id));
       }
       form[`checkout:${item.id}:detail`].value = saved?.detail || '';
       cb.dispatchEvent(new Event('change'));

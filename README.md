@@ -252,7 +252,7 @@ A few details:
 
   The **Checkout / Retail** tab has three parts:
 
-  - **Retail product** and **Samples:** each has a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. A note can be used instead of a dropdown choice.
+  - **Retail product** and **Samples:** each has a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. **+ Add another product / sample** adds more dropdowns, so one ticket can include several; the × removes one. The same product picked twice is only listed once. A note can be used instead of a dropdown choice.
   - **Follow-up:**
     - **When:** Next available, 1 week, 3 months, 6 months, 1 year, 18 months or 2 years.
     - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2 or CL3. Tick any that apply.

@@ -431,10 +431,13 @@
     return [when, reasons, paperwork ? `Paperwork: ${paperwork}` : ''].filter(Boolean).join(' · ');
   }
 
+  /** "Artificial tears, Omega-3 capsules" (older requests had one productName). */
+  const productNames = (item) => (item.products ? item.products.map((x) => x.name).join(', ') : item.productName || '');
+
   function checkoutItemText(item) {
     const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
     const label = def ? def.label : item.id;
-    const main = item.id === 'followup' ? `${label}: ${followupText(item)}` : `${label}${item.productName ? `: ${item.productName}` : ''}`;
+    const main = item.id === 'followup' ? `${label}: ${followupText(item)}` : `${label}${productNames(item) ? `: ${productNames(item)}` : ''}`;
     return [main, item.detail].filter(Boolean).join(' · ');
   }
 
@@ -446,7 +449,7 @@
     if (c.afterImaging) list.append(afterImagingTag(c));
     for (const item of c.items) {
       const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
-      const main = item.id === 'followup' ? followupText(item) : item.productName;
+      const main = item.id === 'followup' ? followupText(item) : productNames(item);
       list.append(el('li', {}, el('span', { class: 'tag tag-checkout', textContent: def ? def.label : item.id }),
         main ? el('strong', { textContent: ` ${main}` }) : null,
         item.detail ? ` ${item.detail}` : ''));
