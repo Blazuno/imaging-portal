@@ -730,3 +730,9 @@ button.remove-patient:hover { color: var(--danger); border-color: var(--danger);
 .topbar-stats { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.4rem; }
 .topbar-stats > *, .user-box > *, .brand h1 { white-space: nowrap; }
 button.chime-test { padding: 0.15rem 0.6rem; font-size: 0.8rem; border-radius: 999px; }
+
+/* Doctor: "Show sent patients" */
+.sent-toggle { display: flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; color: var(--muted); margin: -0.4rem 0 0.8rem; cursor: pointer; }
+.sent-section { margin-top: 1.25rem; }
+.sent-section h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 0.6rem; }
+.sent-section .patient { opacity: 0.85; }

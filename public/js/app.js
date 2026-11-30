@@ -510,9 +510,12 @@
     const queuePos = new Map();
     queue.filter((p) => p.order.status === 'queued').forEach((p, i) => queuePos.set(p.id, i + 1));
 
-    // ---- Left: patient list (in queue first, then newest arrivals)
+    // ---- Left: patient list. Patients already sent to a queue leave the main
+    // list; "Show sent patients" lists them in a section underneath.
     const list = $('patient-list');
+    const sentList = $('sent-list');
     list.replaceChildren();
+    sentList.replaceChildren();
     // Same order as eVisionCare (by appointment time). Patients added by hand
     // slot in by the time they were added.
     const orderKey = (p) => {
@@ -523,8 +526,13 @@
     const sorted = [...state.patients].sort((a, b) => orderKey(a) - orderKey(b) || a.addedAt - b.addedAt);
 
     const mine = sorted.filter((p) => p.editable);
+    const isSent = (p) => !!(p.order || p.optical || p.checkout);
+    const sent = mine.filter(isSent);
+    const showSent = $('show-sent').checked;
+    $('show-sent-label').textContent = `Show sent patients (${sent.length})`;
     for (const p of mine) {
       if (!matchesSearch(p)) continue;
+      if (isSent(p) && !showSent) continue;
       const status = p.order?.status;
       const item = el('li', {
         class: `patient ${p.id === state.selectedId ? 'active' : ''} ${status ? `status-${status}` : ''}`,
@@ -548,13 +556,18 @@
             ? el('span', { class: 'badge badge-checkout',
                 textContent: p.checkout.status === 'queued' ? 'Checkout: waiting' : 'At checkout' })
             : null)));
-      list.append(item);
+      (isSent(p) ? sentList : list).append(item);
     }
 
-    $('patient-empty').hidden = mine.length > 0;
-    if (mine.length && !list.children.length) {
+    const waiting = mine.length - sent.length;
+    $('patient-empty').hidden = waiting > 0 || !!$('patient-search').value.trim();
+    $('patient-empty').textContent = mine.length
+      ? 'Everyone has been sent to a queue.'
+      : 'No patients for you in eVisionCare right now.';
+    if (waiting && !list.children.length) {
       list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
     }
+    $('sent-section').hidden = !showSent || !sentList.children.length;
 
     queueView.render();
     opticalView.render();
@@ -603,6 +616,12 @@
   });
 
   $('patient-search').addEventListener('input', renderList);
+  // "Show sent patients" (remembered per computer)
+  $('show-sent').checked = MEC.store('mec-show-sent') === 'on';
+  $('show-sent').addEventListener('change', () => {
+    MEC.store('mec-show-sent', $('show-sent').checked ? 'on' : 'off');
+    renderList();
+  });
 
   // ---------------------------------------------------------------------
   // Live updates

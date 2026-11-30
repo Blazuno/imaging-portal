@@ -65,8 +65,14 @@
             <h2>Patients</h2>
             <input id="patient-search" class="patient-search" type="search"
                    placeholder="Search patients" autocomplete="off">
+            <label class="sent-toggle"><input type="checkbox" id="show-sent">
+                <span id="show-sent-label">Show sent patients</span></label>
             <ul id="patient-list" class="patient-list"></ul>
             <p id="patient-empty" class="empty">No patients for you in eVisionCare right now.</p>
+            <div id="sent-section" class="sent-section" hidden>
+                <h3>Sent to a queue</h3>
+                <ul id="sent-list" class="patient-list"></ul>
+            </div>
         </aside>
 
         <!-- RIGHT: imaging request -->
