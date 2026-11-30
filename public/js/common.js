@@ -149,8 +149,9 @@
       ready: () => !!ctx && ctx.state === 'running',
       volume,
       setVolume: (v) => store(VOLUME_KEY, String(Math.min(100, Math.max(0, Math.round(Number(v) || 0))))),
-      play() {
-        if (store(KEY) === 'off') return;
+      /** Plays the chime. `force` plays it even when the chime is switched off (Test button). */
+      play({ force = false } = {}) {
+        if (!force && store(KEY) === 'off') return;
         const level = volume() / 100;
         if (level <= 0) return;
         unlock();
@@ -181,8 +182,17 @@
     };
   })();
 
-  /** Wires a "Chime on/off" button, and the volume slider next to it (if present). */
-  function setupChimeButton(btn, slider) {
+  /** Wires a "Chime on/off" button, plus the volume slider and Test button next to it (if present). */
+  function setupChimeButton(btn, slider, testBtn) {
+    if (testBtn) {
+      testBtn.addEventListener('click', () => {
+        if (chime.volume() === 0) {
+          testBtn.title = 'The volume is at 0%: move the slider up to hear it.';
+          return;
+        }
+        chime.play({ force: true });
+      });
+    }
     if (slider) {
       slider.value = chime.volume();
       const show = () => { slider.title = `Chime volume: ${slider.value}%`; };

@@ -729,3 +729,4 @@ button.remove-patient:hover { color: var(--danger); border-color: var(--danger);
 .topbar { gap: 1rem; }
 .topbar-stats { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.4rem; }
 .topbar-stats > *, .user-box > *, .brand h1 { white-space: nowrap; }
+button.chime-test { padding: 0.15rem 0.6rem; font-size: 0.8rem; border-radius: 999px; }
