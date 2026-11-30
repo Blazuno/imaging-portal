@@ -409,6 +409,12 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: var(--mec-navy); }
 
 .actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
+/* Doctor page: one ticket for all three tabs */
+.ticket-footer { margin-top: 1rem; padding-top: 0.5rem; border-top: 2px solid var(--border); }
+.ticket-flow { margin: 0.25rem 0 0; color: var(--muted, #555); font-size: 0.92rem; }
+.ticket-flow.filled { color: var(--mec-navy); font-weight: 700; }
+.destination legend .required[hidden] { display: none; }
+
 /* ---------------- Header: logged-in user ---------------- */
 .topbar-stats { align-items: center; }
 .user-box {

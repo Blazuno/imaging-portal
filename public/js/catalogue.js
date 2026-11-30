@@ -120,8 +120,6 @@
     destinations: [
       { id: 'waiting-room', label: 'Waiting room' },
       { id: 'see-after', label: 'See after' },
-      { id: 'checkout', label: 'Checkout' },
-      { id: 'optician', label: 'Optician' },
     ],
     // Optical / dispensary requests (doctor's "Optical / Dispensary" tab).
     // Each item has a box for details; there's also a notes box.

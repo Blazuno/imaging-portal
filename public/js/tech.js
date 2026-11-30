@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { $, destinationLabel, sectionById, testLabel, formatTime } = MEC;
+  const { $, sectionById, testLabel, formatTime } = MEC;
   let patients = [];
 
   const queueView = MEC.createQueue({
@@ -15,7 +15,7 @@
     labels: {
       start: 'Start',
       back: 'Return to queue',
-      complete: (p) => `Complete → ${destinationLabel[p.order.destination]}`,
+      complete: (p) => (p.order.next ? `Complete → ${p.order.next}` : 'Complete'),
     },
   });
 
@@ -72,7 +72,7 @@
       if (firstSnapshot || known === p.order.requestedAt) continue;
       if (p.order.status !== 'queued' || !relevant(p)) continue;
       notify(`New patient for imaging: ${p.name}`,
-        `${where(p)}${testsText(p)} · then ${destinationLabel[p.order.destination]}`,
+        `${where(p)}${testsText(p)}${p.order.next ? ` · then ${p.order.next}` : ''}`,
         { patientId: p.id, tag: `new-${p.id}` });
     }
     for (const id of [...seenRequests.keys()]) {

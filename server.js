@@ -79,8 +79,63 @@ const KINDS = {
   optical: { field: 'optical', staff: 'optician', audit: 'optical', none: 'No optical request for this patient.' },
   checkout: { field: 'checkout', staff: 'checkout', audit: 'checkout', none: 'No checkout request for this patient.' },
 };
-// Imaging handoffs that put the patient straight into another queue.
-const HANDOFF_TO = { optician: 'optical', checkout: 'checkout' };
+// A ticket's steps always run in this order; only the first one present is
+// in a queue, later ones wait ("pending") and join their queue when the
+// step before them is completed.
+const FLOW = ['order', 'optical', 'checkout'];
+const STEP_LABEL = { order: 'Imaging', optical: 'Optician', checkout: 'Checkout' };
+const destinationName = (id) => (CATALOGUE.destinations.find((d) => d.id === id) || {}).label || '';
+
+/** A new or updated step: keeps its place, status and who started it if it already existed. */
+function makeStep(clean, previous, user) {
+  return {
+    ...clean,
+    doctor: user.displayName,
+    status: previous ? previous.status : 'pending',
+    ...(previous && previous.ackBy ? { ackBy: previous.ackBy, ackName: previous.ackName } : {}),
+    ...(previous && previous.fromPrevious ? { fromPrevious: previous.fromPrevious } : {}),
+    position: previous ? previous.position : null,
+    requestedAt: previous ? previous.requestedAt : null,
+    updatedAt: Date.now(),
+  };
+}
+
+/** Puts a waiting step into its queue (end of the line, timed from now). */
+function activate(step) {
+  step.status = 'queued';
+  step.position = nextPosition++;
+  step.requestedAt = Date.now();
+  step.updatedAt = Date.now();
+}
+
+/**
+ * Keeps a patient's steps in flow order: the first step present is in its
+ * queue; later steps that haven't started wait as 'pending'.
+ * Returns the step that was just put into a queue, if any.
+ */
+function normalizeFlow(p) {
+  let activated = null;
+  let first = true;
+  for (const field of FLOW) {
+    const step = p[field];
+    if (!step) continue;
+    if (first) {
+      if (step.status === 'pending') { activate(step); activated = field; }
+      first = false;
+    } else if (step.status === 'queued') {
+      step.status = 'pending'; // an earlier step was added: wait for it
+      step.requestedAt = null;
+    }
+  }
+  return activated;
+}
+
+/** "Optician", "Checkout", "See after"... where the patient goes after this step. */
+function flowNext(p, field) {
+  for (const later of FLOW.slice(FLOW.indexOf(field) + 1)) if (p[later]) return STEP_LABEL[later];
+  return destinationName(p.after);
+}
+const withNext = (p, field) => (p[field] ? { ...p[field], next: flowNext(p, field) } : p[field]);
 
 const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
 // Patients added by hand ("New patient", e.g. when the extension is down)
@@ -158,9 +213,10 @@ function snapshotFor(user) {
         name: p.name,
         location: p.location,
         addedAt: p.addedAt,
-        order: p.order,
-        optical: p.optical,
-        checkout: p.checkout,
+        order: withNext(p, 'order'),
+        optical: withNext(p, 'optical'),
+        checkout: withNext(p, 'checkout'),
+        after: p.after || null,
         pendingRemoval: p.pendingRemoval,
         manual: !!p.manual,
         sortKey: p.sortKey,
@@ -176,16 +232,15 @@ function snapshotFor(user) {
     Object.assign(row, part);
     seen.set(p.id, row);
   };
-  const imagingStatus = (p) => (p.order
-    ? { status: p.order.status, doctor: p.order.doctor, toOptician: p.order.destination === 'optician', toCheckout: p.order.destination === 'checkout' }
-    : null);
+  // Where a waiting patient is right now (status only, no details).
+  const statusOf = (step) => (step ? { status: step.status, doctor: step.doctor } : null);
   for (const p of all) {
-    if (hasRole(user, 'tech') && p.order) add(p, { order: p.order });
-    if (hasRole(user, 'optician') && (p.optical || (p.order && p.order.destination === 'optician'))) {
-      add(p, { optical: p.optical, imaging: imagingStatus(p) });
+    if (hasRole(user, 'tech') && p.order) add(p, { order: withNext(p, 'order') });
+    if (hasRole(user, 'optician') && p.optical) {
+      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order) });
     }
-    if (hasRole(user, 'checkout') && (p.checkout || (p.order && p.order.destination === 'checkout'))) {
-      add(p, { checkout: p.checkout, imaging: imagingStatus(p) });
+    if (hasRole(user, 'checkout') && p.checkout) {
+      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical) });
     }
   }
   return { ...extras, patients: [...seen.values()] };
@@ -272,7 +327,7 @@ function opticalSummary(optical) {
     if (!i.choices) return d.label;
     return `${d.label} (${i.choices.map((c) => d.choices.find((x) => x.id === c).label).join(', ')})`;
   };
-  return { items: optical.items.map(name), notes: !!optical.notes, fromImaging: !!optical.fromImaging, newPatient: !!optical.newPatient };
+  return { items: optical.items.map(name), notes: !!optical.notes, fromPrevious: optical.fromPrevious || null, newPatient: !!optical.newPatient };
 }
 
 /** Turns an untrusted checkout request into a clean one (products from the owner's lists). */
@@ -323,7 +378,7 @@ function checkoutSummary(c) {
     }
     return `${label(i.id)}${i.productName ? `: ${i.productName}` : ''}`;
   };
-  return { items: c.items.map(text), fromImaging: !!c.fromImaging };
+  return { items: c.items.map(text), fromPrevious: c.fromPrevious || null };
 }
 
 const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
@@ -495,8 +550,8 @@ function sanitizeOrder(raw) {
 
   if (!sections.length) throw new Error('Select at least one imaging test or add an instruction.');
 
+  // "Where to send after" is chosen once per ticket (see the ticket route).
   const destination = DESTINATIONS.includes(raw.destination) ? raw.destination : null;
-  if (!destination) throw new Error('Choose where to send the patient afterwards.');
 
   return { sections, destination };
 }
@@ -847,14 +902,11 @@ async function handleApi(req, res, pathname) {
       user: user.username, ip, patient: patient.id, details: request.destination ? { destination: request.destination } : null,
     });
     patient[field] = null;
-    // Imaging -> optician / checkout handoff: the patient joins that queue.
-    const handoff = kind === 'order' && HANDOFF_TO[request.destination];
-    if (handoff && !patient[handoff]) {
-      patient[handoff] = {
-        items: [], notes: '', fromImaging: true, doctor: request.doctor,
-        status: 'queued', position: nextPosition++, requestedAt: Date.now(), updatedAt: Date.now(),
-      };
-      audit.log(`${KINDS[handoff].audit}.handoff-from-imaging`, { user: user.username, ip, patient: patient.id });
+    // Next step of the ticket (imaging -> optician -> checkout) joins its queue.
+    const next = normalizeFlow(patient);
+    if (next) {
+      patient[next].fromPrevious = STEP_LABEL[kind];
+      audit.log(`${KINDS[next].audit}.next-step`, { user: user.username, ip, patient: patient.id, details: { after: STEP_LABEL[kind] } });
     }
     // If EVisionCare no longer lists them (or it was an optical-only new patient), they can go now.
     if (removable(patient)) patients.delete(patient.id);
@@ -886,6 +938,61 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // PUT /api/patients/:id/ticket  { location, after, imaging, optical, checkout }
+  // One ticket with any of the three parts; they run imaging -> optician ->
+  // checkout. A part left out (null) is removed. DELETE cancels the whole ticket.
+  if (parts[3] === 'ticket' && parts.length === 4) {
+    if (!hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Only doctors can make requests.' });
+    if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
+    if (req.method === 'DELETE') {
+      if (hasRequest(patient)) audit.log('ticket.cancelled', { user: user.username, ip, patient: patient.id });
+      for (const f of FLOW) patient[f] = null;
+      if (removable(patient)) patients.delete(patient.id);
+      broadcast();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Method not allowed.' });
+    const body = await readJson(req);
+    const parts3 = {};
+    try {
+      if (body.imaging) parts3.order = sanitizeOrder(body.imaging);
+      if (body.optical) parts3.optical = sanitizeOptical(body.optical);
+      if (body.checkout) parts3.checkout = sanitizeCheckout(body.checkout);
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+    if (!Object.keys(parts3).length) return sendJson(res, 400, { error: 'Choose something in Imaging, Optical / Dispensary or Checkout / Retail.' });
+    if (!LOCATIONS.includes(body.location)) {
+      return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+    }
+    const after = DESTINATIONS.includes(body.after) ? body.after : null;
+    if (parts3.order && !after) return sendJson(res, 400, { error: 'Choose where to send the patient when they\'re finished.' });
+    if (patient.location !== body.location) {
+      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+    }
+    patient.location = body.location;
+    patient.after = after;
+    const isNew = !hasRequest(patient);
+    for (const f of FLOW) {
+      if (parts3[f]) {
+        if (f === 'order') parts3[f].destination = after;
+        patient[f] = makeStep(parts3[f], patient[f], user);
+      } else {
+        patient[f] = null; // part left out of the ticket
+      }
+    }
+    normalizeFlow(patient);
+    audit.log(isNew ? 'ticket.sent' : 'ticket.changed', {
+      user: user.username, ip, patient: patient.id,
+      details: {
+        imaging: orderSummary(patient.order), optical: opticalSummary(patient.optical),
+        checkout: checkoutSummary(patient.checkout), after,
+      },
+    });
+    broadcast();
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (!KINDS[parts[3]] || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
 
   // Requesting or cancelling is for the patient's doctor only.
@@ -911,15 +1018,8 @@ async function handleApi(req, res, pathname) {
     }
     patient.location = body.location;
     const previous = patient[field];
-    patient[field] = {
-      ...clean,
-      doctor: user.displayName,
-      status: previous ? previous.status : 'queued',
-      ...(previous && previous.ackBy ? { ackBy: previous.ackBy, ackName: previous.ackName } : {}),
-      position: previous ? previous.position : nextPosition++,
-      requestedAt: previous ? previous.requestedAt : Date.now(),
-      updatedAt: Date.now(),
-    };
+    patient[field] = makeStep(clean, previous, user);
+    normalizeFlow(patient);
     audit.log(previous ? `${what}.request-changed` : `${what}.requested`, {
       user: user.username, ip, patient: patient.id,
       details: { order: orderSummary, optical: opticalSummary, checkout: checkoutSummary }[kind](patient[field]),
@@ -932,6 +1032,7 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'DELETE') {
     if (patient[field]) audit.log(`${what}.request-cancelled`, { user: user.username, ip, patient: patient.id });
     patient[field] = null;
+    normalizeFlow(patient);
     if (removable(patient)) patients.delete(patient.id);
     broadcast();
     return sendJson(res, 200, { ok: true });
@@ -941,6 +1042,7 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'PATCH') {
     if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
     if (!patient[field]) return sendJson(res, 400, { error: none });
+    if (patient[field].status === 'pending') return sendJson(res, 400, { error: 'This patient isn\'t at this step yet.' });
     const body = await readJson(req);
     if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'Unknown status.' });
     if (patient[field].status !== body.status) {

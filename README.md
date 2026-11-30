@@ -147,7 +147,7 @@ Product and sample names are kept in `data/products.json`. Changes to accounts a
 Every action is recorded in `data/audit/audit-YYYY-MM.log`, one entry per line, with the time, the user and the computer's IP address:
 
 - **Sign-in activity:** logins, failed logins, lockouts, logouts, password changes and resets.
-- **Imaging activity:** imaging requested or changed (which tests, times and destination), cancelled, started, returned to the queue and completed. Queue reordering is also logged.
+- **Tickets:** sent, changed or cancelled (which tests, optical items and checkout items, and where the patient goes when finished). Each step started, returned to the queue and completed, and each step that moves on to the next queue (e.g. optician after imaging). Queue reordering is also logged.
 - **EVisionCare sync:** patients received from or discarded by the extension.
 - **Server starts.**
 
@@ -192,10 +192,9 @@ The server reconciles the list each time: new patients are added and existing on
 ## Pages
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
-- **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients sent by doctors, or handed off after imaging with **Checkout** as the handoff, marked "From imaging". It shows the retail products and samples requested, with notes, plus **Start** / **Complete**, notifications, chime and repeat reminders.
+- **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients whose ticket has reached checkout, marked "From imaging" or "From optician" when they came from an earlier step. Patients whose ticket includes checkout but who are still in imaging or with the optician are listed under **On the way**. It shows the retail products and samples requested, with notes, plus **Start** / **Complete**, notifications, chime and repeat reminders.
 - **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Start** and **Complete**. Two extras:
-  - **On the way from imaging:** a strip below the queue shows patients still in imaging who'll be sent to the optician next.
-  - **Still in imaging:** a card shows "Waiting for imaging first" or "In imaging now" if the patient is still busy there.
+  - **On the way:** a strip below the queue shows patients whose ticket includes the optician but who are still waiting for or in imaging. They join the optical queue, marked "From imaging", when imaging is completed.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
   - **+ New patient:** adds a patient by hand, e.g. when the eVisionCare extension is down, or for a walk-in glasses pickup.
     - **Names:** first and last name. Only the first name and last initial are kept.
@@ -203,7 +202,7 @@ The server reconciles the list each time: new patients are added and existing on
     - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. No location is asked for here; a doctor sets one if they later send a request.
     - **At least one of the two is required;** both can be used.
     - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared overnight, or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
-- **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → destination** finishes them. The browser tab title shows how many are waiting.
+- **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → next step** (Optician, Checkout, Waiting room or See after) finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
@@ -250,7 +249,6 @@ A few details:
   - **AR:** Autorefractor
   - **MYAH:** MYAH
   - Every test has an optional **time**
-  - **Where to send the patient after:** Waiting room, See after, Checkout, Optician. If **Optician** is chosen, completing imaging puts the patient in the optician's queue, marked "From imaging".
 
   The **Checkout / Retail** tab has three parts:
 
@@ -267,8 +265,15 @@ A few details:
 
   - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments, Myopia Management and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
   - **Warranties:** has two sub-checkboxes, **Lenses** and **Frames**. Tick one or both.
-  - **Send to optician:** puts the patient in the optician's queue. This works any time, so a doctor can choose **See after** for imaging, see the patient, then send them to the optician.
   - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.
+
+  **One ticket for everything.** Under the tabs there's one **Send ticket** button. Whatever is filled in on any of the three tabs is sent together, and the patient goes through it in this order: **Imaging → Optician → Checkout**. The line above the button shows the route, e.g. "This ticket: Imaging → Optician → Checkout → See after".
+
+  - **Queues:** only the first step is in a queue. Later steps wait. The optician and checkout see them under **On the way**, and they join the queue when the step before is completed. Each card shows what comes next, e.g. "Then → Checkout".
+  - **When everything is finished, send patient to:** Waiting room or See after. This is required when the ticket includes imaging.
+  - **Tab status:** each tab shows its step's status, e.g. "waiting", "in imaging" or "after imaging".
+  - **Changing a ticket:** edit any tab and press **Update ticket**. Unticking everything on a tab removes that step, after a confirmation. Steps that are already finished are cleared from the tabs, so they aren't sent again.
+  - **Cancel ticket:** removes every step that's still open.
 
 Every open browser updates live through Server-Sent Events.
 

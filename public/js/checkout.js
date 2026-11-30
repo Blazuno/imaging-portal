@@ -23,14 +23,21 @@
     },
   });
 
-  /** Patients in imaging who'll come to checkout afterwards (not in the checkout queue yet). */
+  /** Where a patient on the way is right now (an earlier step of their ticket). */
+  function whereNow(p) {
+    if (p.imaging) return p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging';
+    if (p.opticalStep) return p.opticalStep.status === 'in-progress' ? 'With the optician now' : 'Waiting for the optician';
+    return 'On the way';
+  }
+
+  /** Patients whose ticket includes checkout, still at an earlier step (not in the checkout queue yet). */
   function renderIncoming() {
-    const coming = patients.filter((p) => !p.checkout && p.imaging && p.imaging.toCheckout);
+    const coming = patients.filter((p) => p.checkout && p.checkout.status === 'pending');
     $('incoming').hidden = coming.length === 0;
     $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
       el('strong', { textContent: p.name }),
-      el('span', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
-      el('span', { class: 'patient-meta', textContent: p.imaging.doctor || '' }))));
+      el('span', { class: 'busy-note', textContent: whereNow(p) }),
+      el('span', { class: 'patient-meta', textContent: p.checkout.doctor || '' }))));
   }
 
   function render() {

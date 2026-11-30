@@ -23,14 +23,14 @@
     },
   });
 
-  /** Patients in imaging who'll come to the optician afterwards (not in the optical queue yet). */
+  /** Patients whose ticket includes optical, still in imaging first (not in the optical queue yet). */
   function renderIncoming() {
-    const coming = patients.filter((p) => !p.optical && p.imaging && p.imaging.toOptician);
+    const coming = patients.filter((p) => p.optical && p.optical.status === 'pending');
     $('incoming').hidden = coming.length === 0;
     $('incoming-list').replaceChildren(...coming.map((p) => el('li', { class: 'incoming-card' },
       el('strong', { textContent: p.name }),
-      el('span', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
-      el('span', { class: 'patient-meta', textContent: p.imaging.doctor || '' }))));
+      el('span', { class: 'busy-note', textContent: p.imaging && p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging' }),
+      el('span', { class: 'patient-meta', textContent: p.optical.doctor || '' }))));
   }
 
   function render() {

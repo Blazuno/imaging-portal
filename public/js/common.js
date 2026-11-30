@@ -108,16 +108,19 @@
   };
 
   /** Patients with a request of this kind: in progress first, then waiting in queue order. */
+  // A step that's waiting for an earlier step of the ticket ('pending') isn't in its queue yet.
+  const inQueue = (p, field) => p[field] && p[field].status !== 'pending';
+
   function queueOrder(patients, field = 'order') {
     return patients
-      .filter((p) => p[field])
+      .filter((p) => inQueue(p, field))
       .sort((a, b) =>
         (a[field].status === 'in-progress' ? 0 : 1) - (b[field].status === 'in-progress' ? 0 : 1) ||
         a[field].position - b[field].position);
   }
 
   function queueCounts(patients, field = 'order') {
-    const q = patients.filter((p) => p[field]);
+    const q = patients.filter((p) => inQueue(p, field));
     const inProgress = q.filter((p) => p[field].status === 'in-progress').length;
     return { waiting: q.length - inProgress, inImaging: inProgress, inProgress };
   }
@@ -335,11 +338,18 @@
   }
 
   async function completePatient(p, field = 'order') {
-    const question = field === 'order'
-      ? `Imaging done for ${p.name}? Send them to: ${destinationLabel[p.order.destination]}.`
+    const step = p[field];
+    const question = step.next
+      ? `${KIND[field].name} done for ${p.name}? Next: ${step.next}.`
       : `${KIND[field].name} done for ${p.name}? They'll be removed from the ${KIND[field].name.toLowerCase()} queue.`;
     if (!confirm(question)) return;
     try { await api('POST', `/api/patients/${p.id}/${KIND[field].complete}`); } catch (err) { alert(err.message); }
+  }
+
+  /** "Then → Optician · Dr. Khan": the next step of the ticket and who sent it. */
+  function metaLine(step) {
+    const text = [step.next ? `Then → ${step.next}` : '', step.doctor || ''].filter(Boolean).join(' · ');
+    return el('div', { class: 'patient-meta', textContent: text });
   }
 
   /** Card contents for an imaging request (tests, times, notes, destination). */
@@ -359,8 +369,7 @@
           el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
       }
     }
-    return [locationChip(p), tests, el('div', { class: 'patient-meta',
-      textContent: `Then → ${destinationLabel[p.order.destination]}${p.order.doctor ? ` · ${p.order.doctor}` : ''}` })];
+    return [locationChip(p), tests, metaLine(p.order)];
   }
 
   /** "Warranties: Lenses, Frames" style text for one optical item (with its notes). */
@@ -375,7 +384,7 @@
   function opticalBody(p) {
     const o = p.optical;
     const list = el('ul', { class: 'patient-tests' });
-    if (o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
+    if (o.fromPrevious || o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(o.fromPrevious || 'imaging').toLowerCase()}` })));
     if (o.newPatient) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'New patient' })));
     for (const item of o.items) {
       const def = OPTICAL_DEFS.find((i) => i.id === item.id);
@@ -391,7 +400,7 @@
     if (p.imaging) {
       parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
     }
-    parts.push(el('div', { class: 'patient-meta', textContent: o.doctor || '' }));
+    parts.push(metaLine(o));
     return parts;
   }
 
@@ -423,7 +432,7 @@
   function checkoutBody(p) {
     const c = p.checkout;
     const list = el('ul', { class: 'patient-tests' });
-    if (c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'From imaging' })));
+    if (c.fromPrevious || c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(c.fromPrevious || 'imaging').toLowerCase()}` })));
     for (const item of c.items) {
       const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
       const main = item.id === 'followup' ? followupText(item) : item.productName;
@@ -436,7 +445,7 @@
     if (p.imaging) {
       parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
     }
-    parts.push(el('div', { class: 'patient-meta', textContent: c.doctor || '' }));
+    parts.push(metaLine(c));
     return parts;
   }
 

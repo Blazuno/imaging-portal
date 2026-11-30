@@ -63,18 +63,15 @@
     const destWrap = $('destinations');
     for (const d of CATALOGUE.destinations) {
       destWrap.append(el('label', { class: 'pill' },
-        el('input', { type: 'radio', name: 'destination', value: d.id, required: true }),
+        el('input', { type: 'radio', name: 'destination', value: d.id }),
         el('span', { textContent: d.label })));
     }
-
-    $('order-form').addEventListener('submit', submitOrder);
-    $('cancel-order').addEventListener('click', cancelOrder);
   }
 
   // Read the form into the shape the server expects.
   function readForm() {
     const form = $('order-form');
-    const order = { sections: {}, destination: form.destination.value, location: currentLocation() };
+    const order = { sections: {} };
     for (const section of CATALOGUE.sections) {
       const s = { tests: {} };
       for (const test of section.tests) {
@@ -107,14 +104,8 @@
       }
       if (section.notes) form[`${section.id}:notes`].value = saved?.notes || '';
     }
-    form.querySelectorAll('input[name="destination"]').forEach((r) => {
-      r.checked = order ? r.value === order.destination : false;
-    });
     // The server records whoever sends or updates the request.
     $('order-doctor').textContent = state.me ? state.me.displayName : '';
-    $('form-error').textContent = '';
-    $('submit-order').textContent = order ? 'Update request' : 'Send to imaging';
-    $('cancel-order').hidden = !order;
   }
 
   // ---------------------------------------------------------------------
@@ -155,25 +146,119 @@
   }
 
   /** Required before sending: highlight the choice if it's missing. */
-  function requireLocation(errorEl) {
+  function requireLocation() {
     if (currentLocation()) return true;
     $('location-pick').classList.add('missing');
-    errorEl.textContent = 'Choose whether the patient is in the exam room or the waiting room.';
+    $('ticket-error').textContent = 'Choose whether the patient is in the exam room or the waiting room.';
     return false;
   }
 
-  async function submitOrder(e) {
-    e.preventDefault();
+  // ---------------------------------------------------------------------
+  // One ticket: whatever is filled in on the three tabs is sent together and
+  // runs Imaging -> Optician -> Checkout, then "when finished, send to".
+  // ---------------------------------------------------------------------
+  const TABS = [
+    { field: 'order', form: 'order-form', label: 'Imaging' },
+    { field: 'optical', form: 'optical-form', label: 'Optician' },
+    { field: 'checkout', form: 'checkout-form', label: 'Checkout' },
+  ];
+
+  /** Which tabs have something filled in (ticked, or a notes box typed in). */
+  function includedParts() {
+    const ticked = (form, selector) => [...$(form).querySelectorAll(selector)].some((x) => x.checked);
+    const typed = (form, selector) => [...$(form).querySelectorAll(selector)].some((x) => x.value.trim());
+    return {
+      order: ticked('order-form', '.test-check input') || typed('order-form', 'textarea'),
+      optical: ticked('optical-form', '.test-check input') || typed('optical-form', 'textarea'),
+      checkout: ticked('checkout-form', '.test-check input'),
+    };
+  }
+
+  const afterChoice = () => document.querySelector('input[name="destination"]:checked')?.value || '';
+
+  /** "This ticket: Imaging → Optician → Waiting room" under the tabs. */
+  function updateTicketSummary() {
+    const inc = includedParts();
+    const steps = TABS.filter((t) => inc[t.field]).map((t) => t.label);
+    const after = CATALOGUE.destinations.find((d) => d.id === afterChoice());
+    if (after) steps.push(after.label);
+    $('ticket-summary').textContent = steps.length
+      ? `This ticket: ${steps.join(' → ')}`
+      : 'Fill in any of the tabs and send them together as one ticket. It runs Imaging → Optician → Checkout.';
+    $('ticket-summary').classList.toggle('filled', steps.length > 0);
+    $('after-required').hidden = !inc.order;
+  }
+
+  /** Fills the shared ticket footer for the selected patient. */
+  function fillTicket(patient) {
+    const open = !!(patient && (patient.order || patient.optical || patient.checkout));
+    const after = patient ? patient.after || patient.order?.destination || '' : '';
+    document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; });
+    $('ticket-error').textContent = '';
+    $('send-ticket').textContent = open ? 'Update ticket' : 'Send ticket';
+    $('cancel-ticket').hidden = !open;
+    updateTicketSummary();
+  }
+
+  async function sendTicket() {
     const patient = selectedPatient();
     if (!patient) return;
-    $('form-error').textContent = '';
-    if (!requireLocation($('form-error'))) return;
+    $('ticket-error').textContent = '';
+    const inc = includedParts();
+    if (!inc.order && !inc.optical && !inc.checkout) {
+      $('ticket-error').textContent = 'Choose something in Imaging, Optical / Dispensary or Checkout / Retail.';
+      return;
+    }
+    if (!requireLocation()) return;
+    // "Other" boxes etc. are required: show the tab with the problem.
+    for (const t of TABS) {
+      if (inc[t.field] && !$(t.form).checkValidity()) {
+        showFormTab(t.form);
+        $(t.form).reportValidity();
+        return;
+      }
+    }
+    if (inc.order && !afterChoice()) {
+      $('ticket-error').textContent = 'Choose where to send the patient when everything is finished.';
+      return;
+    }
+    const opened = !!(patient.order || patient.optical || patient.checkout);
+    if (opened) {
+      const dropped = TABS.filter((t) => patient[t.field] && !inc[t.field]).map((t) => t.label);
+      if (dropped.length && !confirm(`Remove ${dropped.join(' and ')} from ${patient.name}'s ticket?`)) return;
+    }
     try {
-      await api('PUT', `/api/patients/${patient.id}/order`, readForm());
+      await api('PUT', `/api/patients/${patient.id}/ticket`, {
+        location: currentLocation(),
+        after: afterChoice() || null,
+        imaging: inc.order ? readForm() : null,
+        optical: inc.optical ? readOptical() : null,
+        checkout: inc.checkout ? readCheckout() : null,
+      });
     } catch (err) {
-      $('form-error').textContent = err.message;
+      $('ticket-error').textContent = err.message;
     }
   }
+
+  async function cancelTicket() {
+    const patient = selectedPatient();
+    if (!patient || !confirm(`Cancel the whole ticket for ${patient.name}?`)) return;
+    try {
+      await api('DELETE', `/api/patients/${patient.id}/ticket`);
+    } catch (err) {
+      $('ticket-error').textContent = err.message;
+    }
+  }
+
+  $('send-ticket').addEventListener('click', sendTicket);
+  $('cancel-ticket').addEventListener('click', cancelTicket);
+  for (const t of TABS) {
+    // Enter in a text box sends the ticket instead of reloading the page.
+    $(t.form).addEventListener('submit', (e) => { e.preventDefault(); sendTicket(); });
+    $(t.form).addEventListener('change', updateTicketSummary);
+    $(t.form).addEventListener('input', updateTicketSummary);
+  }
+  $('destinations').addEventListener('change', () => { $('ticket-error').textContent = ''; updateTicketSummary(); });
 
   // ---------------------------------------------------------------------
   // Optical / Dispensary tab
@@ -202,8 +287,6 @@
       });
       wrap.append(row);
     }
-    $('optical-form').addEventListener('submit', submitOptical);
-    $('cancel-optical').addEventListener('click', cancelOptical);
   }
 
   function readOptical() {
@@ -215,7 +298,7 @@
         items[item.id].choices = Object.fromEntries(item.choices.map((c) => [c.id, form[`optical:${item.id}:${c.id}`].checked]));
       }
     }
-    return { items, notes: form['optical-notes'].value, location: currentLocation() };
+    return { items, notes: form['optical-notes'].value };
   }
 
   function fillOptical(optical) {
@@ -230,32 +313,6 @@
       cb.dispatchEvent(new Event('change'));
     }
     form['optical-notes'].value = optical?.notes || '';
-    $('optical-error').textContent = '';
-    $('submit-optical').textContent = optical ? 'Update optical request' : 'Send to optician';
-    $('cancel-optical').hidden = !optical;
-  }
-
-  async function submitOptical(e) {
-    e.preventDefault();
-    const patient = selectedPatient();
-    if (!patient) return;
-    $('optical-error').textContent = '';
-    if (!requireLocation($('optical-error'))) return;
-    try {
-      await api('PUT', `/api/patients/${patient.id}/optical`, readOptical());
-    } catch (err) {
-      $('optical-error').textContent = err.message;
-    }
-  }
-
-  async function cancelOptical() {
-    const patient = selectedPatient();
-    if (!patient || !confirm(`Cancel the optical request for ${patient.name}?`)) return;
-    try {
-      await api('DELETE', `/api/patients/${patient.id}/optical`);
-    } catch (err) {
-      $('optical-error').textContent = err.message;
-    }
   }
 
   // ---------------------------------------------------------------------
@@ -346,8 +403,6 @@
       });
       wrap.append(row);
     }
-    $('checkout-form').addEventListener('submit', submitCheckout);
-    $('cancel-checkout').addEventListener('click', cancelCheckout);
   }
 
   /** Refills the dropdowns when the owner changes the lists (keeps each current choice). */
@@ -383,7 +438,7 @@
         items[item.id] = { ...base, productId: form[`checkout:${item.id}:product`].value };
       }
     }
-    return { items, location: currentLocation() };
+    return { items };
   }
 
   function fillCheckout(checkout) {
@@ -406,32 +461,6 @@
       form[`checkout:${item.id}:detail`].value = saved?.detail || '';
       cb.dispatchEvent(new Event('change'));
     }
-    $('checkout-error').textContent = '';
-    $('submit-checkout').textContent = checkout ? 'Update checkout request' : 'Send to checkout';
-    $('cancel-checkout').hidden = !checkout;
-  }
-
-  async function submitCheckout(e) {
-    e.preventDefault();
-    const patient = selectedPatient();
-    if (!patient) return;
-    $('checkout-error').textContent = '';
-    if (!requireLocation($('checkout-error'))) return;
-    try {
-      await api('PUT', `/api/patients/${patient.id}/checkout`, readCheckout());
-    } catch (err) {
-      $('checkout-error').textContent = err.message;
-    }
-  }
-
-  async function cancelCheckout() {
-    const patient = selectedPatient();
-    if (!patient || !confirm(`Cancel the checkout request for ${patient.name}?`)) return;
-    try {
-      await api('DELETE', `/api/patients/${patient.id}/checkout`);
-    } catch (err) {
-      $('checkout-error').textContent = err.message;
-    }
   }
 
   // Imaging / Optical / Checkout tabs on the request form
@@ -446,20 +475,18 @@
     optical: { queued: 'waiting', 'in-progress': 'with optician' },
     checkout: { queued: 'waiting', 'in-progress': 'at checkout' },
   };
+  /** "· waiting", "· in imaging", or "· after imaging" for a step that's next in the ticket. */
+  function stepStatus(p, field) {
+    const r = p && p[field];
+    if (!r) return '';
+    if (r.status !== 'pending') return REQUEST_STATUS[field][r.status];
+    const before = TABS.slice(0, TABS.findIndex((t) => t.field === field)).filter((t) => p[t.field]).pop();
+    return before ? `after ${before.label.toLowerCase()}` : 'next';
+  }
   function updateTabStatus(p) {
     for (const field of ['order', 'optical', 'checkout']) {
-      const r = p && p[field];
-      $(`tab-status-${field}`).textContent = r ? `· ${REQUEST_STATUS[field][r.status]}` : '';
-    }
-  }
-
-  async function cancelOrder() {
-    const patient = selectedPatient();
-    if (!patient || !confirm(`Cancel the imaging request for ${patient.name}?`)) return;
-    try {
-      await api('DELETE', `/api/patients/${patient.id}/order`);
-    } catch (err) {
-      $('form-error').textContent = err.message;
+      const status = stepStatus(p, field);
+      $(`tab-status-${field}`).textContent = status ? `· ${status}` : '';
     }
   }
 
@@ -482,6 +509,7 @@
       fillForm(patient.order);
       fillOptical(patient.optical);
       fillCheckout(patient.checkout);
+      fillTicket(patient);
       fillLocation(patient.location);
       updateTabStatus(patient);
     }
@@ -550,11 +578,11 @@
             : null,
           p.optical
             ? el('span', { class: 'badge badge-optical',
-                textContent: p.optical.status === 'queued' ? 'Optical: waiting' : 'With optician' })
+                textContent: p.optical.status === 'in-progress' ? 'With optician' : `Optical: ${stepStatus(p, 'optical')}` })
             : null,
           p.checkout
             ? el('span', { class: 'badge badge-checkout',
-                textContent: p.checkout.status === 'queued' ? 'Checkout: waiting' : 'At checkout' })
+                textContent: p.checkout.status === 'in-progress' ? 'At checkout' : `Checkout: ${stepStatus(p, 'checkout')}` })
             : null)));
       (isSent(p) ? sentList : list).append(item);
     }
@@ -641,6 +669,8 @@
       if (JSON.stringify(prevSelected?.order) !== JSON.stringify(nowSelected.order)) fillForm(nowSelected.order);
       if (JSON.stringify(prevSelected?.optical) !== JSON.stringify(nowSelected.optical)) fillOptical(nowSelected.optical);
       if (JSON.stringify(prevSelected?.checkout) !== JSON.stringify(nowSelected.checkout)) fillCheckout(nowSelected.checkout);
+      const ticketKey = (p) => JSON.stringify([!!p?.order, !!p?.optical, !!p?.checkout, p?.after]);
+      if (ticketKey(prevSelected) !== ticketKey(nowSelected)) fillTicket(nowSelected);
       updateTabStatus(nowSelected);
       if (prevSelected?.location !== nowSelected.location) fillLocation(nowSelected.location);
     }
