@@ -3,9 +3,11 @@
 // exposes a small JSON API, and pushes live updates to every open browser via
 // Server-Sent Events (SSE).
 //
-// PHIPA note: all patient data lives in memory only. Nothing is written to disk,
-// and a patient is discarded as soon as their imaging is marked complete.
-// The only file written is data/users.json (accounts with hashed passwords).
+// PHIPA note: the day's patient list (first name + last initial and their
+// requests) is kept in memory and, so it survives a crash or restart, in an
+// encrypted file (data/patients.enc, see patient-store.js) until the owner's
+// scheduled wipe. Other files: data/users.json (accounts with hashed
+// passwords), products, settings and the audit log (no patient names).
 
 const http = require('http');
 const https = require('https');
@@ -15,6 +17,7 @@ const crypto = require('crypto');
 const auth = require('./auth');
 const certs = require('./tls');
 const audit = require('./audit');
+const store = require('./patient-store');
 
 const HOST = process.env.HOST || 'localhost';
 // HTTPS is on unless HTTPS=0. HTTP_PORT (optional) redirects plain http:// visits.
@@ -155,18 +158,67 @@ const { hasRole } = auth;
 /** Done with: no open requests, and either gone from eVisionCare or an optical-only new patient. */
 const removable = (p) => !hasRequest(p) && (p.pendingRemoval || (p.manual && p.doctorUsername === NO_DOCTOR));
 
-// Hand-added patients last for the day: clear yesterday's ones (without open requests).
-setInterval(() => {
-  const today = new Date().toDateString();
-  let changed = false;
-  for (const p of patients.values()) {
-    if (p.manual && !hasRequest(p) && new Date(p.addedAt).toDateString() !== today) {
-      patients.delete(p.id);
-      changed = true;
-    }
+// ---------------------------------------------------------------------------
+// Saved patient list and the scheduled wipe (owner sets the time)
+// ---------------------------------------------------------------------------
+let settings = store.loadSettings();
+// eVisionCare rows wiped recently (one-way fingerprints -> until when). An
+// eVisionCare page left open would otherwise send them straight back.
+let blockedRefs = {};
+const BLOCK_AFTER_WIPE_MS = 12 * 3600 * 1000;
+
+function persistNow() {
+  saveTimer = null;
+  try {
+    store.save({ v: 1, savedAt: Date.now(), nextPosition, blockedRefs, patients: [...patients.values()] });
+  } catch (err) {
+    console.error('Could not save the patient list:', err.message);
   }
-  if (changed) broadcast();
-}, 10 * 60 * 1000).unref();
+}
+let saveTimer = null;
+/** Saves soon (changes often come in bursts). */
+function persistSoon() {
+  if (!saveTimer) saveTimer = setTimeout(persistNow, 200);
+}
+
+/** Clears every patient (and their requests). `reason`: scheduled, missed (server was off) or manual. */
+function wipePatients(reason, username = 'system') {
+  const count = patients.size;
+  const until = Date.now() + BLOCK_AFTER_WIPE_MS;
+  for (const p of patients.values()) if (!p.manual) blockedRefs[store.refHash(p.ref)] = until;
+  patients.clear();
+  settings.nextWipeAt = store.nextDaily(settings.wipeTime);
+  store.saveSettings(settings);
+  audit.log('patients.wiped', { user: username, details: { reason, patients: count } });
+  persistNow();
+  broadcast();
+}
+
+function isBlocked(ref) {
+  const until = blockedRefs[store.refHash(ref)];
+  return !!until && until > Date.now();
+}
+
+/** On start: bring back the saved list, unless a wipe was due while the server was off. */
+function restorePatients() {
+  const saved = store.load();
+  if (saved) {
+    nextPosition = Math.max(nextPosition, saved.nextPosition || 1);
+    blockedRefs = Object.fromEntries(Object.entries(saved.blockedRefs || {}).filter(([, t]) => t > Date.now()));
+    for (const p of saved.patients || []) patients.set(p.id, p);
+  }
+  if (Date.now() >= settings.nextWipeAt) {
+    wipePatients('missed');
+  } else if (patients.size) {
+    audit.log('patients.restored', { user: 'system', details: { patients: patients.size } });
+  }
+}
+
+setInterval(() => {
+  if (Date.now() >= settings.nextWipeAt) wipePatients('scheduled');
+  // forget old wipe fingerprints
+  for (const [h, t] of Object.entries(blockedRefs)) if (t <= Date.now()) delete blockedRefs[h];
+}, 20 * 1000).unref();
 
 /** May this user make requests for this patient? (their doctor, or anyone for unassigned) */
 function canEdit(user, patient) {
@@ -415,6 +467,7 @@ function syncFromExtension(list) {
     const ref = cleanText(raw.ref, 100) || `name:${name.toLowerCase()}`;
     if (seen.has(ref)) continue;
     seen.add(ref);
+    if (isBlocked(ref)) continue; // wiped recently: don't bring it back
 
     // Match eVisionCare's "Dr Name" column (e.g. "Dr. Keren") to an account.
     const evcDoctor = cleanText(raw.doctor, 60);
@@ -492,8 +545,9 @@ function tokenMatches(value) {
 // ---------------------------------------------------------------------------
 const clients = new Map(); // response -> session token
 
-/** Sends each open browser the state that its user is allowed to see. */
+/** Sends each open browser the state that its user is allowed to see (and saves the list). */
 function broadcast() {
+  persistSoon();
   for (const [res, token] of clients) {
     const user = auth.userForToken(token);
     if (!user) {
@@ -793,6 +847,33 @@ async function handleApi(req, res, pathname) {
   }
 
   // ---- Owner page: products, samples and accounts -------------------------
+  // ---- Owner page: when the patient list is wiped ------------------------
+  // GET /api/settings   PUT /api/settings { wipeTime, nextWipeAt }   POST /api/settings/wipe-now
+  if (parts[1] === 'settings') {
+    if (!hasRole(user, 'owner')) return sendJson(res, 403, { error: 'Only the owner can do this.' });
+    const view = () => ({ ...settings, patients: patients.size, now: Date.now() });
+    if (req.method === 'GET' && parts.length === 2) return sendJson(res, 200, view());
+    if (req.method === 'POST' && parts[2] === 'wipe-now' && parts.length === 3) {
+      wipePatients('manual', user.username);
+      return sendJson(res, 200, view());
+    }
+    if (req.method === 'PUT' && parts.length === 2) {
+      const body = await readJson(req);
+      if (!store.TIME_RE.test(body.wipeTime)) return sendJson(res, 400, { error: 'Choose a time of day for the daily wipe.' });
+      let next = store.nextDaily(body.wipeTime);
+      if (body.nextWipeAt != null) {
+        next = Number(body.nextWipeAt);
+        if (!Number.isFinite(next) || next <= Date.now()) return sendJson(res, 400, { error: 'The next wipe must be in the future.' });
+        if (next > Date.now() + 31 * 24 * 3600 * 1000) return sendJson(res, 400, { error: 'The next wipe must be within 31 days.' });
+      }
+      settings = { wipeTime: body.wipeTime, nextWipeAt: next };
+      store.saveSettings(settings);
+      audit.log('settings.wipe-changed', { user: user.username, ip: clientIp(req), details: { wipeTime: settings.wipeTime, nextWipeAt: new Date(next).toISOString() } });
+      return sendJson(res, 200, view());
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
+
   if (parts[1] === 'products' || parts[1] === 'accounts') {
     if (!hasRole(user, 'owner')) return sendJson(res, 403, { error: 'Only the owner can do this.' });
 
@@ -1184,6 +1265,12 @@ function lanAddresses() {
   }
   return out;
 }
+
+restorePatients();
+// Save on a normal shutdown (Ctrl+C / window closed) too.
+// (and on a crash: 'exit' still runs, so the last change isn't lost).
+process.on('exit', () => { if (saveTimer) { clearTimeout(saveTimer); persistNow(); } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, () => process.exit(0));
 
 server.listen(PORT, HOST, () => {
   const scheme = USE_HTTPS ? 'https' : 'http';

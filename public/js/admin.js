@@ -14,6 +14,7 @@
     document.querySelectorAll('.form-tab').forEach((x) => x.classList.toggle('active', x === t));
     document.querySelectorAll('.admin-panel').forEach((p) => { p.hidden = p.id !== t.dataset.panel; });
     if (t.dataset.panel === 'panel-accounts') loadAccounts();
+    if (t.dataset.panel === 'panel-wipe') loadWipe();
   }));
 
   // ---- Products / samples
@@ -50,6 +51,59 @@
       if (!items.length) ul.append(el('li', { class: 'empty', textContent: 'Nothing added yet.' }));
     }
   }
+
+  // ---- Patient list: when it's wiped
+  const pad = (n) => String(n).padStart(2, '0');
+  /** ms -> "2026-11-30T23:00" for a datetime-local box (this computer's time). */
+  const toLocalInput = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const whenText = (ms) => new Date(ms).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  let wipeDailyShown = '';
+
+  function showWipe(s) {
+    const form = $('wipe-form');
+    form.wipeTime.value = s.wipeTime;
+    form.nextWipeAt.value = toLocalInput(s.nextWipeAt);
+    wipeDailyShown = s.wipeTime;
+    $('wipe-status').textContent = `${s.patients} patient${s.patients === 1 ? '' : 's'} saved now. Next wipe: ${whenText(s.nextWipeAt)}.`;
+  }
+
+  async function loadWipe() {
+    $('wipe-error').textContent = '';
+    try { showWipe(await api('GET', '/api/settings')); } catch (err) { $('wipe-error').textContent = err.message; }
+  }
+
+  // Changing the daily time moves the next wipe to match (it can still be changed after).
+  $('wipe-form').wipeTime.addEventListener('change', () => {
+    const t = $('wipe-form').wipeTime.value;
+    if (!t || t === wipeDailyShown) return;
+    const [h, m] = t.split(':').map(Number);
+    const d = new Date();
+    d.setHours(h, m, 0, 0);
+    if (d <= new Date()) d.setDate(d.getDate() + 1);
+    $('wipe-form').nextWipeAt.value = toLocalInput(d.getTime());
+  });
+
+  $('wipe-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = $('wipe-form');
+    $('wipe-error').textContent = '';
+    try {
+      showWipe(await api('PUT', '/api/settings', {
+        wipeTime: form.wipeTime.value, nextWipeAt: new Date(form.nextWipeAt.value).getTime(),
+      }));
+      $('wipe-status').textContent += ' Saved.';
+    } catch (err) {
+      $('wipe-error').textContent = err.message;
+    }
+  });
+
+  $('wipe-now').addEventListener('click', async () => {
+    if (!confirm('Wipe the patient list now? Every patient and open request is cleared for everyone. This can\'t be undone.')) return;
+    try { showWipe(await api('POST', '/api/settings/wipe-now')); } catch (err) { $('wipe-error').textContent = err.message; }
+  });
 
   // ---- Accounts
   async function loadAccounts() {

@@ -139,6 +139,13 @@ Owners see **Owner →** in the header. It has three tabs:
 
 - **Retail products / Samples:** add or remove names. They fill the dropdowns on the doctors' Checkout / Retail tab, always in alphabetical order, and update live. Removing a name doesn't affect requests already sent.
 - **Accounts:** see *Accounts and logins* above.
+- **Patient list:** when the day's patient list is wiped.
+  - **Saved until the wipe:** the list (patients, tickets and queue order) is saved on the host computer, encrypted, so it comes back if the portal crashes or is restarted. Logins aren't saved, so everyone signs in again after a restart.
+  - **Wipe every day at:** the time of the daily wipe (default 11:00 PM). Every patient and open request is cleared, for everyone.
+  - **Next wipe:** a date and time for just the next wipe, e.g. a late clinic. After it, wipes go back to the daily time. It must be within 31 days.
+  - **Portal off at wipe time:** the list is wiped as soon as it starts again.
+  - **Wipe now:** clears the list straight away.
+  - **After a wipe:** an eVisionCare page that's still open can't bring the same appointments straight back. Those rows are ignored for 12 hours, and new appointments come in as usual. This also applies after **Wipe now**, so only use it at the end of the day.
 
 Product and sample names are kept in `data/products.json`. Changes to accounts and lists are recorded in the audit log.
 
@@ -149,6 +156,7 @@ Every action is recorded in `data/audit/audit-YYYY-MM.log`, one entry per line, 
 - **Sign-in activity:** logins, failed logins, lockouts, logouts, password changes and resets.
 - **Tickets:** sent, changed, sent on after a see-after, cancelled or closed (which tests, optical items and checkout items, and where the patient goes after imaging). Each step started, returned to the queue and completed, and each step that moves on to the next queue (e.g. optician after imaging). Queue reordering is also logged.
 - **EVisionCare sync:** patients received from or discarded by the extension.
+- **Patient list:** wiped (scheduled, missed while the portal was off, or Wipe now, with how many patients), restored after a restart (how many), and changes to the wipe time.
 - **Server starts.**
 
 **No patient names are logged.** A patient appears only as the portal's random ID for that visit. Written instructions are noted as "written instructions" but their text isn't copied, since it could contain health details.
@@ -201,7 +209,7 @@ The server reconciles the list each time: new patients are added and existing on
     - **Seeing doctor (optional):** puts the patient in that doctor's list, tagged **"Added manually"**, so the doctor can send imaging, optical or checkout requests as usual.
     - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. No location is asked for here; a doctor sets one if they later send a request.
     - **At least one of the two is required;** both can be used.
-    - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared overnight, or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
+    - **How long they stay:** a patient sent only to optical is removed once the optician completes them. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared at the daily wipe (see Owner page), or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
 - **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → next step** (Optician, Checkout, Waiting room or See after) finishes them. The browser tab title shows how many are waiting.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
@@ -265,7 +273,7 @@ A few details:
 
   - **Options:** POF Lens Update, À la carte, Package Deal, Adjustments, Myopia Management and Warranties. Each has an "Additional notes here" box, and there's a notes box at the end for specific requests.
   - **Warranties:** has two sub-checkboxes, **Lenses** and **Frames**. Tick one or both.
-  - **Optical details:** like imaging requests, they're only kept in memory. The audit log records which items were requested, never what was typed.
+  - **Optical details:** like imaging requests, they're only kept until the daily wipe (see Privacy). The audit log records which items were requested, never what was typed.
 
   **One ticket for everything.** Under the tabs there's one **Send ticket** button. Whatever is filled in on any of the three tabs is sent together, and the patient goes through it in this order: **Imaging → Optician → Checkout**. The line above the button shows the route, e.g. "This ticket: Imaging → Optician → Checkout → See after".
 
@@ -311,12 +319,24 @@ data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)
 data/audit/            Audit log files (not in git)
 data/products.json     Retail product and sample names (not in git)
+data/settings.json     Daily wipe time and next wipe (not in git)
+data/patients.enc      Today's patient list, encrypted, until the wipe (not in git)
+data/patients.key      Key for patients.enc (not in git)
+patient-store.js       Saves / restores the patient list, and the wipe schedule
 scripts/fake-extension.js  Stand-in for the EVisionCare extension, for testing
 extension/             The EVisionCare browser extension
 ```
 
 ## Privacy (PHIPA)
 
-Patient data is held **in memory only**. Patient names are never written to disk. The imaging request is discarded when it is marked complete, and the patient is discarded when EVisionCare no longer lists them. Restarting the server clears everything.
+Patient data is kept only **until the daily wipe** (Owner page → Patient list):
+
+- **What's saved:** first name and last initial, the requests and their notes, and queue order.
+- **Where and how:** in `data/patients.enc` on the host computer, encrypted with AES-256-GCM, so the list survives a crash or restart.
+- **The key:** a random key in `data/patients.key`. Both files are readable only by the account running the portal.
+- **At the wipe:** everything is cleared and the file is overwritten with an empty list. Wiped eVisionCare rows are remembered for 12 hours only as one-way fingerprints, never names.
+- **Portal off at wipe time:** the list is wiped as soon as it starts.
+- **During the day:** a request is discarded when it's completed, and a patient with nothing open is discarded when eVisionCare no longer lists them.
+- **Backups:** keep `patients.enc` and `patients.key` out of any copy that leaves the clinic. A backup of `data/` for accounts and certificates doesn't need them.
 
 The audit log is the only lasting record of activity. It identifies patients only by a random per-visit ID (see Audit log).

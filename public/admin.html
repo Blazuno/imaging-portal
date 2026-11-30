@@ -29,6 +29,7 @@
             <button type="button" class="form-tab active" data-panel="panel-products" role="tab">Retail products</button>
             <button type="button" class="form-tab" data-panel="panel-samples" role="tab">Samples</button>
             <button type="button" class="form-tab" data-panel="panel-accounts" role="tab">Accounts</button>
+            <button type="button" class="form-tab" data-panel="panel-wipe" role="tab">Patient list</button>
         </div>
 
         <section id="panel-products" class="admin-panel" data-list="products">
@@ -49,6 +50,29 @@
             </form>
             <p class="form-error" role="alert"></p>
             <ul class="name-list"></ul>
+        </section>
+
+        <section id="panel-wipe" class="admin-panel" hidden>
+            <p class="admin-help">The day's patient list is saved (encrypted) on this computer, so it comes back if the
+                portal crashes or restarts. It's wiped at the time below, every day. If the portal is off at that time,
+                it's wiped as soon as it starts again.</p>
+            <form id="wipe-form" class="wipe-form">
+                <label>Wipe every day at
+                    <input type="time" name="wipeTime" required></label>
+                <label>Next wipe
+                    <input type="datetime-local" name="nextWipeAt" required></label>
+                <span class="admin-help wipe-hint">Change the next wipe to move just that one (e.g. a late clinic).
+                    After it, wipes go back to the daily time.</span>
+                <div class="actions">
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+            <p class="form-error" id="wipe-error" role="alert"></p>
+            <p class="wipe-status" id="wipe-status" role="status"></p>
+            <div class="wipe-now">
+                <button type="button" id="wipe-now" class="danger">Wipe now</button>
+                <span class="admin-help">Clears every patient and open request straight away, for everyone.</span>
+            </div>
         </section>
 
         <section id="panel-accounts" class="admin-panel" hidden>
