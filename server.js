@@ -156,7 +156,7 @@ const NO_DOCTOR = '__none__';
 const { hasRole } = auth;
 
 /** Done with: no open requests, and either gone from eVisionCare or an optical-only new patient. */
-const removable = (p) => !hasRequest(p) && (p.pendingRemoval || (p.manual && p.doctorUsername === NO_DOCTOR));
+const removable = (p) => !hasRequest(p) && !p.desk && (p.pendingRemoval || (p.manual && p.doctorUsername === NO_DOCTOR));
 
 // ---------------------------------------------------------------------------
 // Saved patient list and the scheduled wipe (owner sets the time)
@@ -305,8 +305,23 @@ function snapshotFor(user) {
   };
   // Where a waiting patient is right now (status only, no details).
   const statusOf = (step) => (step ? { status: step.status, doctor: step.doctor } : null);
+  const doctorNames = Object.fromEntries(auth.accountsWithRole('doctor').map((d) => [d.username, d.displayName]));
   for (const p of all) {
-    if (hasRole(user, 'tech') && p.order) add(p, { order: withNext(p, 'order') });
+    if (hasRole(user, 'tech')) {
+      // Co-op sees every patient (to send them to dispensary or the checkout
+      // desk), with where they are in their ticket but not the details.
+      add(p, {
+        listed: true,
+        doctorName: doctorNames[p.doctorUsername] || p.evcDoctor || '',
+        manual: !!p.manual,
+        sortKey: p.sortKey,
+        addedAt: p.addedAt,
+        steps: { imaging: p.order ? p.order.status : null, optical: p.optical ? p.optical.status : null, checkout: p.checkout ? p.checkout.status : null },
+        desk: p.desk || null,
+      });
+      if (p.order) add(p, { order: withNext(p, 'order') });
+    }
+    if (hasRole(user, 'checkout') && p.desk) add(p, { desk: p.desk });
     if (hasRole(user, 'optician') && p.optical) {
       add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold, afterImaging: p.order ? p.after || null : null });
     }
@@ -517,7 +532,7 @@ function syncFromExtension(list) {
   for (const p of patients.values()) {
     if (p.manual) continue; // added by hand: not in eVisionCare, kept for the day
     const gone = !seen.has(p.ref);
-    if (gone && !hasRequest(p)) {
+    if (gone && !hasRequest(p) && !p.desk) { // (a checkout-desk message also keeps them)
       patients.delete(p.id);
       removed.push(p.id);
       changed = true;
@@ -973,10 +988,9 @@ async function handleApi(req, res, pathname) {
     if (!first || !last) return sendJson(res, 400, { error: 'Enter the patient\'s first and last name.' });
     const doctor = body.doctor ? auth.accountsWithRole('doctor').find((d) => d.username === body.doctor) : null;
     if (body.doctor && !doctor) return sendJson(res, 400, { error: 'Choose a doctor from the list.' });
+    // Added to the list; dispensary / checkout desk / a doctor's ticket follow from there.
+    // (Older pages could also send optical items straight away; still accepted.)
     const wantsOptical = Object.values(body.items || {}).some((i) => i && i.selected === true);
-    if (!doctor && !wantsOptical) {
-      return sendJson(res, 400, { error: 'Choose the doctor they\'re seeing, and/or what they need from optical.' });
-    }
     let optical = null;
     if (wantsOptical) {
       try {
@@ -1005,7 +1019,7 @@ async function handleApi(req, res, pathname) {
     });
     if (optical) audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
     broadcast();
-    return sendJson(res, 200, { ok: true, name, doctor: doctor ? doctor.displayName : null });
+    return sendJson(res, 200, { ok: true, id: patient.id, name, doctor: doctor ? doctor.displayName : null });
   }
 
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
@@ -1018,6 +1032,56 @@ async function handleApi(req, res, pathname) {
   const kind = KINDS[parts[3]] ? parts[3] : 'order';
   const { field, audit: what, none } = KINDS[kind];
   const ip = clientIp(req);
+
+  // POST /api/patients/:id/send-optical { items }  -> co-op sends a patient to
+  // dispensary (same choices as a New patient). Joins their ticket in order.
+  if (req.method === 'POST' && parts[3] === 'send-optical' && parts.length === 4) {
+    if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+    if (patient.optical) return sendJson(res, 400, { error: `${patient.name} already has an optical request.` });
+    let clean;
+    try {
+      clean = sanitizeOptical(await readJson(req), CATALOGUE.optical.quickItems);
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+    patient.optical = { ...makeStep(clean, null, user), doctor: `Sent by ${user.displayName}`, sentByStaff: true };
+    patient.hold = null; // back with the doctor: dispensary takes them now
+    normalizeFlow(patient);
+    audit.log('optical.requested', { user: user.username, ip, patient: patient.id, details: opticalSummary(patient.optical) });
+    broadcast();
+    return sendJson(res, 200, { ok: true, waiting: patient.optical.status === 'pending' });
+  }
+
+  // PUT /api/patients/:id/desk { option, note }  -> co-op's message for the checkout desk
+  // POST /api/patients/:id/desk/done            -> the desk has dealt with it
+  if (parts[3] === 'desk') {
+    if (req.method === 'PUT' && parts.length === 4) {
+      if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+      const body = await readJson(req);
+      const D = CATALOGUE.desk;
+      const option = D.options.some((o) => o.id === body.option) ? body.option : null;
+      const note = cleanText(body.note, D.noteMax);
+      if (!option && !note) return sendJson(res, 400, { error: 'Choose an insurance option or write a note.' });
+      const isNew = !patient.desk;
+      patient.desk = { option, note, sentBy: user.displayName, sentAt: isNew ? Date.now() : patient.desk.sentAt, updatedAt: Date.now() };
+      audit.log(isNew ? 'desk.sent' : 'desk.changed', {
+        user: user.username, ip, patient: patient.id,
+        details: { option: option ? D.options.find((o) => o.id === option).label : null, note: !!note },
+      });
+      broadcast();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && parts[4] === 'done' && parts.length === 5) {
+      if (!hasRole(user, 'checkout') && !hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+      if (!patient.desk) return sendJson(res, 400, { error: 'No checkout-desk message for this patient.' });
+      patient.desk = null;
+      audit.log('desk.done', { user: user.username, ip, patient: patient.id });
+      if (removable(patient)) patients.delete(patient.id);
+      broadcast();
+      return sendJson(res, 200, { ok: true });
+    }
+    return sendJson(res, 405, { error: 'Method not allowed.' });
+  }
 
   // POST /api/patients/:id/complete  or  /api/patients/:id/optical/complete
   const isComplete = req.method === 'POST'

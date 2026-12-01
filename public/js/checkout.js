@@ -42,9 +42,50 @@
       el('span', { class: 'patient-meta', textContent: p.checkout.doctor || '' }))));
   }
 
+  /** Messages for the checkout desk (e.g. insurance), from co-op. Not a queue step. */
+  const DESK = window.CATALOGUE.desk;
+  const sinceText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  function renderDesk() {
+    const msgs = patients.filter((p) => p.desk).sort((a, b) => a.desk.sentAt - b.desk.sentAt);
+    $('desk').hidden = !msgs.length;
+    $('desk-list').replaceChildren(...msgs.map((p) => {
+      const d = p.desk;
+      const doneBtn = el('button', { type: 'button', class: 'small', textContent: 'Done' });
+      doneBtn.addEventListener('click', async () => {
+        if (!confirm(`Done with the desk message for ${p.name}?`)) return;
+        try { await MEC.api('POST', `/api/patients/${p.id}/desk/done`); } catch (err) { alert(err.message); }
+      });
+      return el('li', { class: 'desk-card', dataset: { id: p.id } },
+        el('div', { class: 'desk-top' }, el('strong', { textContent: p.name }),
+          p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null),
+        d.option ? el('div', { class: 'desk-option', textContent: DESK.options.find((o) => o.id === d.option).label }) : null,
+        d.note ? el('div', { class: 'desk-note', textContent: d.note }) : null,
+        el('div', { class: 'desk-foot' }, el('span', { class: 'patient-meta', textContent: `${d.sentBy} · ${sinceText(d.sentAt)}` }), doneBtn));
+    }));
+  }
+
+  // Alert for a new (or changed) desk message.
+  const seenDesk = new Map();
+  let firstDesk = true;
+  function checkDesk() {
+    for (const p of patients) {
+      if (!p.desk) continue;
+      const known = seenDesk.get(p.id);
+      seenDesk.set(p.id, p.desk.updatedAt);
+      if (firstDesk || known === p.desk.updatedAt) continue;
+      const d = p.desk;
+      MEC.alertUser(`Checkout desk: ${p.name}`, [d.option ? DESK.options.find((o) => o.id === d.option).label : '', d.note].filter(Boolean).join(' · '), {
+        tag: `desk-${p.id}`, onClick: () => document.querySelector(`.desk-card[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' }),
+      });
+    }
+    for (const id of [...seenDesk.keys()]) if (!patients.some((p) => p.id === id && p.desk)) seenDesk.delete(id);
+    firstDesk = false;
+  }
+
   function render() {
     queueView.render();
     renderIncoming();
+    renderDesk();
     const { waiting, inProgress } = MEC.queueCounts(patients, 'checkout');
     $('stat-queued').textContent = `${waiting} waiting`;
     $('stat-progress').textContent = `${inProgress} at checkout`;
@@ -98,6 +139,7 @@
       patients = data.patients;
       render();
       checkNewRequests();
+      checkDesk();
     });
   }).catch(() => { /* api() redirects to login */ });
 })();

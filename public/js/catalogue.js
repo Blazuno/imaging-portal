@@ -112,6 +112,16 @@
         otherMax: 80,
       },
     },
+    // Co-op -> checkout desk: a message for the desk (not a step in the
+    // checkout queue). Pick one, and/or write a note.
+    desk: {
+      title: 'Checkout desk',
+      options: [
+        { id: 'insurance-same', label: 'Insurance is still the same' },
+        { id: 'insurance-add', label: 'Has insurance that needs to be added to file' },
+      ],
+      noteMax: 300,
+    },
     // Where the patient is right now (required when a doctor sends a request).
     locations: [
       { id: 'exam-room', label: 'Exam room' },

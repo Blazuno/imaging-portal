@@ -53,10 +53,57 @@
         <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
 
+    <section id="roster" class="roster" aria-label="All patients">
+        <div class="roster-head">
+            <h2>All patients</h2>
+            <input type="search" id="roster-search" placeholder="Search patients" aria-label="Search patients">
+            <span id="roster-count" class="roster-count"></span>
+        </div>
+        <p class="roster-help">Send anyone to <strong>dispensary</strong> (the optical queue), or leave a message for the
+            <strong>checkout desk</strong> (e.g. insurance). Neither needs the doctor.</p>
+        <ul id="roster-list" class="roster-list"></ul>
+    </section>
+
+    <dialog id="disp-dialog" class="quick-dialog" aria-labelledby="disp-title">
+        <form id="disp-form" autocomplete="off">
+            <h2 id="disp-title">Send to dispensary</h2>
+            <p class="quick-hint" id="disp-hint"></p>
+            <fieldset class="section-card quick-options">
+                <legend>What they need</legend>
+                <div id="disp-items"></div>
+            </fieldset>
+            <p id="disp-error" class="form-error" role="alert"></p>
+            <div class="actions">
+                <button type="button" id="disp-cancel" class="secondary">Cancel</button>
+                <button type="submit">Send to dispensary</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="desk-dialog" class="quick-dialog" aria-labelledby="desk-title">
+        <form id="desk-form" autocomplete="off">
+            <h2 id="desk-title">Checkout desk</h2>
+            <p class="quick-hint">A message for the checkout desk. It doesn't put the patient in the checkout queue.</p>
+            <fieldset class="section-card quick-options">
+                <legend>Insurance</legend>
+                <div id="desk-options" class="desk-options"></div>
+                <textarea name="note" class="notes" rows="3" maxlength="300" placeholder="Additional notes here"></textarea>
+            </fieldset>
+            <p id="desk-error" class="form-error" role="alert"></p>
+            <div class="actions">
+                <button type="button" id="desk-remove" class="secondary danger" hidden>Remove message</button>
+                <span class="spacer"></span>
+                <button type="button" id="desk-cancel" class="secondary">Cancel</button>
+                <button type="submit" id="desk-submit">Send to checkout desk</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="quick-dialog" class="quick-dialog" aria-labelledby="quick-title">
         <form id="quick-form" autocomplete="off">
             <h2 id="quick-title">New patient</h2>
-            <p class="quick-hint">For patients not coming through eVisionCare (e.g. if the extension is down).</p>
+            <p class="quick-hint">For patients not coming through eVisionCare (e.g. a walk-in, or if the extension is down).
+                They're added to <strong>All patients</strong>, where you can send them to dispensary or the checkout desk.</p>
             <div class="quick-names">
                 <label>First name <input type="text" name="firstName" maxlength="40" required></label>
                 <label>Last name <input type="text" name="lastName" maxlength="40" required></label>
@@ -64,10 +111,6 @@
             <label class="quick-doctor"><span>Seeing doctor <span class="required">(optional)</span></span>
                 <select name="doctor" id="quick-doctor"><option value="">Not seeing a doctor</option></select>
             </label>
-            <fieldset class="section-card quick-options">
-                <legend>Send to optical <span class="required">(optional)</span></legend>
-                <div id="quick-items"></div>
-            </fieldset>
             <p id="quick-error" class="form-error" role="alert"></p>
             <div class="actions">
                 <button type="button" id="quick-cancel" class="secondary">Cancel</button>

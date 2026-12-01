@@ -768,6 +768,41 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .quick-doctor select { max-width: 320px; }
 .quick-dialog .required { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
 .manual-tag { background: #fff1d6; color: #8a5300; }
+
+/* Imaging room: all patients (send to dispensary / checkout desk) */
+.roster { background: var(--panel, #fff); padding: 1.25rem 1.5rem 2rem; }
+.roster-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.roster-head h2 { color: var(--mec-navy); font-size: 1.1rem; }
+.roster-head input[type="search"] { max-width: 280px; }
+.roster-count { color: var(--muted); font-size: 0.9rem; }
+.roster-help { color: var(--muted); font-size: 0.9rem; margin: 0.4rem 0 0.75rem; }
+.roster-list { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; }
+.roster-row {
+  display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(160px, 1.2fr) auto; align-items: center; gap: 0.75rem;
+  border: 1px solid var(--border); border-radius: var(--radius); padding: 0.55rem 0.8rem; background: #fff;
+}
+.roster-who { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.roster-meta { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; }
+.roster-row .badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.roster-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
+.badge-desk { background: #e6eefc; color: #284b8f; }
+.roster-row.flash { animation: roster-flash 2.4s ease-out; }
+@keyframes roster-flash { 0%, 40% { background: #fff4d6; border-color: #f0c75e; } 100% { background: #fff; } }
+@media (max-width: 760px) { .roster-row { grid-template-columns: 1fr; } .roster-actions { justify-content: flex-start; } }
+.desk-options { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; margin-bottom: 0.6rem; }
+#desk-form .actions .spacer { flex: 1; }
+
+/* Checkout page: checkout-desk messages */
+.desk { margin-top: 1.5rem; }
+.desk h2 { color: #fff; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.desk-sub { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 0.85rem; color: var(--mec-sky); margin-left: 0.4rem; }
+.desk-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.75rem; margin-top: 0.6rem; }
+.desk-card { color: var(--text, #1f2140); background: #fff; border-radius: var(--radius); padding: 0.8rem 1rem; border-top: 4px solid #3d6fd1; display: flex; flex-direction: column; gap: 0.35rem; }
+.desk-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.desk-top strong { font-size: 1.1rem; }
+.desk-option { font-weight: 700; color: #284b8f; }
+.desk-note { white-space: pre-wrap; }
+.desk-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.2rem; }
 button.remove-patient {
   margin-left: 0.35rem; padding: 0 0.4rem; font-size: 0.9rem; line-height: 1.3;
   background: none; border: 1px solid var(--border); color: var(--muted); border-radius: 4px; vertical-align: middle;
