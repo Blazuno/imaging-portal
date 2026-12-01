@@ -187,12 +187,10 @@
     const after = inc.order ? CATALOGUE.destinations.find((d) => d.id === afterChoice()) : null;
     if (inc.order) steps.push('Imaging');
     steps.push(...later);
-    // Nothing after imaging: the patient comes back to you (ticket stays open).
-    if (after && !later.length) steps.push(`${after.label} (back to you)`);
-    let text = 'Fill in any of the tabs and send them together as one ticket. It runs Imaging → Optician → Checkout.';
+    let text = 'Fill in any of the tabs and send them together as one ticket. Each part goes to its queue right away, so departments can see the patient in any order.';
     if (steps.length) {
-      text = `This ticket: ${steps.join(' → ')}`;
-      if (after && later.length) text += `. ${later[0]} will see "Doctor: ${after.label}" on the card.`;
+      text = `This ticket: ${steps.join(' + ')}${steps.length > 1 ? ' (each in its own queue right away)' : ''}`;
+      if (after) text += later.length ? `. After imaging: ${after.label} (the other departments see this too).` : `. After imaging: ${after.label} (back to you).`;
     }
     $('ticket-summary').textContent = text;
     $('ticket-summary').classList.toggle('filled', steps.length > 0);

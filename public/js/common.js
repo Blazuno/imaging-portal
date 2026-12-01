@@ -541,6 +541,38 @@
   }
 
   /** Card contents for an imaging request (tests, times, notes, destination). */
+  /**
+   * Every part of a ticket is in its queue at once, so a department may take
+   * a patient who isn't finished elsewhere. This note says so (it doesn't
+   * stop anyone): "Not finished yet: in imaging now · waiting for checkout".
+   */
+  const ELSEWHERE_TEXT = {
+    order: { queued: 'waiting for imaging', 'in-progress': 'in imaging now' },
+    optical: { queued: 'waiting for the optician', 'in-progress': 'with the optician' },
+    checkout: { queued: 'waiting for checkout', 'in-progress': 'at checkout' },
+  };
+  function elsewhereNote(p, field) {
+    // Staff get p.elsewhere (status only); doctors have every step.
+    const where = p.elsewhere || {
+      order: p.order && { status: p.order.status, by: p.order.ackName },
+      optical: p.optical && { status: p.optical.status, by: p.optical.ackName },
+      checkout: p.checkout && { status: p.checkout.status, by: p.checkout.ackName },
+    };
+    const bits = [];
+    let busy = false;
+    for (const k of ['order', 'optical', 'checkout']) {
+      const st = where[k];
+      if (k === field || !st || !ELSEWHERE_TEXT[k][st.status]) continue;
+      if (st.status === 'in-progress') busy = true;
+      bits.push(k === 'optical' && st.status === 'in-progress' && st.by ? `with ${st.by}` : ELSEWHERE_TEXT[k][st.status]);
+    }
+    if (!bits.length) return null;
+    return el('div', {
+      class: `elsewhere-note${busy ? ' busy' : ''}`,
+      title: 'They can still be seen here; this is just so you know.',
+    }, el('span', { class: 'elsewhere-label', textContent: busy ? 'Busy elsewhere: ' : 'Not finished yet: ' }), bits.join(' · '));
+  }
+
   function imagingBody(p, machine) {
     const tests = el('ul', { class: 'patient-tests' });
     const sections = [...p.order.sections].sort((a, b) => (b.id === machine) - (a.id === machine));
@@ -557,7 +589,7 @@
           el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ` “${sec.notes}”`));
       }
     }
-    return [locationChip(p), tests, metaLine(p.order)];
+    return [locationChip(p), tests, elsewhereNote(p, 'order'), metaLine(p.order)];
   }
 
   /** "Warranties: Lenses, Frames" style text for one optical item (with its notes). */
@@ -573,7 +605,8 @@
     const o = p.optical;
     const list = el('ul', { class: 'patient-tests' });
     if (o.fromPrevious || o.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(o.fromPrevious || 'imaging').toLowerCase()}` })));
-    if (o.afterImaging) list.append(afterImagingTag(o));
+    // What the doctor chose for after imaging (from the ticket; older steps carry it themselves).
+    if (o.afterImaging || p.afterImaging) list.append(afterImagingTag({ afterImaging: o.afterImaging || p.afterImaging }));
     if (o.newPatient) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: 'New patient' })));
     for (const item of o.items) {
       const def = OPTICAL_DEFS.find((i) => i.id === item.id);
@@ -584,11 +617,7 @@
     }
     if (o.notes) list.append(el('li', { class: 'note' }, el('span', { class: 'tag tag-optical', textContent: 'Note' }), ` “${o.notes}”`));
     if (!o.items.length && !o.notes) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
-    const parts = [locationChip(p), list];
-    // Optician: is the patient still busy with imaging?
-    if (p.imaging) {
-      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
-    }
+    const parts = [locationChip(p), list, elsewhereNote(p, 'optical')];
     parts.push(metaLine(o));
     return parts;
   }
@@ -629,7 +658,7 @@
     const c = p.checkout;
     const list = el('ul', { class: 'patient-tests' });
     if (c.fromPrevious || c.fromImaging) list.append(el('li', {}, el('span', { class: 'tag tag-handoff', textContent: `From ${(c.fromPrevious || 'imaging').toLowerCase()}` })));
-    if (c.afterImaging) list.append(afterImagingTag(c));
+    if (c.afterImaging || p.afterImaging) list.append(afterImagingTag({ afterImaging: c.afterImaging || p.afterImaging }));
     for (const item of c.items) {
       const def = CATALOGUE.checkout.items.find((i) => i.id === item.id);
       const main = item.id === 'followup' ? followupText(item) : productNames(item);
@@ -638,10 +667,7 @@
         item.detail ? ` ${item.detail}` : ''));
     }
     if (!c.items.length) list.append(el('li', { class: 'note' }, 'No specific request yet; ask the doctor.'));
-    const parts = [locationChip(p), list];
-    if (p.imaging) {
-      parts.push(el('div', { class: 'busy-note', textContent: p.imaging.status === 'in-progress' ? 'In imaging now' : 'Waiting for imaging first' }));
-    }
+    const parts = [locationChip(p), list, elsewhereNote(p, 'checkout')];
     parts.push(metaLine(c));
     return parts;
   }

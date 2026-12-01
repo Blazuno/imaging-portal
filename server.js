@@ -82,9 +82,8 @@ const KINDS = {
   optical: { field: 'optical', staff: 'optician', audit: 'optical', none: 'No optical request for this patient.' },
   checkout: { field: 'checkout', staff: 'checkout', audit: 'checkout', none: 'No checkout request for this patient.' },
 };
-// A ticket's steps always run in this order; only the first one present is
-// in a queue, later ones wait ("pending") and join their queue when the
-// step before them is completed.
+// The parts of a ticket, in the order they're listed (each is in its own
+// queue at the same time; see normalizeFlow).
 const FLOW = ['order', 'optical', 'checkout'];
 const STEP_LABEL = { order: 'Imaging', optical: 'Optician', checkout: 'Checkout' };
 const destinationName = (id) => (CATALOGUE.destinations.find((d) => d.id === id) || {}).label || '';
@@ -118,22 +117,15 @@ function activate(step) {
  * Returns the step that was just put into a queue, if any.
  */
 function normalizeFlow(p) {
-  // Back from imaging for the doctor (see after / waiting room): later steps
-  // wait until the doctor sends the patient on.
-  if (p.hold) return null;
-  let activated = null;
-  let first = true;
+  // Every part of a ticket goes to its own queue straight away (no waiting
+  // for an earlier step), so departments can take the patient in any order.
+  // Steps saved by an older version as "pending" join their queue now.
+  const activated = [];
   for (const field of FLOW) {
     const step = p[field];
-    if (!step) continue;
-    if (first) {
-      if (step.status === 'pending') { activate(step); activated = field; }
-      first = false;
-    } else if (step.status === 'queued') {
-      step.status = 'pending'; // an earlier step was added: wait for it
-      step.requestedAt = null;
-    }
+    if (step && step.status === 'pending') { activate(step); activated.push(field); }
   }
+  if (activated.length) p.hold = null;
   return activated;
 }
 
@@ -143,7 +135,7 @@ function normalizeFlow(p) {
  * "See after" / "Waiting room" (back to the doctor, ticket stays open).
  */
 function flowNext(p, field) {
-  for (const later of FLOW.slice(FLOW.indexOf(field) + 1)) if (p[later]) return STEP_LABEL[later];
+  // Only imaging has a "next": the doctor's choice (See after / Waiting room).
   return field === 'order' ? destinationName(p.after) : '';
 }
 const withNext = (p, field) => (p[field] ? { ...p[field], next: flowNext(p, field) } : p[field]);
@@ -208,7 +200,7 @@ function restorePatients() {
   if (saved) {
     nextPosition = Math.max(nextPosition, saved.nextPosition || 1);
     blockedRefs = Object.fromEntries(Object.entries(saved.blockedRefs || {}).filter(([, t]) => t > Date.now()));
-    for (const p of saved.patients || []) patients.set(p.id, p);
+    for (const p of saved.patients || []) { normalizeFlow(p); patients.set(p.id, p); }
     doneLog = Array.isArray(saved.doneLog) ? saved.doneLog : [];
   }
   if (Date.now() >= settings.nextWipeAt) {
@@ -298,6 +290,12 @@ function doctorNameOf(p) {
   return d ? d.displayName : '';
 }
 
+/** Where a patient is in each queue (status only, no details), for every department's cards. */
+function elsewhereOf(p) {
+  const st = (step) => (step ? { status: step.status, by: step.status === 'in-progress' ? step.ackName || null : null } : null);
+  return { order: st(p.order), optical: st(p.optical), checkout: st(p.checkout), hold: p.hold ? p.hold.to : null };
+}
+
 /** The "sent today" entries this user may see, by queue. */
 function sentFor(user) {
   const kinds = hasRole(user, 'doctor') ? FLOW
@@ -340,7 +338,7 @@ function snapshotFor(user) {
   // Staff: build each patient from the parts this account's flags allow.
   const seen = new Map();
   const add = (p, part) => {
-    const row = seen.get(p.id) || { id: p.id, name: p.name, location: p.location, doctorName: doctorNameOf(p) };
+    const row = seen.get(p.id) || { id: p.id, name: p.name, location: p.location, doctorName: doctorNameOf(p), elsewhere: elsewhereOf(p) };
     Object.assign(row, part);
     seen.set(p.id, row);
   };
@@ -367,10 +365,10 @@ function snapshotFor(user) {
     }
     if (hasRole(user, 'checkout') && p.desk) add(p, { desk: p.desk });
     if (hasRole(user, 'optician') && p.optical) {
-      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold, afterImaging: p.order ? p.after || null : null });
+      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold, afterImaging: p.after || null });
     }
     if (hasRole(user, 'checkout') && p.checkout) {
-      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical), held: !!p.hold, afterImaging: p.order ? p.after || null : null });
+      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical), held: !!p.hold, afterImaging: p.after || null });
     }
   }
   return { ...extras, patients: [...seen.values()] };
@@ -1166,13 +1164,7 @@ async function handleApi(req, res, pathname) {
     // room") with the ticket still open, so they can add more.
     if (afterImaging && !FLOW.some((f) => patient[f])) patient.hold = { to: afterImaging, since: Date.now() };
     // Next step of the ticket (imaging -> optician -> checkout) joins its queue.
-    const next = normalizeFlow(patient);
-    if (next) {
-      patient[next].fromPrevious = STEP_LABEL[kind];
-      // The optician / checkout see what the doctor chose for after imaging.
-      if (afterImaging) patient[next].afterImaging = afterImaging;
-      audit.log(`${KINDS[next].audit}.next-step`, { user: user.username, ip, patient: patient.id, details: { after: STEP_LABEL[kind] } });
-    }
+    normalizeFlow(patient);
     // If EVisionCare no longer lists them (or it was an optical-only new patient), they can go now.
     if (removable(patient)) patients.delete(patient.id);
     broadcast();
