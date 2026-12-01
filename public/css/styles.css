@@ -786,7 +786,22 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .roster-row .badges { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .roster-actions { display: flex; gap: 0.4rem; justify-content: flex-end; }
 .badge-desk { background: #e6eefc; color: #284b8f; }
-.roster-row.flash { animation: roster-flash 2.4s ease-out; }
+.roster-row.flash, .patient.flash { animation: roster-flash 2.4s ease-out; }
+
+/* Imaging room laid out like the doctor page: queue on top, list left, panel right */
+.ext-warning { background: #fff4d6; color: #6b4a00; border-bottom: 1px solid #f0c75e; padding: 0.55rem 1.5rem; font-weight: 600; font-size: 0.9rem; }
+.imaging-room .left-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.imaging-room .left-head h2 { margin: 0; }
+.imaging-room .quick-open { margin-left: 0; }
+.imaging-room .quick-done { color: #1e6b3a; min-height: 0; margin: -0.5rem 0 0.75rem; font-size: 0.9rem; }
+.imaging-room .quick-done:empty { display: none; }
+.imaging-room .roster-meta { margin-top: 0.25rem; }
+.imaging-room .patient-head { flex-wrap: wrap; }
+.imaging-room .patient-head strong { flex: 1 0 auto; }
+.imaging-room .patient .badges { flex-wrap: wrap; }
+.imaging-room .optician-strip { margin-left: 0.5rem; }
+.sel-status { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin: -0.25rem 0 1rem; }
+#disp-items.locked { opacity: 0.55; }
 @keyframes roster-flash { 0%, 40% { background: #fff4d6; border-color: #f0c75e; } 100% { background: #fff; } }
 @media (max-width: 760px) { .roster-row { grid-template-columns: 1fr; } .roster-actions { justify-content: flex-start; } }
 .desk-options { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; margin-bottom: 0.6rem; }

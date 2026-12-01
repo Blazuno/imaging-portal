@@ -9,9 +9,11 @@
 
   const queueView = MEC.createQueue({
     root: $('queue-bar'),
-    layout: 'grid',
+    layout: 'row',
     storageKey: 'mec-imaging-room-machine',
     getPatients: () => patients,
+    getSelectedId: () => selectedId,
+    onSelect: (id) => selectPatient(id),
     labels: {
       start: 'Start',
       back: 'Return to queue',
@@ -209,8 +211,9 @@
 
 
   // -------------------------------------------------------------------------
-  // All patients: co-op can send anyone to dispensary, or leave a message for
-  // the checkout desk (insurance). Same order as eVisionCare.
+  // All patients (left, like the doctor page): co-op can send anyone to
+  // dispensary, or leave a message for the checkout desk (right panel).
+  // Same order as eVisionCare.
   // -------------------------------------------------------------------------
   const STEP_TEXT = {
     imaging: { pending: 'Imaging: next', queued: 'Imaging: waiting', 'in-progress': 'In imaging' },
@@ -218,36 +221,36 @@
     checkout: { pending: 'Checkout: later in ticket', queued: 'Checkout: waiting', 'in-progress': 'At checkout' },
   };
   const DESK = CATALOGUE.desk;
-  const deskText = (d) => [d.option ? DESK.options.find((o) => o.id === d.option).label : '', d.note].filter(Boolean).join(' · ');
   const orderKey = (p) => {
     if (typeof p.sortKey === 'number') return p.sortKey;
     const t = new Date(p.addedAt);
     return (t.getHours() * 60 + t.getMinutes()) * 1000 + 999;
   };
-  let current = null; // patient a dialog is open for
+  let selectedId = null;
+  const selected = () => patients.find((p) => p.id === selectedId && p.listed) || null;
+
+  function stepBadges(p) {
+    const badges = Object.entries(p.steps || {}).filter(([, st]) => st)
+      .map(([k, st]) => el('span', { class: `badge badge-${k === 'imaging' ? st : k}`, textContent: STEP_TEXT[k][st] }));
+    if (p.desk) badges.push(el('span', { class: 'badge badge-desk', textContent: 'Desk message' }));
+    return badges;
+  }
 
   function renderRoster() {
     const q = $('roster-search').value.trim().toLowerCase();
     const listed = patients.filter((p) => p.listed).sort((a, b) => orderKey(a) - orderKey(b) || a.addedAt - b.addedAt);
-    $('roster-count').textContent = `${listed.length} patient${listed.length === 1 ? '' : 's'}`;
+    $('roster-count').textContent = `(${listed.length})`;
     const shown = listed.filter((p) => !q || p.name.toLowerCase().includes(q));
     $('roster-list').replaceChildren(...shown.map((p) => {
-      const badges = Object.entries(p.steps || {}).filter(([, st]) => st)
-        .map(([k, st]) => el('span', { class: `badge badge-${k === 'imaging' ? st : k}`, textContent: STEP_TEXT[k][st] }));
-      if (p.desk) badges.push(el('span', { class: 'badge badge-desk', textContent: 'Desk message', title: deskText(p.desk) }));
-      const disp = el('button', { type: 'button', class: 'small', textContent: 'Send to dispensary' });
-      if (p.steps && p.steps.optical) { disp.disabled = true; disp.title = 'Already has an optical request'; }
-      disp.addEventListener('click', () => openDispensary(p));
-      const desk = el('button', { type: 'button', class: 'small secondary', textContent: p.desk ? 'Edit desk message' : 'Checkout desk' });
-      desk.addEventListener('click', () => openDesk(p));
-      return el('li', { class: 'roster-row', dataset: { id: p.id } },
-        el('div', { class: 'roster-who' },
-          el('strong', { textContent: p.name }),
-          el('span', { class: 'roster-meta' }, p.doctorName || (p.manual ? 'No doctor' : ''),
-            p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually' }) : null,
-            p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null)),
-        el('div', { class: 'badges' }, ...badges),
-        el('div', { class: 'roster-actions' }, disp, desk));
+      const item = el('li', { class: `patient ${p.id === selectedId ? 'active' : ''}`, dataset: { id: p.id } },
+        el('div', { class: 'patient-head' },
+          el('strong', { textContent: p.name },
+            p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually' }) : null),
+          el('span', { class: 'badges' }, ...stepBadges(p))),
+        el('div', { class: 'roster-meta' }, p.doctorName || (p.manual ? 'No doctor' : ''),
+          p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null));
+      item.addEventListener('click', () => selectPatient(p.id));
+      return item;
     }));
     if (!shown.length) {
       $('roster-list').append(el('li', { class: 'empty', textContent: listed.length ? 'No patients match your search.' : 'No patients yet today.' }));
@@ -255,31 +258,66 @@
   }
   $('roster-search').addEventListener('input', renderRoster);
 
+  // ---- Right panel for the selected patient
+  function showFormTab(formId) {
+    document.querySelectorAll('.form-tab').forEach((t) => t.classList.toggle('active', t.dataset.form === formId));
+    for (const id of ['disp-form', 'desk-form']) $(id).hidden = formId !== id;
+  }
+  document.querySelectorAll('.form-tab').forEach((t) => t.addEventListener('click', () => showFormTab(t.dataset.form)));
+
+  function selectPatient(id) {
+    const changed = id !== selectedId;
+    selectedId = id;
+    renderRoster();
+    const p = selected();
+    $('no-selection').hidden = !!p;
+    $('patient-panel').hidden = !p;
+    if (!p) return;
+    if (changed) {
+      resetOpticalChoices($('disp-form'), 'd');
+      $('disp-error').textContent = '';
+      fillDesk(p);
+    }
+    updatePanel(p);
+  }
+
+  /** Name, doctor, status, and what each tab allows right now. */
+  function updatePanel(p) {
+    $('sel-name').textContent = p.name;
+    $('sel-doctor').textContent = p.doctorName ? `Seeing ${p.doctorName}` : (p.manual ? 'Not seeing a doctor' : '');
+    $('sel-status').replaceChildren(
+      ...(p.location ? [el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] })] : []),
+      ...stepBadges(p));
+    const optical = p.steps && p.steps.optical;
+    $('tab-status-disp').textContent = optical ? `· ${STEP_TEXT.optical[optical].replace('Optical: ', '').toLowerCase()}` : '';
+    $('tab-status-desk').textContent = p.desk ? '· message sent' : '';
+    $('disp-submit').disabled = !!optical;
+    $('disp-items').classList.toggle('locked', !!optical);
+    if (optical) $('disp-items').querySelectorAll('input').forEach((x) => { x.disabled = true; });
+    else $('disp-items').querySelectorAll('.test-check input').forEach((x) => { x.disabled = false; });
+    $('disp-hint').textContent = optical
+      ? 'Already has an optical request (ask the doctor or optician to change it).'
+      : p.steps && p.steps.imaging
+        ? 'Still in the imaging queue: they\'ll go to dispensary after imaging.'
+        : 'Puts them in the optical queue now.';
+  }
+
   // ---- Send to dispensary
   buildOpticalChoices($('disp-items'), 'd');
-  function openDispensary(p) {
-    current = p;
-    resetOpticalChoices($('disp-form'), 'd');
-    $('disp-title').textContent = `Send ${p.name} to dispensary`;
-    const busy = p.steps && (p.steps.imaging || p.steps.checkout === 'in-progress');
-    $('disp-hint').textContent = busy && p.steps.imaging
-      ? 'They\'re still in the imaging queue, so they\'ll go to dispensary after imaging.'
-      : 'Puts them in the optical queue now.';
-    $('disp-error').textContent = '';
-    $('disp-dialog').showModal();
-  }
-  $('disp-cancel').addEventListener('click', () => $('disp-dialog').close());
+  $('disp-form').addEventListener('change', () => { $('disp-error').textContent = ''; });
   $('disp-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const p = selected();
+    if (!p) return;
     const items = readOpticalChoices($('disp-form'), 'd');
     if (!Object.values(items).some((i) => i.selected)) {
       $('disp-error').textContent = 'Tick what they need from dispensary.';
       return;
     }
     try {
-      const r = await MEC.api('POST', `/api/patients/${current.id}/send-optical`, { items });
-      $('disp-dialog').close();
-      done(`${current.name} ${r.waiting ? 'will go to dispensary after their current step' : 'sent to dispensary'}.`);
+      const r = await MEC.api('POST', `/api/patients/${p.id}/send-optical`, { items });
+      resetOpticalChoices($('disp-form'), 'd');
+      done(`${p.name} ${r.waiting ? 'will go to dispensary after imaging' : 'sent to dispensary'}.`);
     } catch (err) {
       $('disp-error').textContent = err.message;
     }
@@ -296,64 +334,74 @@
     if (!radio) return;
     if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; }
     $('desk-options').querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
+    $('desk-error').textContent = '';
   });
-  function openDesk(p) {
-    current = p;
+  $('desk-form').addEventListener('input', () => { $('desk-error').textContent = ''; });
+
+  function fillDesk(p) {
     const form = $('desk-form');
-    form.reset();
     form.querySelectorAll('input[name="option"]').forEach((r) => { r.checked = !!p.desk && r.value === p.desk.option; r.dataset.was = r.checked ? 'on' : ''; });
     form.note.value = p.desk ? p.desk.note : '';
-    $('desk-title').textContent = `Checkout desk: ${p.name}`;
     $('desk-submit').textContent = p.desk ? 'Update message' : 'Send to checkout desk';
     $('desk-remove').hidden = !p.desk;
     $('desk-error').textContent = '';
-    $('desk-dialog').showModal();
   }
-  $('desk-cancel').addEventListener('click', () => $('desk-dialog').close());
-  $('desk-form').addEventListener('input', () => { $('desk-error').textContent = ''; });
-  $('desk-options').addEventListener('change', () => { $('desk-error').textContent = ''; });
-  $('disp-form').addEventListener('change', () => { $('disp-error').textContent = ''; });
   $('desk-remove').addEventListener('click', async () => {
+    const p = selected();
+    if (!p || !confirm(`Remove the checkout-desk message for ${p.name}?`)) return;
     try {
-      await MEC.api('POST', `/api/patients/${current.id}/desk/done`);
-      $('desk-dialog').close();
-      done(`Checkout-desk message for ${current.name} removed.`);
+      await MEC.api('POST', `/api/patients/${p.id}/desk/done`);
+      done(`Checkout-desk message for ${p.name} removed.`);
     } catch (err) { $('desk-error').textContent = err.message; }
   });
   $('desk-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const p = selected();
+    if (!p) return;
     const form = $('desk-form');
     const option = form.querySelector('input[name="option"]:checked')?.value || null;
     const note = form.note.value.trim();
     if (!option && !note) { $('desk-error').textContent = 'Choose an insurance option or write a note.'; return; }
     try {
-      await MEC.api('PUT', `/api/patients/${current.id}/desk`, { option, note });
-      $('desk-dialog').close();
-      done(`Message for ${current.name} sent to the checkout desk.`);
+      await MEC.api('PUT', `/api/patients/${p.id}/desk`, { option, note });
+      done(`Message for ${p.name} sent to the checkout desk.`);
     } catch (err) {
       $('desk-error').textContent = err.message;
     }
   });
 
-  /** Scrolls to a patient in All patients and flashes their row (e.g. just added). */
+  /** After New patient: select them once the live update brings them in. */
   function showInRoster(id) {
     $('roster-search').value = '';
-    renderRoster();
     let tries = 0;
     const find = () => {
-      const row = document.querySelector(`.roster-row[data-id="${id}"]`);
-      if (!row) { if (tries++ < 20) setTimeout(find, 100); return; } // wait for the live update
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      row.classList.add('flash');
-      setTimeout(() => row.classList.remove('flash'), 2500);
+      if (!patients.some((p) => p.id === id)) { if (tries++ < 20) setTimeout(find, 100); return; }
+      selectPatient(id);
+      const row = document.querySelector(`#roster-list .patient[data-id="${id}"]`);
+      if (row) {
+        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        row.classList.add('flash');
+        setTimeout(() => row.classList.remove('flash'), 2500);
+      }
     };
     find();
   }
 
-  /** Short confirmation next to "+ New patient". */
+  /** Short confirmation under the search box. */
   function done(text) {
     $('quick-done').textContent = text;
     setTimeout(() => { if ($('quick-done').textContent === text) $('quick-done').textContent = ''; }, 6000);
+  }
+
+  /** Live update: refresh the list and the panel (refill the desk form only if its message changed). */
+  let lastDesk = '';
+  function refreshSelection() {
+    const p = selected();
+    if (!p) { if (selectedId) selectPatient(null); return; }
+    const desk = JSON.stringify(p.desk);
+    if (desk !== lastDesk) fillDesk(p);
+    lastDesk = desk;
+    updatePanel(p);
   }
 
   render();
@@ -362,6 +410,7 @@
       patients = data.patients;
       render();
       renderRoster();
+      refreshSelection();
       MEC.renderOpticians($('opticians'), data.opticians);
       updateDoctorList(data.doctors);
       checkNewRequests();

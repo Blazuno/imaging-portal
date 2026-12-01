@@ -83,11 +83,28 @@
   }
 
   /** Opens the live update stream and calls onSnapshot with every new state. */
+  /** Banner when an out-of-date eVisionCare extension is sending the patient list. */
+  function showExtensionWarning(w) {
+    let bar = document.getElementById('ext-warning');
+    if (!w) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = el('div', { id: 'ext-warning', class: 'ext-warning', role: 'alert' });
+      document.querySelector('.topbar').after(bar);
+    }
+    bar.textContent = `The eVisionCare extension sending the patient list is out of date (${w.version}; it needs ${w.need} or newer), `
+      + 'so names show as "Jane D.". On the computer with eVisionCare open: go to chrome://extensions (or edge://extensions), '
+      + 'click the reload arrow on "Milton Eye Care Portal Connector", then refresh the eVisionCare tab.';
+  }
+
   function connect(onSnapshot) {
     const conn = $('connection');
     const source = new EventSource('/api/events');
     source.onopen = () => { conn.textContent = 'Live'; conn.className = 'conn conn-on'; };
-    source.onmessage = (e) => onSnapshot(JSON.parse(e.data));
+    source.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      showExtensionWarning(data.extensionWarning);
+      onSnapshot(data);
+    };
     source.onerror = () => {
       conn.textContent = 'Reconnecting…';
       conn.className = 'conn conn-off';

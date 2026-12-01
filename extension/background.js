@@ -71,7 +71,7 @@ async function send(patients) {
     if (!token) throw new Error('No extension token set. Open the extension options.');
     const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/patients`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token },
+      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token, 'X-Extension-Version': chrome.runtime.getManifest().version },
       body: JSON.stringify({ patients }),
     });
     const body = await res.json().catch(() => ({}));

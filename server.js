@@ -234,6 +234,19 @@ const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[k
  * The opticians (names from the Owner page), and for each: online (ticked as
  * working on the optical page) and the patients they've started (= busy).
  */
+// ---- eVisionCare extension version (pages warn if an old one is sending)
+const MIN_EXTENSION_VERSION = '0.8.1';
+let extensionSeen = null; // { version, outdated, at } from the last list received
+const versionBelow = (v, min) => {
+  const a = String(v).split('.').map(Number);
+  const b = min.split('.').map(Number);
+  if (a.some(Number.isNaN)) return true; // no version sent = an old one
+  for (let i = 0; i < b.length; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) < b[i];
+  return false;
+};
+// Outdated = an old version sent a list in the last 10 minutes.
+const extensionOutdated = () => !!extensionSeen && extensionSeen.outdated && Date.now() - extensionSeen.at < 10 * 60 * 1000;
+
 function opticianStatus() {
   return productDb.opticians.map((o) => ({
     id: o.id,
@@ -274,6 +287,7 @@ function snapshotFor(user) {
     products: productDb.products,
     samples: productDb.samples,
     doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName })),
+    extensionWarning: extensionOutdated() ? { version: extensionSeen.version, need: MIN_EXTENSION_VERSION } : null,
   };
   if (hasRole(user, 'doctor')) {
     return {
@@ -774,13 +788,19 @@ async function handleApi(req, res, pathname) {
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token, X-Extension-Version');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     if (req.method === 'OPTIONS') return res.writeHead(204).end();
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed.' });
     if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });
     const body = await readJson(req);
-    if (syncFromExtension(body.patients)) broadcast();
+    // Which extension version is sending (older ones send no version and
+    // shorten names to "Jane D."); pages warn when it's out of date.
+    const version = cleanText(req.headers['x-extension-version'], 20) || 'an older version';
+    const wasOutdated = extensionOutdated();
+    extensionSeen = { version, outdated: versionBelow(version, MIN_EXTENSION_VERSION), at: Date.now() };
+    const changed = syncFromExtension(body.patients);
+    if (changed || wasOutdated !== extensionOutdated()) broadcast();
     return sendJson(res, 200, { ok: true, count: patients.size });
   }
 

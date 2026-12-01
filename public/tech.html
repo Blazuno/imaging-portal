@@ -7,7 +7,7 @@
     <link rel="icon" href="img/mec-logo.png">
     <link rel="stylesheet" href="css/styles.css">
 </head>
-<body class="tech-page">
+<body class="imaging-room">
     <header class="topbar">
         <div class="brand">
             <img src="img/mec-logo.png" alt="Milton Eye Care" class="logo">
@@ -41,63 +41,77 @@
         <div class="queue-top">
             <h2>Imaging queue</h2>
             <div class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
-            <span class="queue-hint">Drag a waiting patient (or use ▲ ▼) to change the order</span>
-        </div>
-        <div class="tech-tools">
             <div class="optician-strip"><span class="strip-title">Opticians</span>
                 <div id="opticians" class="opticians" aria-label="Opticians"></div></div>
-            <button type="button" id="quick-open" class="quick-open">+ New patient</button>
-            <span id="quick-done" class="quick-done" role="status"></span>
+            <span class="queue-hint">Drag a waiting patient (or use ◀ ▶) to change the order</span>
         </div>
-        <ol class="queue grid"></ol>
+        <div class="queue-scroller">
+            <button type="button" class="queue-arrow prev" aria-label="Scroll queue left" hidden>‹</button>
+            <ol class="queue row"></ol>
+            <button type="button" class="queue-arrow next" aria-label="Scroll queue right" hidden>›<span class="more"></span></button>
+        </div>
         <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
 
-    <section id="roster" class="roster" aria-label="All patients">
-        <div class="roster-head">
-            <h2>All patients</h2>
-            <input type="search" id="roster-search" placeholder="Search patients" aria-label="Search patients">
-            <span id="roster-count" class="roster-count"></span>
-        </div>
-        <p class="roster-help">Send anyone to <strong>dispensary</strong> (the optical queue), or leave a message for the
-            <strong>checkout desk</strong> (e.g. insurance). Neither needs the doctor.</p>
-        <ul id="roster-list" class="roster-list"></ul>
-    </section>
-
-    <dialog id="disp-dialog" class="quick-dialog" aria-labelledby="disp-title">
-        <form id="disp-form" autocomplete="off">
-            <h2 id="disp-title">Send to dispensary</h2>
-            <p class="quick-hint" id="disp-hint"></p>
-            <fieldset class="section-card quick-options">
-                <legend>What they need</legend>
-                <div id="disp-items"></div>
-            </fieldset>
-            <p id="disp-error" class="form-error" role="alert"></p>
-            <div class="actions">
-                <button type="button" id="disp-cancel" class="secondary">Cancel</button>
-                <button type="submit">Send to dispensary</button>
+    <div class="split-container">
+        <!-- LEFT: every patient on today's list -->
+        <aside class="left-side">
+            <div class="left-head">
+                <h2>All patients <span id="roster-count" class="roster-count"></span></h2>
+                <button type="button" id="quick-open" class="quick-open small">+ New patient</button>
             </div>
-        </form>
-    </dialog>
+            <input id="roster-search" class="patient-search" type="search" placeholder="Search patients" autocomplete="off">
+            <p id="quick-done" class="quick-done" role="status"></p>
+            <ul id="roster-list" class="patient-list"></ul>
+        </aside>
 
-    <dialog id="desk-dialog" class="quick-dialog" aria-labelledby="desk-title">
-        <form id="desk-form" autocomplete="off">
-            <h2 id="desk-title">Checkout desk</h2>
-            <p class="quick-hint">A message for the checkout desk. It doesn't put the patient in the checkout queue.</p>
-            <fieldset class="section-card quick-options">
-                <legend>Insurance</legend>
-                <div id="desk-options" class="desk-options"></div>
-                <textarea name="note" class="notes" rows="3" maxlength="300" placeholder="Additional notes here"></textarea>
-            </fieldset>
-            <p id="desk-error" class="form-error" role="alert"></p>
-            <div class="actions">
-                <button type="button" id="desk-remove" class="secondary danger" hidden>Remove message</button>
-                <span class="spacer"></span>
-                <button type="button" id="desk-cancel" class="secondary">Cancel</button>
-                <button type="submit" id="desk-submit">Send to checkout desk</button>
+        <!-- RIGHT: what co-op can do for the selected patient -->
+        <main class="right-side">
+            <div id="no-selection" class="empty big">Select a patient on the left (or a card in the queue) to send them
+                to dispensary or leave a message for the checkout desk.</div>
+
+            <div id="patient-panel" hidden>
+                <div class="order-head">
+                    <h2 id="sel-name"></h2>
+                    <span class="doctor" id="sel-doctor"></span>
+                </div>
+                <div id="sel-status" class="badges sel-status"></div>
+
+                <div class="form-tabs" role="tablist">
+                    <button type="button" class="form-tab active" data-form="disp-form" role="tab">
+                        Dispensary <span id="tab-status-disp" class="tab-status"></span></button>
+                    <button type="button" class="form-tab" data-form="desk-form" role="tab">
+                        Checkout desk <span id="tab-status-desk" class="tab-status"></span></button>
+                </div>
+
+                <form id="disp-form" class="order-form" autocomplete="off">
+                    <fieldset class="section-card optical-card">
+                        <legend>Send to dispensary</legend>
+                        <p class="quick-hint" id="disp-hint"></p>
+                        <div id="disp-items"></div>
+                    </fieldset>
+                    <p id="disp-error" class="form-error" role="alert"></p>
+                    <div class="actions">
+                        <button type="submit" id="disp-submit">Send to dispensary</button>
+                    </div>
+                </form>
+
+                <form id="desk-form" class="order-form" autocomplete="off" hidden>
+                    <fieldset class="section-card optical-card">
+                        <legend>Checkout desk</legend>
+                        <p class="quick-hint">A message for the checkout desk. It doesn't put the patient in the checkout queue.</p>
+                        <div id="desk-options" class="desk-options"></div>
+                        <textarea name="note" class="notes" rows="3" maxlength="300" placeholder="Additional notes here"></textarea>
+                    </fieldset>
+                    <p id="desk-error" class="form-error" role="alert"></p>
+                    <div class="actions">
+                        <button type="button" id="desk-remove" class="secondary" hidden>Remove message</button>
+                        <button type="submit" id="desk-submit">Send to checkout desk</button>
+                    </div>
+                </form>
             </div>
-        </form>
-    </dialog>
+        </main>
+    </div>
 
     <dialog id="quick-dialog" class="quick-dialog" aria-labelledby="quick-title">
         <form id="quick-form" autocomplete="off">

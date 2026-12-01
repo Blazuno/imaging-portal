@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Milton Eye Care Portal Connector",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Sends the eVisionCare dashboard patient list (names, doctor and appointment order) to the Milton Eye Care Portal.",
   "icons": {
     "128": "icon128.png"
