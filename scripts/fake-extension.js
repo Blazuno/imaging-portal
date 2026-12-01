@@ -20,7 +20,7 @@ if (!TOKEN) {
   process.exit(1);
 }
 
-const NAMES = ['Jane D.', 'Sam K.', 'Priya S.', 'Omar H.', 'Lucy W.', 'Mateo R.', 'Grace L.', 'Ahmed N.'];
+const NAMES = ['Jane Doe', 'Sam Kim', 'Priya Shah', 'Omar Hassan', 'Lucy Wong', 'Mateo Ruiz', 'Grace Lee', 'Ahmed Nasser'];
 // "Dr Name" values as eVisionCare shows them (see evcNames in auth.js).
 const DOCTORS = (process.env.FAKE_DOCTORS || 'Dr. Keren,Dr. Gurkamal,Dr. Alisa,Dr. Lauren,Dr. Anamika').split(',');
 const STEPS = 4; // how many updates a patient stays before leaving (roughly)

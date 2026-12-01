@@ -8,9 +8,9 @@ Only this leaves eVisionCare, for each patient on the dashboard:
 
 | Field | Example | Why |
 |---|---|---|
-| First name + last initial | `Jane D.` | To identify the patient in the imaging room |
+| Full name, first name first | `Jane Doe` | To identify the patient on every portal page |
 | Doctor column | `Dr. Keren` | So each doctor sees only their own patients |
-| A one-way hash of full name + appointment time | `9f2c…` | To tell apart two patients with the same short name. It can't be turned back into a name; each computer uses its own random secret. |
+| A one-way hash of name + appointment time | `9f2c…` | A stable id for the visit, so two patients with the same name stay separate. It can't be turned back into a name; each computer uses its own random secret. |
 
 It leaves out:
 
@@ -27,7 +27,9 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
 4. Click the extension's icon, then **Options**:
    - **Portal address:** `https://localhost:3000`, or the host computer's address, e.g. `https://192.168.1.25:3000`. The computer must trust the clinic certificate first (see HTTPS in the main README). For an address other than localhost, the browser asks once for permission to contact it.
    - **Extension token:** the same value as `EXTENSION_TOKEN` on the portal server.
-   - **Name order:** leave as **First Last** unless eVisionCare shows "Last First".
+   - **Name order:** leave as **First Last** unless eVisionCare shows "Last First". Either way, the portal shows "First Last". Names in all capitals are shown as "Jane Doe"; mixed case such as "McDonald" is kept.
+
+**Updating:** after pulling a new version, open `chrome://extensions` (or `edge://extensions`) and click the reload arrow on this extension, then refresh the eVisionCare tab. Version 0.8.0 sends full names instead of first name + last initial.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 
 **Checking it works:** click the extension's icon. The popup shows two lines:

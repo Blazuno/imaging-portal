@@ -3,7 +3,7 @@
 // exposes a small JSON API, and pushes live updates to every open browser via
 // Server-Sent Events (SSE).
 //
-// PHIPA note: the day's patient list (first name + last initial and their
+// PHIPA note: the day's patient list (full names and their
 // requests) is kept in memory and, so it survives a crash or restart, in an
 // encrypted file (data/patients.enc, see patient-store.js) until the owner's
 // scheduled wipe. Other files: data/users.json (accounts with hashed
@@ -480,7 +480,7 @@ function syncFromExtension(list) {
   const removed = [];
 
   for (const raw of list) {
-    const name = cleanText(raw && raw.name, 40);
+    const name = cleanText(raw && raw.name, 80);
     if (!name) continue;
     const ref = cleanText(raw.ref, 100) || `name:${name.toLowerCase()}`;
     if (seen.has(ref)) continue;
@@ -985,9 +985,10 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { error: e.message });
       }
     }
-    // Only first name + last initial are kept (as for eVisionCare patients).
-    const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
-    const name = `${cap(first.split(' ')[0])} ${last.trim().charAt(0).toUpperCase()}.`;
+    // Full name, tidied like eVisionCare names ("jane doe" -> "Jane Doe"; "McDonald" kept).
+    const tidy = (w) => (w !== w.toLowerCase() && w !== w.toUpperCase()
+      ? w : w.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase()));
+    const name = `${tidy(first.trim())} ${tidy(last.trim())}`.replace(/\s+/g, ' ');
     const patient = {
       id: newId(), ref: `manual:${newId()}`, name, evcDoctor: '', manual: true,
       doctorUsername: doctor ? doctor.username : NO_DOCTOR,

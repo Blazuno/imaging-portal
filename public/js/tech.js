@@ -119,7 +119,7 @@
   // -------------------------------------------------------------------------
   // New patient: add someone by hand (e.g. the extension is down, or a
   // glasses pickup). Optional: the doctor they're seeing, and/or what they
-  // need from optical. Only first name + last initial are kept.
+  // need from optical.
   // -------------------------------------------------------------------------
   const { el } = MEC;
   const QUICK = CATALOGUE.optical.quickItems;

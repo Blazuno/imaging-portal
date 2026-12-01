@@ -2,10 +2,10 @@
 // minimal list to the background script, which sends it to the portal.
 //
 // Only these leave the page, per the PHIPA plan:
-//   - first name + last initial ("Jane D.")
+//   - the patient's name, first name first ("Jane Mary Doe")
 //   - the doctor column (e.g. "Dr. Keren"), so each doctor sees their own patients
-//   - a one-way hash of (full name + appointment time), so the portal can tell
-//     patients with the same short name apart without ever seeing the full name
+//   - a one-way hash of (name + appointment time), so the portal can tell
+//     visits apart (the same id for the same visit all day)
 //
 // The list is HELD for the day: every patient seen on today's dashboard is
 // kept until eVisionCare shows them as Closed (or another excluded status /
@@ -48,19 +48,20 @@
   chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && !changes.lastSync) loadSettings(); });
   loadSettings();
 
-  /** "Jane Mary Doe" -> "Jane D." (or from "Doe Jane" when the order is last-first). */
-  function shortName(full) {
-    const parts = clean(full).replace(/,/g, ' ').split(' ').filter(Boolean);
-    if (!parts.length) return '';
-    let first;
-    let last;
+  /** Names typed all in capitals (or all lower case) -> "Jane Doe"; mixed case (e.g. "McDonald") is kept. */
+  function tidyCase(name) {
+    if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
+    return name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase());
+  }
+
+  /** Full name, first name first: "Doe, Jane Mary" -> "Jane Mary Doe" when eVisionCare shows last-first. */
+  function fullName(full) {
+    let text = clean(full);
     if (settings.nameOrder === 'last-first') {
-      [last, first] = [parts[0], parts[1] || ''];
-    } else {
-      [first, last] = [parts[0], parts.length > 1 ? parts[parts.length - 1] : ''];
+      const [last, ...rest] = text.includes(',') ? text.split(',') : text.split(' ');
+      text = `${rest.join(' ')} ${last}`;
     }
-    const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-    return last ? `${cap(first)} ${last.charAt(0).toUpperCase()}.` : cap(first);
+    return tidyCase(clean(text.replace(/,/g, ' ')));
   }
 
   async function hash(text) {
@@ -123,7 +124,7 @@
       }
       // eVisionCare lists patients by appointment time; send it so the portal
       // can show them in the same order (ties keep the dashboard's order).
-      rows.push({ name: shortName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position });
+      rows.push({ name: fullName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position });
     }
     return { rows, removedRefs };
   }

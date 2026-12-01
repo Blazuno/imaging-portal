@@ -135,7 +135,7 @@ input:disabled, select:disabled { opacity: 0.45; }
   padding-bottom: 0.25rem;
 }
 .queue-card {
-  flex: 0 0 260px;
+  flex: 0 0 280px;
   background: #fff;
   color: var(--text);
   border-radius: var(--radius);
@@ -147,7 +147,8 @@ input:disabled, select:disabled { opacity: 0.45; }
 }
 .queue-card.status-in-progress { border-top-color: var(--mec-sky); box-shadow: 0 0 0 2px var(--mec-sky); }
 .queue-card.active { outline: 3px solid var(--mec-sky); }
-.queue-head { display: flex; align-items: center; gap: 0.5rem; }
+.queue-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.queue-head > .queue-pos, .queue-head > .queue-wait, .queue-head > .mover { flex: 0 0 auto; margin-top: 0.2rem; }
 .queue-head strong { flex: 1; }
 .queue-pos {
   font-size: 0.75rem;
@@ -573,8 +574,8 @@ button.link-button:hover { text-decoration: underline; filter: none; }
   flex: 1;
   border-left: 2px solid rgba(166, 205, 238, 0.25);
 }
-.optical-bar .queue-card { border-top-color: #8e4dbf; flex-basis: 260px; }
-.queue-head strong { white-space: nowrap; }
+.optical-bar .queue-card { border-top-color: #8e4dbf; flex-basis: 280px; }
+.queue-head strong { min-width: 0; overflow-wrap: break-word; } /* long full names wrap (between words) instead of pushing the arrows out */
 .optical-bar .queue-pos { background: #8e4dbf; }
 .optical-bar .queue-card.status-in-progress { box-shadow: 0 0 0 2px #c9a3e6; }
 .optical-bar .queue-top { min-height: 2.1rem; }
@@ -584,6 +585,8 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 }
 
 .mine-badge {
+  white-space: nowrap;
+  display: inline-block;
   margin-left: 0.35rem;
   font-size: 0.65rem;
   font-weight: 700;

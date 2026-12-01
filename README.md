@@ -199,10 +199,10 @@ POST /api/extension/patients
 X-Extension-Token: <EXTENSION_TOKEN>
 Content-Type: application/json
 
-{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane D.", "doctor": "Dr. Keren" } ] }
+{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane Doe", "doctor": "Dr. Keren" } ] }
 ```
 
-- `name`: first name and last initial only.
+- `name`: the patient's full name, first name first.
 - `doctor`: eVisionCare's "Dr Name" value, matched to an account's `evcNames`.
 - `ref`: optional but recommended. It is any value that stays the same for the patient during the visit, so two patients with the same name aren't mixed up. If it is missing, the name is used.
 
@@ -216,7 +216,7 @@ The server reconciles the list each time: new patients are added and existing on
   - **On the way:** a strip below the queue shows patients whose ticket includes the optician but who are still waiting for or in imaging. They join the optical queue, marked "From imaging", when imaging is completed.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
   - **+ New patient:** adds a patient by hand, e.g. when the eVisionCare extension is down, or for a walk-in glasses pickup.
-    - **Names:** first and last name. Only the first name and last initial are kept.
+    - **Names:** first and last name, shown in full.
     - **Seeing doctor (optional):** puts the patient in that doctor's list, tagged **"Added manually"**, so the doctor can send imaging, optical or checkout requests as usual.
     - **Send to optical (optional):** Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). This puts them in the optical queue marked **"New patient"**, with who sent them. No location is asked for here; a doctor sets one if they later send a request.
     - **At least one of the two is required;** both can be used.
@@ -229,11 +229,11 @@ Both views update live, filter by machine, and let staff reorder the waiting pat
 
 The imaging room page (`/tech`) and the optical page (`/optical`) can show **Windows notifications**. Chrome and Edge show them as normal Windows pop-ups, with a sound, and they're kept in the notification centre. You get one when:
 
-- **A new patient is added to the queue.** Example: *"New patient for imaging: Jane D. – OCT Macula · then See after"*.
-- **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane D. is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
+- **A new patient is added to the queue.** Example: *"New patient for imaging: Jane Doe – OCT Macula · then See after"*.
+- **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane Doe is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
 - **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
 
-**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane D. (12 min), Sam K. (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
+**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane Doe (12 min), Sam Kim (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
 
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Next to it, the **Volume** slider sets how loud it is: 80% to start, and letting go plays a sample. **Test** plays the chime at that volume any time, even when the chime is switched off, to check the speakers. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
@@ -256,7 +256,7 @@ A few details:
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
 - **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (not ticked as working on the optical page). Started cards say who has the patient, e.g. "With Kennedy". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
-- **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position. It's in the **same order as eVisionCare** (by appointment time).
+- **Left:** patient list supplied by the EVisionCare extension (full names), with a search box and each patient's queue position. It's in the **same order as eVisionCare** (by appointment time).
   - **Sending:** once a doctor sends a patient to any queue, they leave this list. They come back when all their requests are finished, e.g. for a "see after".
   - **Show sent patients (n):** lists those patients in a **Sent to a queue** section underneath, with their badges. They can still be opened to change or cancel a request. Each computer remembers the setting. Patients added by hand go by the time they were added.
 - **Right:** requests for the selected patient.
@@ -343,7 +343,7 @@ extension/             The EVisionCare browser extension
 
 Patient data is kept only **until the daily wipe** (Owner page → Patient list):
 
-- **What's saved:** first name and last initial, the requests and their notes, and queue order.
+- **What's saved:** patients' full names, the requests and their notes, and queue order.
 - **Where and how:** in `data/patients.enc` on the host computer, encrypted with AES-256-GCM, so the list survives a crash or restart.
 - **The key:** a random key in `data/patients.key`. Both files are readable only by the account running the portal.
 - **At the wipe:** everything is cleared and the file is overwritten with an empty list. Wiped eVisionCare rows are remembered for 12 hours only as one-way fingerprints, never names.
