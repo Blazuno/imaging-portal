@@ -12,10 +12,11 @@ Only this leaves eVisionCare, for each patient on the dashboard:
 | Doctor column | `Dr. Keren` | So each doctor sees only their own patients |
 | A one-way hash of name + appointment time | `9f2c…` | A stable id for the visit, so two patients with the same name stay separate. It can't be turned back into a name; each computer uses its own random secret. |
 
+**Rep appointments** ("Dr Name" is Rep, changeable in Options) are sent marked as Rep. The portal shows them to co-op (the imaging room) only, not in any doctor's list.
+
 It leaves out:
 
 - **Closed patients.** The excluded statuses can be changed in Options.
-- **Rep appointments.** The excluded "Dr Name" values can be changed in Options.
 
 The extension only sends data while an eVisionCare dashboard tab is open. Nothing is sent anywhere except the portal address you set.
 
@@ -51,7 +52,7 @@ The extension **holds today's patients**, so the portal's list doesn't shrink wh
 - **Background tabs:** the dashboard is still read every few seconds when the tab isn't in view, and again right away when someone tabs back.
 
 **Removes a patient only when:**
-- EVisionCare shows them as **Closed**, or their appointment becomes a **Rep** appointment.
+- EVisionCare shows them as **Closed**.
 - The day ends. The list starts fresh each day.
 
 **Does NOT remove anyone:**

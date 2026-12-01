@@ -226,8 +226,12 @@ setInterval(() => {
 
 /** May this user make requests for this patient? (their doctor, or anyone for unassigned) */
 function canEdit(user, patient) {
-  return hasRole(user, 'doctor') && (!patient.doctorUsername || patient.doctorUsername === user.username);
+  // Rep appointments are for co-op, not any doctor's list.
+  return hasRole(user, 'doctor') && !patient.rep && (!patient.doctorUsername || patient.doctorUsername === user.username);
 }
+
+/** Who can see a queue can also take someone out of it (e.g. sent there by mistake). */
+const canSeeQueue = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[kind].staff) || (hasRole(user, 'tech') && kind === 'optical');
 
 /** May this user acknowledge / complete / reorder this kind of request? */
 const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[kind].staff);
@@ -237,7 +241,7 @@ const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[k
  * working on the optical page) and the patients they've started (= busy).
  */
 // ---- eVisionCare extension version (pages warn if an old one is sending)
-const MIN_EXTENSION_VERSION = '0.8.1';
+const MIN_EXTENSION_VERSION = '0.8.2'; // 0.8.2 sends Rep appointments (for co-op)
 let extensionSeen = null; // { version, outdated, at } from the last list received
 const versionBelow = (v, min) => {
   const a = String(v).split('.').map(Number);
@@ -349,6 +353,7 @@ function snapshotFor(user) {
       // desk), with where they are in their ticket but not the details.
       add(p, {
         listed: true,
+        rep: !!p.rep,
         doctorName: doctorNames[p.doctorUsername] || p.evcDoctor || '',
         manual: !!p.manual,
         sortKey: p.sortKey,
@@ -547,19 +552,21 @@ function syncFromExtension(list) {
 
     // Position in eVisionCare's list (appointment time), so the portal shows the same order.
     const sortKey = Number.isFinite(Number(raw.sortKey)) && raw.sortKey !== null ? Number(raw.sortKey) : null;
+    const rep = raw.rep === true; // Rep appointment: co-op only
 
     const existing = byRef.get(ref);
     if (existing) {
       existing.evcDoctor = evcDoctor;
-      if (existing.name !== name || existing.doctorUsername !== doctorUsername || existing.sortKey !== sortKey) {
+      if (existing.name !== name || existing.doctorUsername !== doctorUsername || existing.sortKey !== sortKey || !!existing.rep !== rep) {
         existing.name = name;
         existing.doctorUsername = doctorUsername;
         existing.sortKey = sortKey;
+        existing.rep = rep;
         changed = true;
       }
     } else {
       const patient = {
-        id: newId(), ref, name, evcDoctor, doctorUsername, sortKey, addedAt: Date.now(),
+        id: newId(), ref, name, evcDoctor, doctorUsername, sortKey, rep, addedAt: Date.now(),
         order: null, optical: null, checkout: null, pendingRemoval: false,
       };
       patients.set(patient.id, patient);
@@ -1260,9 +1267,11 @@ async function handleApi(req, res, pathname) {
   if (!KINDS[parts[3]] || parts.length !== 4) return sendJson(res, 404, { error: 'Not found.' });
 
   // Requesting or cancelling is for the patient's doctor only.
-  const doctorOnly = req.method === 'PUT' || req.method === 'DELETE';
+  const doctorOnly = req.method === 'PUT';
   if (doctorOnly && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Only doctors can make requests.' });
   if (doctorOnly && !canEdit(user, patient)) return sendJson(res, 403, { error: 'This is another doctor\'s patient.' });
+  // Removing someone from a queue: anyone who can see that queue.
+  if (req.method === 'DELETE' && !canSeeQueue(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
 
   // PUT -> create or replace the request
   if (req.method === 'PUT') {
@@ -1295,7 +1304,11 @@ async function handleApi(req, res, pathname) {
 
   // DELETE -> cancel the request
   if (req.method === 'DELETE') {
-    if (patient[field]) audit.log(`${what}.request-cancelled`, { user: user.username, ip, patient: patient.id });
+    if (patient[field]) {
+      audit.log(`${what}.removed-from-queue`, {
+        user: user.username, ip, patient: patient.id, details: { status: patient[field].status },
+      });
+    }
     patient[field] = null;
     normalizeFlow(patient);
     if (removable(patient)) patients.delete(patient.id);

@@ -815,6 +815,11 @@ button.followup-none:disabled { opacity: 0.45; cursor: default; }
 .quick-doctor select { max-width: 320px; }
 .quick-dialog .required { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
 .manual-tag { background: #fff1d6; color: #8a5300; }
+.rep-tag { background: #e6eefc; color: #284b8f; }
+button.queue-remove {
+  background: none; border: 1px solid transparent; color: var(--muted); padding: 0.25rem 0.5rem; font-size: 0.8rem; margin-right: auto;
+}
+button.queue-remove:hover { color: var(--danger); border-color: var(--danger); filter: none; }
 
 /* Imaging room: all patients (send to dispensary / checkout desk) */
 .roster { background: var(--panel, #fff); padding: 1.25rem 1.5rem 2rem; }

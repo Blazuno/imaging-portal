@@ -272,7 +272,8 @@
       const li = el('li', { class: `patient ${p.id === selectedId ? 'active' : ''}`, dataset: { id: p.id } },
         el('div', { class: 'patient-head' },
           el('strong', { textContent: p.name },
-            p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually' }) : null),
+            p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually' }) : null,
+            p.rep ? el('span', { class: 'unassigned rep-tag', textContent: 'Rep', title: 'Rep appointment (not in any doctor\'s list)' }) : null),
           el('span', { class: 'badges' }, ...stepBadges(p))),
         el('div', { class: 'roster-meta' }, p.doctorName || (p.manual ? 'No doctor' : ''),
           p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null));

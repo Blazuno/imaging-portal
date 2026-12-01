@@ -159,7 +159,7 @@
       document.querySelector('.topbar').after(bar);
     }
     bar.textContent = `The eVisionCare extension sending the patient list is out of date (${w.version}; it needs ${w.need} or newer), `
-      + 'so names show as "Jane D.". On the computer with eVisionCare open: go to chrome://extensions (or edge://extensions), '
+      + 'so some patient details may be missing. On the computer with eVisionCare open: go to chrome://extensions (or edge://extensions), '
       + 'click the reload arrow on "Milton Eye Care Portal Connector", then refresh the eVisionCare tab.';
   }
 
@@ -498,6 +498,13 @@
       if (!body.by) return;
     }
     try { await api('PATCH', `/api/patients/${p.id}/${KIND[field].path}`, body); } catch (err) { alert(err.message); }
+  }
+
+  /** Takes a patient out of one queue (a mistake); asks first. */
+  async function removeFromQueue(p, field) {
+    const name = KIND[field].name.toLowerCase();
+    if (!confirm(`Remove ${p.name} from the ${name} queue?\n\nUse this if they were sent there by mistake. Anything else on their ticket carries on.`)) return;
+    try { await api('DELETE', `/api/patients/${p.id}/${KIND[field].path}`); } catch (err) { alert(err.message); }
   }
 
   async function completePatient(p, field = 'order') {
@@ -872,11 +879,16 @@
         const body = { order: () => imagingBody(p, machine), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
         card.append(...body.filter(Boolean));
 
+        // "Remove": anyone who can see a queue can take someone out of it
+        // (e.g. sent by mistake). Their other steps carry on.
+        const removeBtn = el('button', { type: 'button', class: 'queue-remove', textContent: 'Remove', title: `Take ${p.name} out of this queue` });
+        removeBtn.addEventListener('click', (e) => { e.stopPropagation(); removeFromQueue(p, field); });
         if (opts.readOnly) { // view only (e.g. co-op looking at the optical queue)
+          card.append(el('div', { class: 'patient-actions' }, removeBtn));
           listEl.append(card);
           continue;
         }
-        const actions = el('div', { class: 'patient-actions' });
+        const actions = el('div', { class: 'patient-actions' }, removeBtn);
         // labels.start: null = no Start step (checkout: just Complete)
         if (status === 'queued' && opts.labels.start) actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
         if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued', field), 'secondary'));

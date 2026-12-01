@@ -118,13 +118,16 @@
       const ref = await hash(`${full}|${appTime}`);
       const status = clean(row.querySelector('.column-case-status .casestatus')?.textContent).toLowerCase();
       const doctor = clean(row.querySelector('.column-drname')?.textContent);
-      if (excludedStatuses.has(status) || excludedDoctors.has(doctor.toLowerCase())) {
+      if (excludedStatuses.has(status)) { // e.g. Closed: done, remove
         removedRefs.add(ref);
         continue;
       }
+      // Rep (and other "Dr Name" values in Options) is sent marked `rep`: the
+      // portal shows these to co-op only, not in any doctor's list.
+      const rep = excludedDoctors.has(doctor.toLowerCase());
       // eVisionCare lists patients by appointment time; send it so the portal
       // can show them in the same order (ties keep the dashboard's order).
-      rows.push({ name: fullName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position });
+      rows.push({ name: fullName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position, ...(rep ? { rep: true } : {}) });
     }
     return { rows, removedRefs };
   }
