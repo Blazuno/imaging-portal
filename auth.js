@@ -111,12 +111,93 @@ const newAccount = (seed) => ({
  * format, keeping everyone's password. After that the file is the only
  * source of truth (managed on the Owner page).
  */
+// Flag names people might type when editing users.json by hand.
+const ROLE_ALIASES = {
+  doctor: 'doctor', dr: 'doctor', doctors: 'doctor',
+  tech: 'tech', technician: 'tech', imaging: 'tech', coop: 'tech', 'co-op': 'tech',
+  optician: 'optician', opticians: 'optician', optical: 'optician', dispensary: 'optician',
+  checkout: 'checkout', retail: 'checkout', desk: 'checkout',
+  owner: 'owner', admin: 'owner',
+};
+
+/**
+ * Makes an account from users.json usable, fixing what a hand edit can get
+ * wrong. Returns [account or null, list of fixes].
+ */
+function repairAccount(raw) {
+  const fixes = [];
+  if (!raw || typeof raw !== 'object') return [null, ['not an account entry (skipped)']];
+  const u = { ...raw };
+  const username = String(u.username || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,31}$/.test(username)) return [null, [`username "${u.username}" isn't valid (skipped)`]];
+  if (username !== u.username) fixes.push(`username written as "${u.username}"`);
+  u.username = username;
+  // Flags: a list like ["optician", "checkout"]. Also accepts "optician, checkout" or "role".
+  let roles = u.roles !== undefined ? u.roles : u.role;
+  if (!Array.isArray(roles)) {
+    if (roles !== undefined) fixes.push(`flags written as ${JSON.stringify(roles)} instead of a list`);
+    roles = typeof roles === 'string' ? roles.split(/[\s,+&/]+/) : [];
+  }
+  const clean = [...new Set(roles.map((r) => ROLE_ALIASES[String(r).trim().toLowerCase()]).filter(Boolean))];
+  const unknown = roles.filter((r) => String(r).trim() && !ROLE_ALIASES[String(r).trim().toLowerCase()]);
+  if (unknown.length) fixes.push(`unknown flag(s) ignored: ${unknown.join(', ')}`);
+  if (clean.length !== roles.length && !unknown.length && Array.isArray(u.roles)) fixes.push('flags tidied');
+  u.roles = ROLES.filter((r) => clean.includes(r)); // standard order
+  delete u.role;
+  if (!u.roles.length) fixes.push('no flags (the account can log in but has no pages)');
+  // Names
+  if (!u.displayName) { u.displayName = u.firstName || username; fixes.push('no "displayName"'); }
+  if (!u.firstName) u.firstName = String(u.displayName).replace(/^dr\.?\s*/i, '').split(' ')[0];
+  if (!Array.isArray(u.evcNames)) u.evcNames = u.evcNames ? [String(u.evcNames)] : [];
+  // Password: only a scrypt hash is stored. A typed "password" is hashed;
+  // anything else gets the default password, to be changed at first login.
+  const hashOk = typeof u.hash === 'string' && u.hash.startsWith('scrypt$') && u.hash.split('$').length === 6;
+  if (typeof u.password === 'string' && u.password) {
+    u.hash = hashPassword(u.password);
+    u.mustChangePassword = u.mustChangePassword !== false;
+    fixes.push('plain-text "password" replaced by a hash');
+  } else if (!hashOk) {
+    u.hash = hashPassword(DEFAULT_PASSWORD);
+    u.mustChangePassword = true;
+    fixes.push(`no valid password hash: password set to "${DEFAULT_PASSWORD}"`);
+  }
+  delete u.password;
+  if (typeof u.mustChangePassword !== 'boolean') u.mustChangePassword = !hashOk;
+  return [u, fixes];
+}
+
+/** Reads data/users.json; a file that isn't valid JSON stops the start with a clear message. */
+function readUsersFile() {
+  if (!fs.existsSync(USERS_FILE)) return null;
+  const text = fs.readFileSync(USERS_FILE, 'utf8');
+  try {
+    const data = JSON.parse(text);
+    if (!data || !Array.isArray(data.users)) throw new Error('it has no "users": [ ... ] list');
+    return data;
+  } catch (err) {
+    const pos = /position (\d+)/.exec(err.message);
+    const line = pos ? text.slice(0, Number(pos[1])).split('\n').length : null;
+    const e = new Error(`data/users.json can't be read${line ? ` (around line ${line})` : ''}: ${err.message}\n`
+      + '  Fix the file (a missing comma or quote is the usual cause; https://jsonlint.com can point to it),\n'
+      + '  or restore your backup of it, then start the portal again. Nothing has been changed.');
+    e.usersFile = true;
+    throw e;
+  }
+}
+
 function loadUsers() {
   const created = [];
   const removed = [];
-  let data = null;
-  if (fs.existsSync(USERS_FILE)) data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
-  users = new Map((data ? data.users : []).map((u) => [u.username, u]));
+  const repaired = {};
+  const data = readUsersFile();
+  users = new Map();
+  for (const raw of data ? data.users : []) {
+    const [u, fixes] = repairAccount(raw);
+    if (fixes.length) repaired[u ? u.username : String(raw && raw.username)] = fixes;
+    if (!u) continue;
+    if (users.has(u.username)) (repaired[u.username] = repaired[u.username] || []).push('listed twice (the last entry is used)');
+    users.set(u.username, u);
+  }
 
   const version = data ? data.version || 1 : 0;
   if (version === 2) {
@@ -138,7 +219,7 @@ function loadUsers() {
     const seed = SEED_ACCOUNTS.find((a) => a.username === 'ssingh');
     const u = users.get('ssingh');
     if (u) {
-      u.roles = [...new Set([...(u.roles || []), ...seed.roles])];
+      u.roles = ROLES.filter((r) => u.roles.includes(r) || seed.roles.includes(r));
     } else {
       users.set('ssingh', newAccount(seed));
       created.push('ssingh');
@@ -161,9 +242,8 @@ function loadUsers() {
       }
     }
   }
-  for (const u of users.values()) delete u.role; // old single-role field
   saveUsers();
-  return { created, removed };
+  return { created, removed, repaired };
 }
 
 const hasRole = (u, role) => !!u && Array.isArray(u.roles) && u.roles.includes(role);

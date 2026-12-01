@@ -1332,8 +1332,24 @@ async function handleRequest(req, res) {
   }
 }
 
-const accountChanges = auth.loadUsers();
-audit.log('server.start', { user: 'system', details: { accountsCreated: accountChanges.created, accountsRemoved: accountChanges.removed } });
+let accountChanges;
+try {
+  accountChanges = auth.loadUsers();
+} catch (err) {
+  if (!err.usersFile) throw err;
+  console.error(`\n  PORTAL NOT STARTED: ${err.message}\n`);
+  process.exit(1);
+}
+const repairedNames = Object.keys(accountChanges.repaired);
+if (repairedNames.length) {
+  console.log('\n  Fixed accounts in data/users.json (e.g. edited by hand):');
+  for (const [name, fixes] of Object.entries(accountChanges.repaired)) console.log(`    ${name}: ${fixes.join('; ')}`);
+  console.log('');
+}
+audit.log('server.start', {
+  user: 'system',
+  details: { accountsCreated: accountChanges.created, accountsRemoved: accountChanges.removed, accountsRepaired: repairedNames },
+});
 
 let tlsInfo = null;
 let server;

@@ -129,6 +129,14 @@ Starting accounts, created the first time the server starts:
 - **What can be edited:** username, first name, "shown as" name (e.g. "Dr. Khan"), flags, eVisionCare doctor name (doctors only, to match their patients) and password.
 - **Effect of changes:** they apply immediately. Renaming someone keeps them logged in, and removing someone logs them out.
 - **Where accounts are stored:** in `data/users.json`. The list in `auth.js` is only used the very first time.
+- **Editing `data/users.json` by hand:** use the Owner page instead where possible. If you do edit the file, stop the portal first; it only reads the file when it starts, and it rewrites the file whenever an account or password changes. On start, it repairs common mistakes and lists each fix in its window and the audit log:
+  - Flags written as text (`"roles": "optician, checkout"`) or as `"role"` become a list.
+  - Names like `optical` or `coop` become the right flag.
+  - A capitalised username is lower-cased.
+  - A plain `"password"` is replaced by a hash.
+  - An account with no password hash gets `changeme`, to be changed at first login.
+
+  A file that isn't valid JSON stops the start, with the line to fix, and the file isn't changed.
 
 **Passwords:**
 
