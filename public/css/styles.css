@@ -701,6 +701,7 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 .wipe-status { font-weight: 600; color: var(--mec-navy); }
 .wipe-now { display: flex; align-items: center; gap: 0.75rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border); max-width: 760px; }
 .wipe-now .admin-help { margin: 0; }
+.accounts-about { caption-side: bottom; text-align: left; color: var(--muted); font-size: 0.8rem; padding-top: 0.6rem; }
 #wipe-now { background: #fff; color: var(--danger); border: 1px solid var(--danger); }
 #wipe-now:hover { background: var(--danger); color: #fff; }
 .add-row input { flex: 1; }

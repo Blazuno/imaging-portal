@@ -972,7 +972,9 @@ async function handleApi(req, res, pathname) {
     }
 
     // GET /api/accounts   POST /api/accounts   PUT|DELETE /api/accounts/:username
-    if (req.method === 'GET' && parts.length === 2) return sendJson(res, 200, { accounts: auth.listAccounts(), roles: auth.ROLES });
+    if (req.method === 'GET' && parts.length === 2) {
+      return sendJson(res, 200, { accounts: auth.listAccounts(), roles: auth.ROLES, version: versionText, usersFile: auth.USERS_FILE });
+    }
     const target = parts[2] ? decodeURIComponent(parts[2]) : null;
     if ((req.method === 'POST' && parts.length === 2) || (req.method === 'PUT' && target)) {
       const body = await readJson(req);
@@ -1332,6 +1334,44 @@ async function handleRequest(req, res) {
   }
 }
 
+/**
+ * Which version of the portal this is, read from the git folder (no git
+ * program needed): { commit, date, subject, branch }, or null if unknown.
+ * Shown at start and on the Owner page, to check an update really arrived.
+ */
+function portalVersion() {
+  try {
+    const gitDir = path.join(__dirname, '.git');
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    let sha = head;
+    let branch = null;
+    if (head.startsWith('ref: ')) {
+      const ref = head.slice(5);
+      branch = ref.replace(/^refs\/heads\//, '');
+      const loose = path.join(gitDir, ref);
+      if (fs.existsSync(loose)) sha = fs.readFileSync(loose, 'utf8').trim();
+      else {
+        const packed = fs.readFileSync(path.join(gitDir, 'packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(` ${ref}`));
+        sha = packed ? packed.split(' ')[0] : '';
+      }
+    }
+    const out = { commit: sha.slice(0, 7), branch, date: null, subject: null };
+    try { // commit date + title (loose object; packed ones just show the id)
+      const raw = require('zlib').inflateSync(fs.readFileSync(path.join(gitDir, 'objects', sha.slice(0, 2), sha.slice(2)))).toString('utf8');
+      const when = /\ncommitter .* (\d+) [+-]\d{4}\n/.exec(raw);
+      if (when) out.date = new Date(Number(when[1]) * 1000).toISOString().slice(0, 10);
+      out.subject = raw.split('\n\n')[1]?.split('\n')[0] || null;
+    } catch { /* packed */ }
+    return out;
+  } catch {
+    return null;
+  }
+}
+const VERSION = portalVersion();
+const versionText = VERSION
+  ? `${VERSION.commit}${VERSION.date ? ` (${VERSION.date})` : ''}${VERSION.subject ? ` "${VERSION.subject}"` : ''}${VERSION.branch && VERSION.branch !== 'master' ? `  [branch ${VERSION.branch}, not master]` : ''}`
+  : 'unknown (not a git copy)';
+
 let accountChanges;
 try {
   accountChanges = auth.loadUsers();
@@ -1420,6 +1460,7 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log(line);
   console.log('  Milton Eye Care Portal is RUNNING');
+  console.log(`  Version: ${versionText}`);
   console.log('  Keep this window open (you can minimize it).');
   console.log('  Closing this window stops the portal for everyone.');
   console.log('');
@@ -1448,6 +1489,10 @@ server.listen(PORT, HOST, () => {
   }
   if (!process.env.EXTENSION_TOKEN) console.log(`  Extension token (for the extension's Options): see ${TOKEN_FILE}`);
   if (accountChanges.removed.length) console.log(`Removed accounts: ${accountChanges.removed.join(', ')}`);
+  if (accountChanges.created.length) console.log(`Added accounts: ${accountChanges.created.join(', ')}`);
+  const names = auth.listUsernames().sort();
+  console.log(`  Accounts (${names.length}): ${names.join(', ')}`);
+  console.log(`  Accounts file: ${auth.USERS_FILE}`);
   if (accountChanges.created.length) {
     console.log(`New accounts: ${accountChanges.created.join(', ')}`);
     console.log(`Their first password is "${auth.DEFAULT_PASSWORD}"; each must change it on first login.`);

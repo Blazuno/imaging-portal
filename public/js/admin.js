@@ -110,6 +110,7 @@
   async function loadAccounts() {
     const data = await api('GET', '/api/accounts');
     accounts = data.accounts;
+    $('accounts-about').textContent = `Portal version ${data.version} · accounts file: ${data.usersFile}`;
     renderAccounts();
   }
 
