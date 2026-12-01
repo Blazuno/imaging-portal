@@ -112,8 +112,9 @@ Starting accounts, created the first time the server starts:
 | `coop` | Imaging technicians | Imaging |
 | `optician` | All opticians (one shared login, see *Opticians* below) | Optician |
 | `skhan` | Seher Khan | Checkout |
+| `ssingh` | Shelonda Singh | Optician + Checkout |
 
-**Upgrading:** the first time this version starts, it removes the old individual optician accounts (`khiggs`, `mamobi`, `ctan`, `ssingh`) and creates the shared `optician` account with the password `changeme`, to be changed at the first login. An old optician account that also had another flag keeps its account and loses only the Optician flag. Every other account and password is unchanged.
+**Upgrading:** the first time this version starts, it removes the old individual optician accounts (`khiggs`, `mamobi`, `ctan`) and creates the shared `optician` account with the password `changeme`, to be changed at the first login. An old optician account that also had another flag keeps its account and loses only the Optician flag. Every other account and password is unchanged. `ssingh` (Shelonda Singh) keeps her own account with the **Optician + Checkout** flags; if a server had already removed it, it's created again with the password `changeme`, to be changed at her first login.
 
 **Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
 

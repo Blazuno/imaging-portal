@@ -47,10 +47,13 @@ const SEED_ACCOUNTS = [
   // starts each patient, is picked from the optician names (Owner page).
   { username: 'optician', displayName: 'Optical', firstName: 'Optical', roles: ['optician'] },
   { username: 'skhan', displayName: 'Seher Khan', firstName: 'Seher', roles: ['checkout'] },
+  { username: 'ssingh', displayName: 'Shelonda Singh', firstName: 'Shelonda', roles: ['optician', 'checkout'] },
 ];
-const USERS_VERSION = 3; // 2 = flags (roles[]), firstName and evcNames stored in the file; 3 = one shared optician account
-// Version 3 replaces these individual optician accounts with the shared one.
-const OLD_OPTICIAN_ACCOUNTS = ['khiggs', 'mamobi', 'ctan', 'ssingh'];
+// 2 = flags (roles[]), firstName and evcNames stored in the file
+// 3 = one shared optician account (replaces the individual ones below)
+// 4 = Shelonda Singh (ssingh) has her own account again: Optician + Checkout
+const USERS_VERSION = 4;
+const OLD_OPTICIAN_ACCOUNTS = ['khiggs', 'mamobi', 'ctan'];
 
 // ---------------------------------------------------------------------------
 // Password hashing (scrypt, built into Node)
@@ -129,7 +132,19 @@ function loadUsers() {
       users.set('optician', newAccount(SEED_ACCOUNTS.find((a) => a.username === 'optician')));
       created.push('optician');
     }
-  } else if (version < USERS_VERSION) {
+  }
+  if (version === 2 || version === 3) {
+    // 3 -> 4: ssingh back, with the Optician and Checkout flags (password kept if she still has an account).
+    const seed = SEED_ACCOUNTS.find((a) => a.username === 'ssingh');
+    const u = users.get('ssingh');
+    if (u) {
+      u.roles = [...new Set([...(u.roles || []), ...seed.roles])];
+    } else {
+      users.set('ssingh', newAccount(seed));
+      created.push('ssingh');
+    }
+  }
+  if (version < 2) {
     // Upgrade from version 1 (or first start): match the starting list, keep passwords.
     const listed = new Set(SEED_ACCOUNTS.map((a) => a.username));
     for (const name of [...users.keys()]) {
