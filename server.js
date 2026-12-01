@@ -1104,13 +1104,17 @@ async function handleApi(req, res, pathname) {
       const body = await readJson(req);
       const D = CATALOGUE.desk;
       const option = D.options.some((o) => o.id === body.option) ? body.option : null;
+      const flags = D.flags.filter((f) => Array.isArray(body.flags) && body.flags.includes(f.id)).map((f) => f.id);
       const note = cleanText(body.note, D.noteMax);
-      if (!option && !note) return sendJson(res, 400, { error: 'Choose an insurance option or write a note.' });
+      if (!option && !flags.length && !note) return sendJson(res, 400, { error: 'Choose an option or write a note.' });
       const isNew = !patient.desk;
-      patient.desk = { option, note, sentBy: user.displayName, sentAt: isNew ? Date.now() : patient.desk.sentAt, updatedAt: Date.now() };
+      patient.desk = { option, flags, note, sentBy: user.displayName, sentAt: isNew ? Date.now() : patient.desk.sentAt, updatedAt: Date.now() };
       audit.log(isNew ? 'desk.sent' : 'desk.changed', {
         user: user.username, ip, patient: patient.id,
-        details: { option: option ? D.options.find((o) => o.id === option).label : null, note: !!note },
+        details: {
+          option: option ? D.options.find((o) => o.id === option).label : null,
+          flags: flags.map((id) => D.flags.find((f) => f.id === id).label), note: !!note,
+        },
       });
       broadcast();
       return sendJson(res, 200, { ok: true });

@@ -519,6 +519,15 @@
     }));
   }
 
+  /** A checkout-desk message's choices as labels: ["Insurance is still the same", "Ready for drops"]. */
+  function deskLabels(d) {
+    const D = CATALOGUE.desk;
+    return [
+      ...(d.option ? [(D.options.find((o) => o.id === d.option) || { label: d.option }).label] : []),
+      ...(d.flags || []).map((id) => (D.flags.find((f) => f.id === id) || { label: id }).label),
+    ];
+  }
+
   function metaLine(step) {
     const text = [step.next ? `Then → ${step.next}` : '', step.doctor || ''].filter(Boolean).join(' · ');
     return el('div', { class: 'patient-meta', textContent: text });
@@ -895,6 +904,6 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };
 })();

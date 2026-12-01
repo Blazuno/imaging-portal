@@ -851,6 +851,7 @@ button.followup-none:disabled { opacity: 0.45; cursor: default; }
 @keyframes roster-flash { 0%, 40% { background: #fff4d6; border-color: #f0c75e; } 100% { background: #fff; } }
 @media (max-width: 760px) { .roster-row { grid-template-columns: 1fr; } .roster-actions { justify-content: flex-start; } }
 .desk-options { display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; margin-bottom: 0.6rem; }
+.desk-flags { display: flex; flex-wrap: wrap; gap: 0.45rem; padding-top: 0.6rem; margin-bottom: 0.6rem; border-top: 1px dashed var(--border); }
 #desk-form .actions .spacer { flex: 1; }
 
 /* Checkout page: checkout-desk messages */

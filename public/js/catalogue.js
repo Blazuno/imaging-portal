@@ -127,6 +127,10 @@
         { id: 'insurance-add', label: 'Has insurance that needs to be added to file' },
         { id: 'out-of-pocket', label: 'Paying out of pocket' },
       ],
+      // Tick boxes that can go with any of the above.
+      flags: [
+        { id: 'ready-for-drops', label: 'Ready for drops' },
+      ],
       noteMax: 300,
     },
     // Where the patient is right now (required when a doctor sends a request).

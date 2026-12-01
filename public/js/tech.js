@@ -345,6 +345,11 @@
     $('desk-options').append(el('label', { class: 'pill' },
       el('input', { type: 'radio', name: 'option', value: o.id }), el('span', { textContent: o.label })));
   }
+  // Tick boxes that go with any choice (e.g. Ready for drops).
+  const flagsWrap = el('div', { class: 'desk-flags' }, ...DESK.flags.map((f) => el('label', { class: 'pill' },
+    el('input', { type: 'checkbox', name: 'flag', value: f.id }), el('span', { textContent: f.label }))));
+  $('desk-options').after(flagsWrap);
+  flagsWrap.addEventListener('change', () => { $('desk-error').textContent = ''; });
   // A chosen option can be clicked again to clear it (just a note, then).
   $('desk-options').addEventListener('click', (e) => {
     const radio = e.target.closest('label')?.querySelector('input');
@@ -358,6 +363,7 @@
   function fillDesk(p) {
     const form = $('desk-form');
     form.querySelectorAll('input[name="option"]').forEach((r) => { r.checked = !!p.desk && r.value === p.desk.option; r.dataset.was = r.checked ? 'on' : ''; });
+    form.querySelectorAll('input[name="flag"]').forEach((b) => { b.checked = !!p.desk && (p.desk.flags || []).includes(b.value); });
     form.note.value = p.desk ? p.desk.note : '';
     $('desk-submit').textContent = p.desk ? 'Update message' : 'Send to checkout desk';
     $('desk-remove').hidden = !p.desk;
@@ -377,10 +383,11 @@
     if (!p) return;
     const form = $('desk-form');
     const option = form.querySelector('input[name="option"]:checked')?.value || null;
+    const flags = [...form.querySelectorAll('input[name="flag"]:checked')].map((b) => b.value);
     const note = form.note.value.trim();
-    if (!option && !note) { $('desk-error').textContent = 'Choose an insurance option or write a note.'; return; }
+    if (!option && !flags.length && !note) { $('desk-error').textContent = 'Choose an option or write a note.'; return; }
     try {
-      await MEC.api('PUT', `/api/patients/${p.id}/desk`, { option, note });
+      await MEC.api('PUT', `/api/patients/${p.id}/desk`, { option, flags, note });
       done(`Message for ${p.name} sent to the checkout desk.`);
     } catch (err) {
       $('desk-error').textContent = err.message;

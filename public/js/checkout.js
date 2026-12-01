@@ -43,7 +43,6 @@
   }
 
   /** Messages for the checkout desk (e.g. insurance), from co-op. Not a queue step. */
-  const DESK = window.CATALOGUE.desk;
   const sinceText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   function renderDesk() {
     const msgs = patients.filter((p) => p.desk).sort((a, b) => a.desk.sentAt - b.desk.sentAt);
@@ -58,7 +57,7 @@
       return el('li', { class: 'desk-card', dataset: { id: p.id } },
         el('div', { class: 'desk-top' }, el('strong', { textContent: p.name }),
           p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null),
-        d.option ? el('div', { class: 'desk-option', textContent: DESK.options.find((o) => o.id === d.option).label }) : null,
+        ...MEC.deskLabels(d).map((label) => el('div', { class: 'desk-option', textContent: label })),
         d.note ? el('div', { class: 'desk-note', textContent: d.note }) : null,
         el('div', { class: 'desk-foot' }, el('span', { class: 'patient-meta', textContent: `${d.sentBy} · ${sinceText(d.sentAt)}` }), doneBtn));
     }));
@@ -74,7 +73,7 @@
       seenDesk.set(p.id, p.desk.updatedAt);
       if (firstDesk || known === p.desk.updatedAt) continue;
       const d = p.desk;
-      MEC.alertUser(`Checkout desk: ${p.name}`, [d.option ? DESK.options.find((o) => o.id === d.option).label : '', d.note].filter(Boolean).join(' · '), {
+      MEC.alertUser(`Checkout desk: ${p.name}`, [...MEC.deskLabels(d), d.note].filter(Boolean).join(' · '), {
         tag: `desk-${p.id}`, onClick: () => document.querySelector(`.desk-card[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' }),
       });
     }
