@@ -352,10 +352,23 @@
       type: 'text', class: 'followup-other', name: `checkout:${item.id}:other:${key}`,
       maxLength: F.otherMax, placeholder, disabled: true, hidden: true,
     });
+    // "None (no follow-up)" is a button above the dropdown; it's stored as when: 'none'
+    // (a hidden option), and greys out the dropdown and the reasons.
+    const buttons = F.when.filter((w) => w.button);
     const when = el('select', { name: `checkout:${item.id}:when`, class: 'checkout-select', disabled: true },
-      el('option', { value: '', textContent: 'When…' }), ...F.when.map((w) => el('option', { value: w.id, textContent: w.label })));
+      el('option', { value: '', textContent: 'When…' }),
+      ...F.when.map((w) => el('option', { value: w.id, textContent: w.label, hidden: !!w.button })));
     const whenOther = otherBox('when', 'Describe when');
     when.addEventListener('change', updateFollowupOther);
+    const whenButtons = buttons.map((w) => {
+      const b = el('button', { type: 'button', class: 'followup-none', dataset: { value: w.id }, textContent: w.label, disabled: true });
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        when.value = when.value === w.id ? '' : w.id;
+        updateFollowupOther();
+      });
+      return b;
+    });
     const group = (title, key, opts, placeholder) => el('div', { class: 'followup-group' },
       el('span', { class: 'followup-title', textContent: title }),
       el('div', { class: 'pill-row small' }, ...opts.map((o) => {
@@ -365,7 +378,8 @@
       })),
       otherBox(key, placeholder));
     return el('div', { class: 'followup' },
-      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }), when, whenOther),
+      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }),
+        el('div', { class: 'followup-when' }, ...whenButtons, el('div', { class: 'followup-when-row' }, when, whenOther))),
       group('Reason', 'reasons', F.reasons, 'Describe the reason'),
       group('Paperwork', 'paperwork', F.paperwork, 'Describe the paperwork'));
   }
@@ -374,6 +388,21 @@
   function updateFollowupOther() {
     const form = $('checkout-form');
     const on = form['checkout:followup'].checked;
+    // "None (no follow-up)": the button shows pressed; the dropdown and the
+    // reasons don't apply (paperwork still can, e.g. Release Rx).
+    const select = form['checkout:followup:when'];
+    const none = F.when.some((w) => w.button && w.id === select.value);
+    form.querySelectorAll('.followup-none').forEach((b) => {
+      const pressed = b.dataset.value === select.value;
+      b.disabled = !on;
+      b.classList.toggle('pressed', pressed);
+      b.setAttribute('aria-pressed', String(pressed));
+    });
+    select.disabled = !on || none;
+    form.querySelectorAll('input[name="checkout:followup:reasons"]').forEach((r) => {
+      if (none) r.checked = false;
+      r.disabled = !on || none;
+    });
     const chosen = {
       when: form['checkout:followup:when'].value === 'other',
       reasons: !!form.querySelector('input[name="checkout:followup:reasons"][value="other"]:checked'),

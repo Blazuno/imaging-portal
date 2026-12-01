@@ -90,8 +90,9 @@
           { id: '1y', label: '1 year' },
           { id: '18m', label: '18 months' },
           { id: '2y', label: '2 years' },
-          // `text`: how it reads on the checkout card
-          { id: 'none', label: 'None', text: 'No follow-up' },
+          // `button`: shown as a button above the dropdown, not in it.
+          // `text`: how it reads on the checkout card.
+          { id: 'none', label: 'None (no follow-up)', text: 'No follow-up', button: true },
           { id: 'other', label: 'Other' },
         ],
         reasons: [
@@ -124,6 +125,7 @@
       options: [
         { id: 'insurance-same', label: 'Insurance is still the same' },
         { id: 'insurance-add', label: 'Has insurance that needs to be added to file' },
+        { id: 'out-of-pocket', label: 'Paying out of pocket' },
       ],
       noteMax: 300,
     },

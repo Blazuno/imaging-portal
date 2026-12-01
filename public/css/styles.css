@@ -780,6 +780,14 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .followup-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .followup { display: flex; flex-direction: column; gap: 0.45rem; }
 .followup-group { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.followup-when { display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+.followup-when-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+button.followup-none {
+  background: #fff; color: var(--mec-navy); border: 1px solid var(--border); border-radius: 999px;
+  padding: 0.2rem 0.8rem; font-size: 0.85rem; font-weight: 600;
+}
+button.followup-none.pressed { background: var(--mec-navy); border-color: var(--mec-navy); color: #fff; }
+button.followup-none:disabled { opacity: 0.45; cursor: default; }
 .followup-title { flex: 0 0 5.5rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .followup .checkout-select { flex: 0 0 200px; }
 .followup-other { flex: 1 1 200px; min-width: 160px; max-width: 320px; padding: 0.2rem 0.45rem; }
