@@ -80,6 +80,10 @@
       n.hidden = !n.dataset.role.split(' ').some((r) => user.roles.includes(r));
     });
     setupQueueSwitch(user);
+    // Remember this page (per browser tab) for the Owner page's "← Back".
+    if (!/^\/(admin|settings|login)/.test(location.pathname)) {
+      try { sessionStorage.setItem('mec-last-page', location.pathname); } catch { /* ignore */ }
+    }
     return user;
   }
 
@@ -159,12 +163,15 @@
       + 'click the reload arrow on "Milton Eye Care Portal Connector", then refresh the eVisionCare tab.';
   }
 
+  let lastData = {};
+
   function connect(onSnapshot) {
     const conn = $('connection');
     const source = new EventSource('/api/events');
     source.onopen = () => { conn.textContent = 'Live'; conn.className = 'conn conn-on'; };
     source.onmessage = (e) => {
       const data = JSON.parse(e.data);
+      lastData = data; // queues read the doctor list and "sent today" from here
       showExtensionWarning(data.extensionWarning);
       onSnapshot(data);
       updateQueueSwitch(data);
@@ -664,6 +671,64 @@
 
     const hasMachine = (p, id) => !machineTabs || id === 'all' || p.order.sections.some((s) => s.id === id);
 
+    // ---- Doctor filter (every queue): All doctors / one doctor / No doctor. Remembered per computer.
+    const NO_DOC = '__none__';
+    let doctor = store(`${opts.storageKey}-doctor`) || 'all';
+    const doctorSelect = el('select', { class: 'queue-doctor', 'aria-label': 'Show patients of' });
+    doctorSelect.addEventListener('change', () => {
+      doctor = doctorSelect.value;
+      store(`${opts.storageKey}-doctor`, doctor);
+      render();
+      listEl.scrollTo({ left: 0, top: 0 });
+    });
+    const topEl = opts.root.querySelector('.queue-top');
+    const hintEl = topEl && topEl.querySelector('.queue-hint');
+    const filterEl = el('label', { class: 'queue-filter' }, el('span', { textContent: 'Doctor' }), doctorSelect);
+    if (topEl) (hintEl ? hintEl.before(filterEl) : topEl.append(filterEl));
+    const hasDoctor = (p) => doctor === 'all' || (doctor === NO_DOC ? !p.doctorName : p.doctorName === doctor);
+    let doctorKey = '';
+    function updateDoctorOptions(patients) {
+      const names = new Set((lastData.doctors || []).map((d) => d.name));
+      for (const p of patients) if (p.doctorName) names.add(p.doctorName);
+      const list = [...names].sort((a, b) => a.localeCompare(b));
+      const key = list.join('|');
+      if (key === doctorKey) { doctorSelect.value = doctor; return; }
+      doctorKey = key;
+      doctorSelect.replaceChildren(el('option', { value: 'all', textContent: 'All doctors' }),
+        ...list.map((n) => el('option', { value: n, textContent: n })),
+        el('option', { value: NO_DOC, textContent: 'No doctor' }));
+      doctorSelect.value = doctor;
+      if (doctorSelect.value !== doctor) { // that doctor isn't on the list any more
+        doctor = 'all';
+        doctorSelect.value = 'all';
+      }
+    }
+
+    // ---- Sent today: who has finished this step, when, and where they went next.
+    const sentKey = `${opts.storageKey}-sent`;
+    const sentToggle = el('input', { type: 'checkbox' });
+    sentToggle.checked = store(sentKey) === 'on';
+    const sentLabel = el('span', { textContent: 'Show sent' });
+    const sentList = el('ul', { class: 'sent-strip' });
+    const sentWrap = el('div', { class: 'queue-sent' },
+      el('label', { class: 'sent-toggle queue-sent-toggle' }, sentToggle, sentLabel), sentList);
+    sentToggle.addEventListener('change', () => { store(sentKey, sentToggle.checked ? 'on' : 'off'); renderSent(); });
+    (opts.root.querySelector('.queue-empty') || listEl).after(sentWrap);
+    const timeText = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    function renderSent() {
+      const all = ((lastData.sent || {})[field] || [])
+        .filter((d) => (doctor === 'all' || (doctor === NO_DOC ? !d.doctorName : d.doctorName === doctor))
+          && (!machineTabs || machine === 'all' || (d.machines || []).includes(machine)));
+      sentLabel.textContent = `Show sent today (${all.length})`;
+      sentList.hidden = !sentToggle.checked;
+      sentList.replaceChildren(...all.map((d) => el('li', { class: 'sent-item' },
+        el('span', { class: 'sent-time', textContent: timeText(d.at) }),
+        el('strong', { textContent: d.name }),
+        el('span', { class: 'sent-next', textContent: `→ ${d.next}` }),
+        el('span', { class: 'sent-meta', textContent: [d.by ? `by ${d.by}` : '', d.doctorName].filter(Boolean).join(' · ') }))));
+      if (sentToggle.checked && !all.length) sentList.append(el('li', { class: 'sent-none', textContent: 'No one yet today.' }));
+    }
+
     // ---- Scroll arrows (row layout only)
     function updateArrows() {
       if (!isRow || !prevBtn) return;
@@ -722,7 +787,8 @@
     function render() {
       if (dragId) return; // redrawn on dragend
       const patients = opts.getPatients();
-      const fullQueue = queueOrder(patients, field);
+      updateDoctorOptions(patients);
+      const fullQueue = queueOrder(patients, field).filter(hasDoctor);
 
       for (const tab of tabsEl ? tabsEl.children : []) {
         const id = tab.dataset.machine;
@@ -740,6 +806,10 @@
       emptyEl.textContent = opts.emptyText || (machine === 'all'
         ? 'No one is waiting for imaging.'
         : `No one is waiting for ${sectionById[machine].title}.`);
+      if (doctor !== 'all') {
+        emptyEl.textContent = emptyEl.textContent.replace(/\.$/, '') + (doctor === NO_DOC ? ' (patients with no doctor).' : ` from ${doctor}.`);
+      }
+      renderSent();
 
       const selectedId = opts.getSelectedId ? opts.getSelectedId() : null;
       for (const p of queue) {

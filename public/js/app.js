@@ -617,10 +617,11 @@
     const isSent = (p) => !!(p.order || p.optical || p.checkout) && !p.hold;
     const sent = mine.filter(isSent);
     const showSent = $('show-sent').checked;
+    const searching = !!$('patient-search').value.trim();
     $('show-sent-label').textContent = `Show sent patients (${sent.length})`;
     for (const p of mine) {
       if (!matchesSearch(p)) continue;
-      if (isSent(p) && !showSent) continue;
+      if (isSent(p) && !showSent && !searching) continue; // searching also finds sent patients
       const status = p.order?.status;
       const item = el('li', {
         class: `patient ${p.id === state.selectedId ? 'active' : ''} ${status ? `status-${status}` : ''}`,
@@ -656,7 +657,7 @@
     if (waiting && !list.children.length) {
       list.append(el('li', { class: 'empty', textContent: 'No patients match your search.' }));
     }
-    $('sent-section').hidden = !showSent || !sentList.children.length;
+    $('sent-section').hidden = (!showSent && !searching) || !sentList.children.length;
 
     queueView.render();
     opticalView.render();

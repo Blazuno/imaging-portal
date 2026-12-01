@@ -170,7 +170,7 @@ const BLOCK_AFTER_WIPE_MS = 12 * 3600 * 1000;
 function persistNow() {
   saveTimer = null;
   try {
-    store.save({ v: 1, savedAt: Date.now(), nextPosition, blockedRefs, patients: [...patients.values()] });
+    store.save({ v: 1, savedAt: Date.now(), nextPosition, blockedRefs, patients: [...patients.values()], doneLog });
   } catch (err) {
     console.error('Could not save the patient list:', err.message);
   }
@@ -187,6 +187,7 @@ function wipePatients(reason, username = 'system') {
   const until = Date.now() + BLOCK_AFTER_WIPE_MS;
   for (const p of patients.values()) if (!p.manual) blockedRefs[store.refHash(p.ref)] = until;
   patients.clear();
+  doneLog = [];
   // End of the day: everyone shows as offline until they tick their name again.
   if (onDuty.size) { onDuty.clear(); saveOnDuty(); }
   settings.nextWipeAt = store.nextDaily(settings.wipeTime);
@@ -208,6 +209,7 @@ function restorePatients() {
     nextPosition = Math.max(nextPosition, saved.nextPosition || 1);
     blockedRefs = Object.fromEntries(Object.entries(saved.blockedRefs || {}).filter(([, t]) => t > Date.now()));
     for (const p of saved.patients || []) patients.set(p.id, p);
+    doneLog = Array.isArray(saved.doneLog) ? saved.doneLog : [];
   }
   if (Date.now() >= settings.nextWipeAt) {
     wipePatients('missed');
@@ -280,9 +282,28 @@ function saveOnDuty() {
  * - checkout:  the checkout queue, plus patients still in imaging who are
  *              coming to checkout next
  */
+// ---- Sent today: every completed queue step (imaging, optical, checkout),
+// newest first, so each queue can show who has already been through it.
+// Saved with the patient list and cleared at the daily wipe.
+let doneLog = [];
+const DONE_MAX = 400;
+
+/** The patient's doctor as shown in the portal ("Dr. Khan"), or '' if none. */
+function doctorNameOf(p) {
+  const d = p.doctorUsername && p.doctorUsername !== NO_DOCTOR ? auth.accountsWithRole('doctor').find((x) => x.username === p.doctorUsername) : null;
+  return d ? d.displayName : '';
+}
+
+/** The "sent today" entries this user may see, by queue. */
+function sentFor(user) {
+  const kinds = hasRole(user, 'doctor') ? FLOW : FLOW.filter((f) => hasRole(user, KINDS[f].staff));
+  return Object.fromEntries(kinds.map((k) => [k, doneLog.filter((d) => d.kind === k)]));
+}
+
 function snapshotFor(user) {
   const all = [...patients.values()];
   const extras = {
+    sent: sentFor(user),
     opticians: opticianStatus(),
     products: productDb.products,
     samples: productDb.samples,
@@ -296,6 +317,7 @@ function snapshotFor(user) {
         id: p.id,
         name: p.name,
         location: p.location,
+        doctorName: doctorNameOf(p),
         addedAt: p.addedAt,
         order: withNext(p, 'order'),
         optical: withNext(p, 'optical'),
@@ -313,7 +335,7 @@ function snapshotFor(user) {
   // Staff: build each patient from the parts this account's flags allow.
   const seen = new Map();
   const add = (p, part) => {
-    const row = seen.get(p.id) || { id: p.id, name: p.name, location: p.location };
+    const row = seen.get(p.id) || { id: p.id, name: p.name, location: p.location, doctorName: doctorNameOf(p) };
     Object.assign(row, part);
     seen.set(p.id, row);
   };
@@ -1115,6 +1137,14 @@ async function handleApi(req, res, pathname) {
     audit.log(`${what}.completed`, {
       user: user.username, ip, patient: patient.id, details: request.destination ? { destination: request.destination } : null,
     });
+    // "Sent today" for this queue: who, when, by whom, and where they went next.
+    doneLog.unshift({
+      kind, id: patient.id, name: patient.name, at: Date.now(),
+      by: request.ackName || user.displayName, next: flowNext(patient, field) || 'Done',
+      doctorName: doctorNameOf(patient), location: patient.location || null,
+      machines: kind === 'order' ? request.sections.map((sec) => sec.id) : undefined,
+    });
+    if (doneLog.length > DONE_MAX) doneLog.length = DONE_MAX;
     patient[field] = null;
     const afterImaging = kind === 'order' && DESTINATIONS.includes(patient.after) ? patient.after : null;
     if (afterImaging === 'waiting-room') patient.location = 'waiting-room';

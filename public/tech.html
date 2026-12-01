@@ -61,8 +61,14 @@
                 <button type="button" id="quick-open" class="quick-open small">+ New patient</button>
             </div>
             <input id="roster-search" class="patient-search" type="search" placeholder="Search patients" autocomplete="off">
+            <label class="sent-toggle"><input type="checkbox" id="show-sent">
+                <span id="show-sent-label">Show sent patients</span></label>
             <p id="quick-done" class="quick-done" role="status"></p>
             <ul id="roster-list" class="patient-list"></ul>
+            <div id="sent-section" class="sent-section" hidden>
+                <h3>Sent to a queue or the desk</h3>
+                <ul id="sent-list" class="patient-list"></ul>
+            </div>
         </aside>
 
         <!-- RIGHT: what co-op can do for the selected patient -->

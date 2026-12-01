@@ -236,24 +236,41 @@
     return badges;
   }
 
+  // Like the doctor's list: patients with something open (a queue step or a
+  // desk message) move to "Sent", shown with the toggle (or when searching).
+  const isSent = (p) => Object.values(p.steps || {}).some(Boolean) || !!p.desk;
+  $('show-sent').checked = MEC.store('mec-coop-show-sent') === 'on';
+  $('show-sent').addEventListener('change', () => { MEC.store('mec-coop-show-sent', $('show-sent').checked ? 'on' : 'off'); renderRoster(); });
+
   function renderRoster() {
     const q = $('roster-search').value.trim().toLowerCase();
     const listed = patients.filter((p) => p.listed).sort((a, b) => orderKey(a) - orderKey(b) || a.addedAt - b.addedAt);
     $('roster-count').textContent = `(${listed.length})`;
-    const shown = listed.filter((p) => !q || p.name.toLowerCase().includes(q));
-    $('roster-list').replaceChildren(...shown.map((p) => {
-      const item = el('li', { class: `patient ${p.id === selectedId ? 'active' : ''}`, dataset: { id: p.id } },
+    const sent = listed.filter(isSent);
+    $('show-sent-label').textContent = `Show sent patients (${sent.length})`;
+    const showSent = $('show-sent').checked || !!q;
+    const matches = listed.filter((p) => !q || p.name.toLowerCase().includes(q));
+    const shown = matches.filter((p) => !isSent(p));
+    const shownSent = showSent ? matches.filter(isSent) : [];
+    const item = (p) => {
+      const li = el('li', { class: `patient ${p.id === selectedId ? 'active' : ''}`, dataset: { id: p.id } },
         el('div', { class: 'patient-head' },
           el('strong', { textContent: p.name },
             p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually' }) : null),
           el('span', { class: 'badges' }, ...stepBadges(p))),
         el('div', { class: 'roster-meta' }, p.doctorName || (p.manual ? 'No doctor' : ''),
           p.location ? el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] }) : null));
-      item.addEventListener('click', () => selectPatient(p.id));
-      return item;
-    }));
+      li.addEventListener('click', () => selectPatient(p.id));
+      return li;
+    };
+    $('roster-list').replaceChildren(...shown.map(item));
+    $('sent-list').replaceChildren(...shownSent.map(item));
+    $('sent-section').hidden = !shownSent.length;
     if (!shown.length) {
-      $('roster-list').append(el('li', { class: 'empty', textContent: listed.length ? 'No patients match your search.' : 'No patients yet today.' }));
+      const text = !listed.length ? 'No patients yet today.'
+        : q ? (shownSent.length ? 'Only sent patients match (below).' : 'No patients match your search.')
+          : 'Everyone has been sent somewhere.';
+      $('roster-list').append(el('li', { class: 'empty', textContent: text }));
     }
   }
   $('roster-search').addEventListener('input', renderRoster);
@@ -377,7 +394,7 @@
     const find = () => {
       if (!patients.some((p) => p.id === id)) { if (tries++ < 20) setTimeout(find, 100); return; }
       selectPatient(id);
-      const row = document.querySelector(`#roster-list .patient[data-id="${id}"]`);
+      const row = document.querySelector(`.left-side .patient[data-id="${id}"]`);
       if (row) {
         row.scrollIntoView({ block: 'center', behavior: 'smooth' });
         row.classList.add('flash');

@@ -165,6 +165,7 @@ Owners see **Owner →** in the header. It has three tabs:
 - **Accounts:** see *Accounts and logins* above.
 - **Opticians:** the optician first names, used for the "working today" tick boxes and the "who is handling" choice (see *Opticians* above).
 - **Patient list:** when the day's patient list is wiped.
+- **← Back to …:** top left, returns to the page you came from (e.g. the imaging room), or the doctor view if you opened Owner directly.
   - **Saved until the wipe:** the list (patients, tickets and queue order) is saved on the host computer, encrypted, so it comes back if the portal crashes or is restarted. Logins aren't saved, so everyone signs in again after a restart.
   - **Wipe every day at:** the time of the daily wipe (default 11:00 PM). Every patient and open request is cleared, for everyone.
   - **Next wipe:** a date and time for just the next wipe, e.g. a late clinic. After it, wipes go back to the daily time. It must be within 31 days.
@@ -236,11 +237,23 @@ The server reconciles the list each time: new patients are added and existing on
   - **All patients (left):** every patient on today's list (all doctors, in eVisionCare order), with a search box and a count. Each shows the doctor, the location, and where the patient is in their ticket (e.g. "Imaging: waiting", "Optical: later in ticket"). It doesn't show what was requested. Click a patient, or their card in the queue, to open them on the right, which has two tabs:
     - **Dispensary:** the same choices as before: Order glasses, Pickup (Glasses and/or Lens), Repair, or Other (with a note, which is required). The patient joins the optical queue, with "Sent by Co-op (Imaging)" on the card. If they're still in the imaging queue, they go to dispensary after imaging, as part of their ticket. A patient who already has an optical request can't be sent again; the tab says so.
     - **Checkout desk:** a message for the checkout desk. It doesn't put the patient in the checkout queue. Choose **Insurance is still the same** or **Has insurance that needs to be added to file** (click a choice again to clear it), and/or write a note. The checkout page shows it under **Checkout desk** with a notification and chime, and the desk presses **Done** when it's dealt with. Co-op can edit or remove the message until then. A patient with an open desk message stays on the list even after eVisionCare drops them.
+  - **Show sent patients (n):** like the doctor's list, patients already in a queue (or with a checkout-desk message) move to a **Sent to a queue or the desk** section, shown with this toggle. Searching always finds them.
   - **+ New patient** (above the list): adds a patient by hand, e.g. a walk-in, or when the eVisionCare extension is down. It adds them to **All patients** and opens them, ready to send to dispensary or the checkout desk.
     - **Names:** first and last name, shown in full.
     - **Seeing doctor (optional):** puts the patient in that doctor's list, tagged **"Added manually"**, so the doctor can send imaging, optical or checkout requests as usual.
     - **How long they stay:** a patient with no doctor is removed once their dispensary visit (and any desk message) is done. A patient with a doctor stays in that doctor's list for the day, even while the extension is sending updates. They're cleared at the daily wipe (see Owner page), or the doctor can remove them sooner with the **×** next to their name, once nothing is open for them.
 - **Imaging room details:** Shows the full queue in large cards. **Start** takes the patient (they show as "NOW / In imaging" everywhere), and **Complete → next step** (Optician, Checkout, Waiting room or See after) finishes them. The browser tab title shows how many are waiting.
+
+**Every queue** (imaging, optical and checkout, on every page including the doctor page's two queues) also has:
+
+- **Doctor filter:** All doctors, one doctor, or **No doctor** (e.g. walk-ins). The machine tabs' counts and the "sent" list follow it. Reordering while filtered only moves that doctor's patients among themselves, like the machine tabs. Each computer remembers its choice.
+- **Show sent today (n):** who has finished that step today, newest first, with:
+  - the time;
+  - where they went next (e.g. "→ Optician", "→ Waiting room", "→ Done");
+  - who handled them;
+  - their doctor.
+
+  The list follows the doctor filter and machine tab. It survives a restart and is cleared at the daily wipe. Staff see the sent list for their own queues; doctors see all three.
 
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 

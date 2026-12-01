@@ -78,6 +78,26 @@ input:disabled, select:disabled { opacity: 0.45; }
 .brand { display: flex; align-items: center; gap: 0.75rem; }
 .logo { height: 48px; width: auto; }
 .topbar h1 { font-size: 1.3rem; color: var(--mec-navy); letter-spacing: 0.02em; }
+.back-link {
+  display: inline-flex; align-items: center; padding: 0.4rem 0.9rem; border-radius: 999px; margin-right: 0.25rem;
+  background: #eceef6; color: var(--mec-navy); font-weight: 700; text-decoration: none; white-space: nowrap;
+}
+.back-link:hover { background: var(--mec-navy); color: #fff; }
+
+/* Every queue: doctor filter + "sent today" */
+.queue-filter { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 700; color: var(--mec-sky); text-transform: uppercase; letter-spacing: 0.05em; }
+.queue-filter select { font-size: 0.85rem; padding: 0.2rem 0.4rem; text-transform: none; letter-spacing: 0; max-width: 200px; }
+.queue-sent { margin-top: 0.5rem; }
+.queue-sent .queue-sent-toggle { margin: 0; color: #dfe9f7; font-size: 0.85rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+.sent-strip { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; max-height: 9.5rem; overflow-y: auto; }
+.sent-item {
+  display: inline-flex; align-items: baseline; gap: 0.45rem; background: rgba(255, 255, 255, 0.1); color: #fff;
+  border-radius: 6px; padding: 0.3rem 0.6rem; font-size: 0.85rem;
+}
+.sent-time { color: var(--mec-sky); font-variant-numeric: tabular-nums; }
+.sent-next { color: #b9f3cf; font-weight: 600; }
+.sent-meta { color: var(--mec-sky); font-size: 0.78rem; }
+.sent-none { color: var(--mec-sky); font-style: italic; font-size: 0.85rem; }
 
 /* Queue switcher (staff with more than one queue page, e.g. Optician + Checkout) */
 .queue-switch { display: inline-flex; background: #eceef6; border-radius: 999px; padding: 0.25rem; gap: 0.25rem; }

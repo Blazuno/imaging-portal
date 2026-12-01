@@ -201,8 +201,24 @@
   });
 
   buildFlagBoxes();
+  // "← Back": to the portal page you came from (doctor, imaging, optical,
+  // checkout...), or your own home page if you opened Owner directly.
+  function setupBack(user) {
+    let target = null;
+    try { target = sessionStorage.getItem('mec-last-page'); } catch { /* ignore */ }
+    // Only pages this account can open.
+    const allowed = { '/': 'doctor', '/tech': 'tech', '/optical': 'optician', '/checkout': 'checkout' };
+    if (target && !(user.roles.includes(allowed[target]) || user.roles.includes('doctor'))) target = null;
+    const home = user.home && user.home !== '/admin' ? user.home : (user.roles.includes('doctor') ? '/' : '/settings');
+    const link = $('back-link');
+    link.href = target || home;
+    const names = { '/': 'Doctor view', '/tech': 'Imaging room', '/optical': 'Optical', '/checkout': 'Checkout', '/settings': 'Settings' };
+    link.textContent = `← Back to ${names[(target || home).split('?')[0]] || 'the portal'}`;
+  }
+
   MEC.initHeader().then((user) => {
     me = user;
+    setupBack(user);
     MEC.connect((data) => renderLists(data));
   }).catch(() => { /* api() redirects to login */ });
 })();
