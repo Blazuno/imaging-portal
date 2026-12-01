@@ -21,8 +21,24 @@
     },
   });
 
+  // Optical queue (next to the imaging queue, like the doctor page): to view.
+  // Clicking a card opens that patient's Dispensary tab.
+  const opticalView = MEC.createQueue({
+    root: $('optical-bar'),
+    layout: 'row',
+    field: 'optical',
+    readOnly: true,
+    storageKey: 'mec-coop-optical',
+    getPatients: () => patients,
+    getSelectedId: () => selectedId,
+    emptyText: 'No one is waiting for the optician.',
+    onSelect: (id) => { selectPatient(id); showFormTab('disp-form'); },
+    labels: { inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician') },
+  });
+
   function render() {
     queueView.render();
+    opticalView.render();
     const { waiting, inImaging } = MEC.queueCounts(patients);
     $('stat-queued').textContent = `${waiting} waiting`;
     $('stat-progress').textContent = `${inImaging} in imaging`;

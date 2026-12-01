@@ -37,12 +37,11 @@
         </div>
     </header>
 
+    <div class="queue-area">
     <section id="queue-bar" class="queue-bar" aria-label="Imaging queue">
         <div class="queue-top">
             <h2>Imaging queue</h2>
             <div class="queue-tabs" role="tablist" aria-label="Filter queue by machine"></div>
-            <div class="optician-strip"><span class="strip-title">Opticians</span>
-                <div id="opticians" class="opticians" aria-label="Opticians"></div></div>
             <span class="queue-hint">Drag a waiting patient (or use ◀ ▶) to change the order</span>
         </div>
         <div class="queue-scroller">
@@ -52,6 +51,20 @@
         </div>
         <p class="queue-empty empty">No one is waiting for imaging.</p>
     </section>
+
+    <section id="optical-bar" class="queue-bar optical-bar" aria-label="Optical queue">
+        <div class="queue-top">
+            <h2>Optical queue</h2>
+            <div id="opticians" class="opticians" aria-label="Opticians"></div>
+        </div>
+        <div class="queue-scroller">
+            <button type="button" class="queue-arrow prev" aria-label="Scroll optical queue left" hidden>‹</button>
+            <ol class="queue row"></ol>
+            <button type="button" class="queue-arrow next" aria-label="Scroll optical queue right" hidden>›<span class="more"></span></button>
+        </div>
+        <p class="queue-empty empty">No one is waiting for the optician.</p>
+    </section>
+    </div>
 
     <div class="split-container">
         <!-- LEFT: every patient on today's list -->

@@ -276,7 +276,7 @@ function saveOnDuty() {
  * What a given user is allowed to see (each flag gets only what it needs;
  * someone with several flags gets the combination):
  * - doctors:   their own patients, unassigned patients, and every queue
- * - co-op:     the imaging queue (no optical / checkout details)
+ * - co-op:     the imaging queue, the optical queue (to view), and every patient with where they are in their ticket
  * - optician:  the optical queue, plus patients still in imaging who are
  *              coming to the optician next (no imaging test details)
  * - checkout:  the checkout queue, plus patients still in imaging who are
@@ -296,7 +296,8 @@ function doctorNameOf(p) {
 
 /** The "sent today" entries this user may see, by queue. */
 function sentFor(user) {
-  const kinds = hasRole(user, 'doctor') ? FLOW : FLOW.filter((f) => hasRole(user, KINDS[f].staff));
+  const kinds = hasRole(user, 'doctor') ? FLOW
+    : FLOW.filter((f) => hasRole(user, KINDS[f].staff) || (f === 'optical' && hasRole(user, 'tech'))); // co-op views optical too
   return Object.fromEntries(kinds.map((k) => [k, doneLog.filter((d) => d.kind === k)]));
 }
 
@@ -356,6 +357,8 @@ function snapshotFor(user) {
         desk: p.desk || null,
       });
       if (p.order) add(p, { order: withNext(p, 'order') });
+      // ...and the optical queue (to view, like the doctor page)
+      if (p.optical) add(p, { optical: withNext(p, 'optical') });
     }
     if (hasRole(user, 'checkout') && p.desk) add(p, { desk: p.desk });
     if (hasRole(user, 'optician') && p.optical) {

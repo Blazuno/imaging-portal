@@ -130,6 +130,7 @@
       // Tick boxes that can go with any of the above.
       flags: [
         { id: 'ready-for-drops', label: 'Ready for drops' },
+        { id: 'book-appointment', label: 'Wants to book an appointment' },
       ],
       noteMax: 300,
     },

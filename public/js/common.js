@@ -837,7 +837,7 @@
 
         // Waiting patients can be dragged, or nudged with the arrow buttons.
         let mover = null;
-        if (status === 'queued') {
+        if (status === 'queued' && !opts.readOnly) {
           card.draggable = true;
           card.addEventListener('dragstart', (e) => {
             dragId = p.id;
@@ -872,6 +872,10 @@
         const body = { order: () => imagingBody(p, machine), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
         card.append(...body.filter(Boolean));
 
+        if (opts.readOnly) { // view only (e.g. co-op looking at the optical queue)
+          listEl.append(card);
+          continue;
+        }
         const actions = el('div', { class: 'patient-actions' });
         // labels.start: null = no Start step (checkout: just Complete)
         if (status === 'queued' && opts.labels.start) actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));

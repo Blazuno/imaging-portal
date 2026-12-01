@@ -54,6 +54,7 @@ button {
 }
 button.secondary { background: #fff; color: var(--accent); }
 button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.5; cursor: default; filter: none; }
 button.done { background: var(--mec-navy); border-color: var(--mec-navy); }
 button.small { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
 
