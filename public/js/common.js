@@ -586,7 +586,11 @@
     const F = CATALOGUE.checkout.followup;
     const other = item.other || {};
     // "Other" shows the custom text the doctor typed.
-    const name = (opts, id, key) => (id === 'other' && other[key] ? other[key] : (opts.find((o) => o.id === id) || { label: id }).label);
+    const name = (opts, id, key) => {
+      if (id === 'other' && other[key]) return other[key];
+      const o = opts.find((x) => x.id === id) || { label: id };
+      return o.text || o.label;
+    };
     const names = (opts, ids, key) => (ids || []).map((id) => name(opts, id, key));
     const when = item.when ? name(F.when, item.when, 'when') : '';
     const reasons = names(F.reasons, item.reasons, 'reasons').join(', ');

@@ -305,9 +305,9 @@ A few details:
 
   - **Retail product** and **Samples:** each has a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. **+ Add another product / sample** adds more dropdowns, so one ticket can include several; the × removes one. The same product picked twice is only listed once. A note can be used instead of a dropdown choice.
   - **Follow-up:**
-    - **When:** Next available, 1 week, 3 months, 6 months, 1 year, 18 months or 2 years.
-    - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2 or CL3. Tick any that apply.
-    - **Paperwork:** Release Rx, Release TPA prescription (pharmacy) or Patient consent release form. Tick any that apply.
+    - **When:** Next available, 1 week, 3 months, 6 months, 1 year, 18 months, 2 years, or **None** (no follow-up needed; the checkout card says "No follow-up").
+    - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2, CL3 or Myopia Management. Tick any that apply.
+    - **Paperwork:** Release Rx, Release TPA prescription (pharmacy), Patient consent release form, Email retinal imaging or Email myopia management info. Tick any that apply.
     - **Notes:** an "Additional notes here" box.
     - **Other:** each list (When, Reason, Paperwork) also has **Other**. Choosing it opens a box for the custom request, e.g. "2 weeks", which must be filled in. The checkout card shows that text in its place; the audit log just records "Other".
     - **Required:** any one of these is enough, so it can be used for paperwork only.

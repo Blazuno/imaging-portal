@@ -90,6 +90,8 @@
           { id: '1y', label: '1 year' },
           { id: '18m', label: '18 months' },
           { id: '2y', label: '2 years' },
+          // `text`: how it reads on the checkout card
+          { id: 'none', label: 'None', text: 'No follow-up' },
           { id: 'other', label: 'Other' },
         ],
         reasons: [
@@ -100,12 +102,15 @@
           { id: 'cl1', label: 'CL1' },
           { id: 'cl2', label: 'CL2' },
           { id: 'cl3', label: 'CL3' },
+          { id: 'myopia-management', label: 'Myopia Management' },
           { id: 'other', label: 'Other' },
         ],
         paperwork: [
           { id: 'release-rx', label: 'Release Rx' },
           { id: 'release-tpa', label: 'Release TPA prescription (pharmacy)' },
           { id: 'consent-release', label: 'Patient consent release form' },
+          { id: 'email-retinal-imaging', label: 'Email retinal imaging' },
+          { id: 'email-myopia-info', label: 'Email myopia management info' },
           { id: 'other', label: 'Other' },
         ],
         // Choosing "Other" in a group needs a short description of the custom request.
