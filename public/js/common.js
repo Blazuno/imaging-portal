@@ -79,7 +79,70 @@
     document.querySelectorAll('[data-role]').forEach((n) => {
       n.hidden = !n.dataset.role.split(' ').some((r) => user.roles.includes(r));
     });
+    setupQueueSwitch(user);
     return user;
+  }
+
+  // ---- Queue switcher: for staff with more than one queue page (e.g. Optician
+  // + Checkout). Big buttons at the top with live "waiting" counts; a new
+  // patient in the other queue lights its button up and alerts (click = go there).
+  const QUEUE_PAGES = [
+    { role: 'tech', path: '/tech', label: 'Imaging', field: 'order' },
+    { role: 'optician', path: '/optical', label: 'Optical', field: 'optical' },
+    { role: 'checkout', path: '/checkout', label: 'Checkout', field: 'checkout' },
+  ];
+  let queueSwitch = null; // { pages, buttons, seen: { field: Set }, first }
+
+  function setupQueueSwitch(user) {
+    if (user.roles.includes('doctor')) return; // doctors already have links to every page
+    const pages = QUEUE_PAGES.filter((q) => user.roles.includes(q.role));
+    if (pages.length < 2) return;
+    const here = pages.find((q) => q.path === location.pathname);
+    if (!here) return;
+    const buttons = {};
+    const nav = el('nav', { class: 'queue-switch', 'aria-label': 'Switch queue' }, ...pages.map((q) => {
+      const count = el('span', { class: 'qs-count', textContent: '0' });
+      const a = el('a', { href: q.path, class: `qs-item${q === here ? ' active' : ''}`, title: `${q.label} queue` },
+        el('span', { textContent: q.label }), count);
+      if (q === here) a.setAttribute('aria-current', 'page');
+      buttons[q.field] = { a, count, page: q };
+      return a;
+    }));
+    // In place of the page title, so it's the first thing seen.
+    const title = document.querySelector('.brand h1');
+    if (title) title.replaceWith(nav); else document.querySelector('.topbar').prepend(nav);
+    queueSwitch = { here, pages, buttons, seen: {}, first: true };
+  }
+
+  /** Live counts on the switcher; alerts for a new patient in the *other* queue(s). */
+  function updateQueueSwitch(data) {
+    if (!queueSwitch) return;
+    const patients = data.patients || [];
+    for (const q of queueSwitch.pages) {
+      const b = queueSwitch.buttons[q.field];
+      const waiting = patients.filter((p) => p[q.field] && p[q.field].status === 'queued');
+      const desk = q.field === 'checkout' ? patients.filter((p) => p.desk).length : 0;
+      const n = waiting.length + desk;
+      b.count.textContent = String(n);
+      b.a.classList.toggle('has-waiting', n > 0);
+      b.a.title = `${q.label}: ${waiting.length} waiting${desk ? `, ${desk} desk message${desk === 1 ? '' : 's'}` : ''}`;
+      // Alerts only for the other queue(s); this page already alerts for its own.
+      const ids = new Set([...waiting.map((p) => `${p.id}:${p[q.field].requestedAt}`), ...patients.filter((p) => q.field === 'checkout' && p.desk).map((p) => `desk:${p.id}:${p.desk.updatedAt}`)]);
+      const before = queueSwitch.seen[q.field] || new Set();
+      queueSwitch.seen[q.field] = ids;
+      if (queueSwitch.first || q === queueSwitch.here) continue;
+      for (const key of ids) {
+        if (before.has(key)) continue;
+        const p = patients.find((x) => key.includes(x.id));
+        if (!p) continue;
+        b.a.classList.remove('qs-new'); void b.a.offsetWidth; b.a.classList.add('qs-new');
+        const what = key.startsWith('desk:') ? 'Checkout desk message' : `New patient for ${q.label.toLowerCase()}`;
+        alertUser(`${what}: ${p.name}`, `Click to open the ${q.label} page.`, {
+          tag: `switch-${key}`, onClick: () => { location.href = q.path; },
+        });
+      }
+    }
+    queueSwitch.first = false;
   }
 
   /** Opens the live update stream and calls onSnapshot with every new state. */
@@ -104,6 +167,7 @@
       const data = JSON.parse(e.data);
       showExtensionWarning(data.extensionWarning);
       onSnapshot(data);
+      updateQueueSwitch(data);
     };
     source.onerror = () => {
       conn.textContent = 'Reconnecting…';

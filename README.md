@@ -116,6 +116,11 @@ Starting accounts, created the first time the server starts:
 
 **Upgrading:** the first time this version starts, it removes the old individual optician accounts (`khiggs`, `mamobi`, `ctan`) and creates the shared `optician` account with the password `changeme`, to be changed at the first login. An old optician account that also had another flag keeps its account and loses only the Optician flag. Every other account and password is unchanged. `ssingh` (Shelonda Singh) keeps her own account with the **Optician + Checkout** flags; if a server had already removed it, it's created again with the password `changeme`, to be changed at her first login.
 
+**Switching queues:** someone with more than one queue page, like Shelonda (Optician + Checkout), gets a switcher at the top of those pages in place of the page title: **Optical (n) | Checkout (n)**.
+- **Counts:** each button counts the patients waiting there. Checkout's count includes checkout-desk messages.
+- **Alerts from the other queue:** a new patient or desk message there turns that queue's count orange, makes its button flash, and plays the chime with a notification. Clicking the notification opens that page.
+- **Who doesn't see it:** single-queue accounts and doctors, who already have links to every page.
+
 **Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
 
 - **Working today:** the optical page has a tick box for each optician. Ticked means working; unticked shows them as **offline** on every page. Ticks are cleared at the daily wipe, so each day starts with everyone offline.
