@@ -43,13 +43,14 @@ const SEED_ACCOUNTS = [
   { username: 'llesage', displayName: 'Dr. Lesage', firstName: 'Lauren', roles: ['doctor'], evcNames: ['Dr. Lauren'] },
   { username: 'aohri', displayName: 'Dr. Ohri', firstName: 'Anamika', roles: ['doctor'], evcNames: ['Dr. Anamika'] },
   { username: 'coop', displayName: 'Co-op (Imaging)', firstName: 'Co-op', roles: ['tech'] },
-  { username: 'khiggs', displayName: 'Kennedy Higgs', firstName: 'Kennedy', roles: ['optician'] },
-  { username: 'mamobi', displayName: 'Maureen Amobi', firstName: 'Maureen', roles: ['optician'] },
-  { username: 'ctan', displayName: 'Charlotte Tan', firstName: 'Charlotte', roles: ['optician'] },
-  { username: 'ssingh', displayName: 'Shelonda Singh', firstName: 'Shelonda', roles: ['optician'] },
+  // One shared account for the optical computer(s). Who is working, and who
+  // starts each patient, is picked from the optician names (Owner page).
+  { username: 'optician', displayName: 'Optical', firstName: 'Optical', roles: ['optician'] },
   { username: 'skhan', displayName: 'Seher Khan', firstName: 'Seher', roles: ['checkout'] },
 ];
-const USERS_VERSION = 2; // 2 = flags (roles[]), firstName and evcNames stored in the file
+const USERS_VERSION = 3; // 2 = flags (roles[]), firstName and evcNames stored in the file; 3 = one shared optician account
+// Version 3 replaces these individual optician accounts with the shared one.
+const OLD_OPTICIAN_ACCOUNTS = ['khiggs', 'mamobi', 'ctan', 'ssingh'];
 
 // ---------------------------------------------------------------------------
 // Password hashing (scrypt, built into Node)
@@ -114,8 +115,22 @@ function loadUsers() {
   if (fs.existsSync(USERS_FILE)) data = JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
   users = new Map((data ? data.users : []).map((u) => [u.username, u]));
 
-  if (!data || (data.version || 1) < USERS_VERSION) {
-    // Upgrade (or first start): match the starting list, keep passwords.
+  const version = data ? data.version || 1 : 0;
+  if (version === 2) {
+    // 2 -> 3: one shared optician account instead of one per optician.
+    // Only the optician flag goes; anyone who also has another flag keeps their account.
+    for (const name of OLD_OPTICIAN_ACCOUNTS) {
+      const u = users.get(name);
+      if (!u) continue;
+      u.roles = (u.roles || []).filter((r) => r !== 'optician');
+      if (!u.roles.length) { users.delete(name); removed.push(name); }
+    }
+    if (!users.has('optician')) {
+      users.set('optician', newAccount(SEED_ACCOUNTS.find((a) => a.username === 'optician')));
+      created.push('optician');
+    }
+  } else if (version < USERS_VERSION) {
+    // Upgrade from version 1 (or first start): match the starting list, keep passwords.
     const listed = new Set(SEED_ACCOUNTS.map((a) => a.username));
     for (const name of [...users.keys()]) {
       if (!listed.has(name)) { users.delete(name); removed.push(name); }

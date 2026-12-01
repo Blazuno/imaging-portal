@@ -187,6 +187,8 @@ function wipePatients(reason, username = 'system') {
   const until = Date.now() + BLOCK_AFTER_WIPE_MS;
   for (const p of patients.values()) if (!p.manual) blockedRefs[store.refHash(p.ref)] = until;
   patients.clear();
+  // End of the day: everyone shows as offline until they tick their name again.
+  if (onDuty.size) { onDuty.clear(); saveOnDuty(); }
   settings.nextWipeAt = store.nextDaily(settings.wipeTime);
   store.saveSettings(settings);
   audit.log('patients.wiped', { user: username, details: { reason, patients: count } });
@@ -229,22 +231,30 @@ function canEdit(user, patient) {
 const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[kind].staff);
 
 /**
- * The opticians, and for each: online (has the optical page open) and the
- * patients they've acknowledged (= busy).
+ * The opticians (names from the Owner page), and for each: online (ticked as
+ * working on the optical page) and the patients they've started (= busy).
  */
 function opticianStatus() {
-  const online = new Set();
-  for (const token of clients.values()) {
-    const u = auth.userForToken(token);
-    if (hasRole(u, 'optician')) online.add(u.username);
-  }
-  return auth.accountsWithRole('optician').map((o) => ({
-    name: o.firstName,
-    online: online.has(o.username),
+  return productDb.opticians.map((o) => ({
+    id: o.id,
+    name: o.name,
+    online: onDuty.has(o.id),
     with: [...patients.values()]
-      .filter((p) => p.optical && p.optical.status === 'in-progress' && p.optical.ackBy === o.username)
+      .filter((p) => p.optical && p.optical.status === 'in-progress' && p.optical.ackBy === o.id)
       .map((p) => p.name),
   }));
+}
+
+// Who is working today: ticked on the optical page. Kept in data/on-duty.json
+// (staff first names' ids only) and cleared at the daily wipe.
+const ON_DUTY_FILE = path.join(__dirname, 'data', 'on-duty.json');
+let onDuty = new Set();
+try { onDuty = new Set(JSON.parse(fs.readFileSync(ON_DUTY_FILE, 'utf8')).onDuty || []); } catch { /* none yet */ }
+function saveOnDuty() {
+  fs.mkdirSync(path.dirname(ON_DUTY_FILE), { recursive: true, mode: 0o700 });
+  const tmp = `${ON_DUTY_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ onDuty: [...onDuty] }), { mode: 0o600 });
+  fs.renameSync(tmp, ON_DUTY_FILE);
 }
 
 /**
@@ -312,14 +322,22 @@ function snapshotFor(user) {
 // Kept in data/products.json (names only, no patient data).
 // ---------------------------------------------------------------------------
 const PRODUCTS_FILE = path.join(__dirname, 'data', 'products.json');
+// `opticians`: the optician first names (one shared optician login; each
+// person picks their name when they start a patient).
+const DEFAULT_OPTICIANS = ['Charlotte', 'Kennedy', 'Maureen', 'Shelonda'];
 let productDb = { products: [], samples: [] };
 try {
   productDb = { products: [], samples: [], ...JSON.parse(fs.readFileSync(PRODUCTS_FILE, 'utf8')) };
 } catch { /* first start */ }
+if (!Array.isArray(productDb.opticians)) {
+  productDb.opticians = DEFAULT_OPTICIANS.map((name) => ({ id: crypto.randomBytes(8).toString('hex'), name }));
+}
+const LIST_MAX = { products: 80, samples: 80, opticians: 30 };
 /** Alphabetical, ignoring upper/lower case ("apple" before "Banana"). */
 const sortByName = (arr) => arr.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
 sortByName(productDb.products);
 sortByName(productDb.samples);
+sortByName(productDb.opticians);
 
 function saveProducts() {
   fs.mkdirSync(path.dirname(PRODUCTS_FILE), { recursive: true, mode: 0o700 });
@@ -814,11 +832,7 @@ async function handleApi(req, res, pathname) {
     });
     res.write(`data: ${JSON.stringify(snapshotFor(user))}\n\n`);
     clients.set(res, session.token);
-    req.on('close', () => {
-      clients.delete(res);
-      if (hasRole(user, 'optician')) broadcast(); // someone went offline
-    });
-    if (hasRole(user, 'optician')) broadcast(); // someone came online
+    req.on('close', () => { clients.delete(res); });
     return;
   }
 
@@ -847,6 +861,21 @@ async function handleApi(req, res, pathname) {
   }
 
   // ---- Owner page: products, samples and accounts -------------------------
+  // PUT /api/opticians/:id/on-duty { on }  -> tick / untick an optician as working
+  if (parts[1] === 'opticians' && parts[3] === 'on-duty' && parts.length === 4 && req.method === 'PUT') {
+    if (!hasRole(user, 'optician') && !hasRole(user, 'owner')) return sendJson(res, 403, { error: 'Not allowed.' });
+    const o = productDb.opticians.find((x) => x.id === parts[2]);
+    if (!o) return sendJson(res, 404, { error: 'That optician is no longer on the list.' });
+    const on = (await readJson(req)).on === true;
+    if (onDuty.has(o.id) !== on) {
+      if (on) onDuty.add(o.id); else onDuty.delete(o.id);
+      saveOnDuty();
+      audit.log(on ? 'optician.on-duty' : 'optician.off-duty', { user: user.username, ip: clientIp(req), details: { optician: o.name } });
+      broadcast();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
   // ---- Owner page: when the patient list is wiped ------------------------
   // GET /api/settings   PUT /api/settings { wipeTime, nextWipeAt }   POST /api/settings/wipe-now
   if (parts[1] === 'settings') {
@@ -880,9 +909,9 @@ async function handleApi(req, res, pathname) {
     // POST /api/products/:list { name }   DELETE /api/products/:list/:id
     if (parts[1] === 'products') {
       const list = parts[2];
-      if (!['products', 'samples'].includes(list)) return sendJson(res, 404, { error: 'Not found.' });
+      if (!LIST_MAX[list]) return sendJson(res, 404, { error: 'Not found.' });
       if (req.method === 'POST' && parts.length === 3) {
-        const name = cleanText((await readJson(req)).name, 80);
+        const name = cleanText((await readJson(req)).name, LIST_MAX[list]);
         if (!name) return sendJson(res, 400, { error: 'Enter a name.' });
         if (productDb[list].some((x) => x.name.toLowerCase() === name.toLowerCase())) {
           return sendJson(res, 400, { error: `"${name}" is already on the list.` });
@@ -899,6 +928,7 @@ async function handleApi(req, res, pathname) {
         if (!item) return sendJson(res, 404, { error: 'Not found.' });
         productDb[list] = productDb[list].filter((x) => x.id !== parts[3]);
         saveProducts();
+        if (list === 'opticians' && onDuty.delete(item.id)) saveOnDuty();
         audit.log(`${list}.removed`, { user: user.username, ip: clientIp(req), details: { name: item.name } });
         broadcast();
         return sendJson(res, 200, { ok: true });
@@ -1156,17 +1186,26 @@ async function handleApi(req, res, pathname) {
     if (patient[field].status === 'pending') return sendJson(res, 400, { error: 'This patient isn\'t at this step yet.' });
     const body = await readJson(req);
     if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'Unknown status.' });
+    // Optical: the shared login says which optician (ticked as working) starts the patient.
+    let starter = { id: user.username, name: user.displayName };
+    if (kind === 'optical' && body.status === 'in-progress') {
+      const o = productDb.opticians.find((x) => x.id === body.by);
+      if (!o) return sendJson(res, 400, { error: 'Choose who is handling this patient.' });
+      if (!onDuty.has(o.id)) return sendJson(res, 400, { error: `${o.name} isn't ticked as working. Tick their name at the top of the optical page first.` });
+      starter = { id: o.id, name: o.name };
+    }
     if (patient[field].status !== body.status) {
       audit.log(body.status === 'in-progress' ? `${what}.started` : `${what}.returned-to-queue`, {
         user: user.username, ip, patient: patient.id,
+        details: kind === 'optical' && body.status === 'in-progress' ? { by: starter.name } : null,
       });
     }
     patient[field].status = body.status;
     patient[field].updatedAt = Date.now();
     // Remember who took the patient (shows doctors which optician is busy).
     if (body.status === 'in-progress') {
-      patient[field].ackBy = user.username;
-      patient[field].ackName = user.displayName;
+      patient[field].ackBy = starter.id;
+      patient[field].ackName = starter.name;
     } else {
       delete patient[field].ackBy;
       delete patient[field].ackName;

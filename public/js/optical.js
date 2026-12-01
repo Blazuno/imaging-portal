@@ -91,7 +91,7 @@
     MEC.connect((data) => {
       patients = data.patients;
       render();
-      MEC.renderOpticians($('opticians'), data.opticians);
+      MEC.renderOpticianDuty($('opticians'), data.opticians);
       checkNewRequests();
     });
   }).catch(() => { /* api() redirects to login */ });

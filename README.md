@@ -110,8 +110,17 @@ Starting accounts, created the first time the server starts:
 | `akhan` | Dr. Khan | Doctor + **Owner** |
 | `kdelossantos`, `ggrewal`, `llesage`, `aohri` | Doctors | Doctor |
 | `coop` | Imaging technicians | Imaging |
-| `khiggs`, `mamobi`, `ctan`, `ssingh` | Kennedy, Maureen, Charlotte, Shelonda | Optician |
+| `optician` | All opticians (one shared login, see *Opticians* below) | Optician |
 | `skhan` | Seher Khan | Checkout |
+
+**Upgrading:** the first time this version starts, it removes the old individual optician accounts (`khiggs`, `mamobi`, `ctan`, `ssingh`) and creates the shared `optician` account with the password `changeme`, to be changed at the first login. An old optician account that also had another flag keeps its account and loses only the Optician flag. Every other account and password is unchanged.
+
+**Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
+
+- **Working today:** the optical page has a tick box for each optician. Ticked means working; unticked shows them as **offline** on every page. Ticks are cleared at the daily wipe, so each day starts with everyone offline.
+- **Start:** pressing **Start** on an optical patient asks **"Who is handling [patient]?"** and lists only the opticians ticked as working. The patient then shows as "With Kennedy", and Kennedy shows as **with [patient]** on every page. This also applies when a doctor presses Start in their optical queue.
+- **Names:** the owner adds and removes names on **Owner → Opticians**. Patients already started keep the name they were started with.
+- **Audit log:** records who ticked or unticked each name, and which optician started each patient.
 
 **Managing accounts:** the owner does this on the Owner page (**Owner → Accounts**).
 
@@ -139,6 +148,7 @@ Owners see **Owner →** in the header. It has three tabs:
 
 - **Retail products / Samples:** add or remove names. They fill the dropdowns on the doctors' Checkout / Retail tab, always in alphabetical order, and update live. Removing a name doesn't affect requests already sent.
 - **Accounts:** see *Accounts and logins* above.
+- **Opticians:** the optician first names, used for the "working today" tick boxes and the "who is handling" choice (see *Opticians* above).
 - **Patient list:** when the day's patient list is wiped.
   - **Saved until the wipe:** the list (patients, tickets and queue order) is saved on the host computer, encrypted, so it comes back if the portal crashes or is restarted. Logins aren't saved, so everyone signs in again after a restart.
   - **Wipe every day at:** the time of the daily wipe (default 11:00 PM). Every patient and open request is cleared, for everyone.
@@ -157,6 +167,7 @@ Every action is recorded in `data/audit/audit-YYYY-MM.log`, one entry per line, 
 - **Tickets:** sent, changed, sent on after a see-after, cancelled or closed (which tests, optical items and checkout items, and where the patient goes after imaging). Each step started, returned to the queue and completed, and each step that moves on to the next queue (e.g. optician after imaging). Queue reordering is also logged.
 - **EVisionCare sync:** patients received from or discarded by the extension.
 - **Patient list:** wiped (scheduled, missed while the portal was off, or Wipe now, with how many patients), restored after a restart (how many), and changes to the wipe time.
+- **Opticians:** ticked / unticked as working (by first name), which optician started each optical patient, and names added or removed by the owner.
 - **Server starts.**
 
 **No patient names are logged.** A patient appears only as the portal's random ID for that visit. Written instructions are noted as "written instructions" but their text isn't copied, since it could contain health details.
@@ -201,7 +212,7 @@ The server reconciles the list each time: new patients are added and existing on
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
 - **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients whose ticket has reached checkout, marked "From imaging" or "From optician" when they came from an earlier step. Patients whose ticket includes checkout but who are still in imaging or with the optician are listed under **On the way**. It shows the retail products and samples requested, with notes, plus **Start** / **Complete**, notifications, chime and repeat reminders.
-- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Start** and **Complete**. Two extras:
+- **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Start** and **Complete**. Across the top, **Working today** has a tick box per optician, and Start asks who is handling the patient (see *Opticians*). Two extras:
   - **On the way:** a strip below the queue shows patients whose ticket includes the optician but who are still waiting for or in imaging. They join the optical queue, marked "From imaging", when imaging is completed.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. Above the queue, technicians see each optician as **free**, **with [patient]** or **offline**.
   - **+ New patient:** adds a patient by hand, e.g. when the eVisionCare extension is down, or for a walk-in glasses pickup.
@@ -244,7 +255,7 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
-- **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (they don't have the optical page open). Started cards say who has the patient, e.g. "With Kennedy Higgs". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
+- **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (not ticked as working on the optical page). Started cards say who has the patient, e.g. "With Kennedy". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (first name and last initial), with a search box and each patient's queue position. It's in the **same order as eVisionCare** (by appointment time).
   - **Sending:** once a doctor sends a patient to any queue, they leave this list. They come back when all their requests are finished, e.g. for a "see after".
   - **Show sent patients (n):** lists those patients in a **Sent to a queue** section underneath, with their badges. They can still be opened to change or cancel a request. Each computer remembers the setting. Patients added by hand go by the time they were added.
@@ -318,7 +329,8 @@ Install Clinic Certificate.bat  Makes Chrome/Edge trust the portal (run once per
 data/users.json        Accounts (created on first start, not in git)
 data/tls/              HTTPS certificates and keys (created on first start, not in git)
 data/audit/            Audit log files (not in git)
-data/products.json     Retail product and sample names (not in git)
+data/products.json     Retail product, sample and optician names (not in git)
+data/on-duty.json      Opticians ticked as working today (not in git)
 data/settings.json     Daily wipe time and next wipe (not in git)
 data/patients.enc      Today's patient list, encrypted, until the wipe (not in git)
 data/patients.key      Key for patients.enc (not in git)

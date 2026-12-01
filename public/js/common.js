@@ -278,15 +278,84 @@
   }
 
   /** "Kennedy free · Charlotte with Amy A. · Maureen offline" (with a coloured dot) */
+  // Latest optician list from the server (for the "who's starting?" picker).
+  let lastOpticians = [];
+  const opticianState = (o) => {
+    const busy = o.with && o.with.length;
+    const state = !o.online && !busy ? 'offline' : busy ? 'busy' : 'free';
+    return { state, text: state === 'busy' ? `with ${o.with.join(', ')}` : state };
+  };
+
+  /** Status chips: free / with [patient] / offline (not ticked as working). */
   function renderOpticians(container, opticians) {
+    lastOpticians = opticians || [];
     if (!container) return;
-    container.replaceChildren(...(opticians || []).map((o) => {
-      const busy = o.with && o.with.length;
-      const state = !o.online && !busy ? 'offline' : busy ? 'busy' : 'free';
-      const text = state === 'busy' ? `with ${o.with.join(', ')}` : state;
-      return el('span', { class: `optician-chip optician-${state}`, title: o.online ? 'Has the optical page open' : 'Not on the optical page' },
+    container.replaceChildren(...lastOpticians.map((o) => {
+      const { state, text } = opticianState(o);
+      return el('span', { class: `optician-chip optician-${state}`, title: o.online ? 'Ticked as working on the optical page' : 'Not ticked as working' },
         el('span', { class: 'dot' }), el('strong', { textContent: o.name }), ` ${text}`);
     }));
+  }
+
+  /** Optical page: one tick box per optician. Unticked = offline. */
+  function renderOpticianDuty(container, opticians) {
+    lastOpticians = opticians || [];
+    if (!lastOpticians.length) {
+      container.replaceChildren(el('span', { class: 'duty-empty', textContent: 'No optician names yet (the owner adds them on the Owner page).' }));
+      return;
+    }
+    // Keep the boxes (and focus) when only the status text changes.
+    const key = lastOpticians.map((o) => o.id).join();
+    if (container.dataset.key !== key) {
+      container.dataset.key = key;
+      container.replaceChildren(el('span', { class: 'duty-title', textContent: 'Working today:' }), ...lastOpticians.map((o) => {
+        const box = el('input', { type: 'checkbox', dataset: { id: o.id } });
+        box.addEventListener('change', async () => {
+          box.disabled = true;
+          try { await api('PUT', `/api/opticians/${o.id}/on-duty`, { on: box.checked }); } catch (err) { box.checked = !box.checked; alert(err.message); }
+          box.disabled = false;
+        });
+        return el('label', { class: 'duty-box', dataset: { id: o.id } }, box,
+          el('span', { class: 'dot' }), el('strong', { textContent: o.name }), el('span', { class: 'duty-state' }));
+      }));
+    }
+    for (const o of lastOpticians) {
+      const label = container.querySelector(`label[data-id="${o.id}"]`);
+      const { state, text } = opticianState(o);
+      label.className = `duty-box optician-${state}`;
+      label.querySelector('input').checked = o.online;
+      label.querySelector('.duty-state').textContent = ` ${text}`;
+    }
+  }
+
+  /**
+   * "Who is handling this patient?": the opticians ticked as working.
+   * Resolves to the chosen optician's id, or null if cancelled.
+   */
+  function pickOptician(p) {
+    return new Promise((resolve) => {
+      const working = lastOpticians.filter((o) => o.online);
+      const dialog = el('dialog', { class: 'quick-dialog pick-dialog' });
+      const done = (id) => { dialog.close(); dialog.remove(); resolve(id); };
+      const cancel = el('button', { type: 'button', class: 'secondary', textContent: 'Cancel' });
+      cancel.addEventListener('click', () => done(null));
+      dialog.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
+      const choices = working.map((o) => {
+        const b = el('button', { type: 'button', class: 'pick-name' }, el('strong', { textContent: o.name }),
+          o.with.length ? el('span', { class: 'pick-busy', textContent: `with ${o.with.join(', ')}` }) : null);
+        b.addEventListener('click', () => done(o.id));
+        return b;
+      });
+      dialog.append(
+        el('h2', { textContent: `Who is handling ${p.name}?` }),
+        working.length
+          ? el('div', { class: 'pick-names' }, ...choices)
+          : el('p', { class: 'pick-none', textContent: 'No one is ticked as working. Tick your name at the top of the optical page first.' }),
+        el('div', { class: 'actions' }, cancel));
+      document.body.append(dialog);
+      dialog.showModal();
+      (choices[0] || cancel).focus();
+    });
   }
 
   const locationLabel = Object.fromEntries(CATALOGUE.locations.map((l) => [l.id, l.label]));
@@ -334,7 +403,13 @@
   }
 
   async function setStatus(p, status, field = 'order') {
-    try { await api('PATCH', `/api/patients/${p.id}/${KIND[field].path}`, { status }); } catch (err) { alert(err.message); }
+    const body = { status };
+    // Optical: one shared login, so ask which optician is starting.
+    if (field === 'optical' && status === 'in-progress') {
+      body.by = await pickOptician(p);
+      if (!body.by) return;
+    }
+    try { await api('PATCH', `/api/patients/${p.id}/${KIND[field].path}`, body); } catch (err) { alert(err.message); }
   }
 
   async function completePatient(p, field = 'order') {
@@ -664,6 +739,6 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, renderOpticians, locationLabel,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };
 })();

@@ -28,6 +28,7 @@
         <div class="form-tabs" role="tablist">
             <button type="button" class="form-tab active" data-panel="panel-products" role="tab">Retail products</button>
             <button type="button" class="form-tab" data-panel="panel-samples" role="tab">Samples</button>
+            <button type="button" class="form-tab" data-panel="panel-opticians" role="tab">Opticians</button>
             <button type="button" class="form-tab" data-panel="panel-accounts" role="tab">Accounts</button>
             <button type="button" class="form-tab" data-panel="panel-wipe" role="tab">Patient list</button>
         </div>
@@ -47,6 +48,17 @@
             <form class="add-row">
                 <input type="text" name="name" maxlength="80" placeholder="Sample name" required>
                 <button type="submit">Add sample</button>
+            </form>
+            <p class="form-error" role="alert"></p>
+            <ul class="name-list"></ul>
+        </section>
+
+        <section id="panel-opticians" class="admin-panel" data-list="opticians" hidden>
+            <p class="admin-help">Opticians share one login (<strong>optician</strong>). These names are the tick boxes
+                ("working today") on the optical page, and the choices when an optician starts a patient.</p>
+            <form class="add-row">
+                <input type="text" name="name" maxlength="30" placeholder="First name" required>
+                <button type="submit">Add optician</button>
             </form>
             <p class="form-error" role="alert"></p>
             <ul class="name-list"></ul>

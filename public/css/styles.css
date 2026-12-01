@@ -639,6 +639,25 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 .optician-busy .dot { background: #f5a623; }
 .optician-offline { opacity: 0.6; }
 
+/* Optical page: tick who's working; Start asks who's handling the patient */
+.opticians.duty { gap: 0.4rem; }
+.duty-title { font-size: 0.8rem; font-weight: 700; color: var(--mec-sky); text-transform: uppercase; letter-spacing: 0.05em; }
+.duty-box {
+  display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 999px; padding: 0.2rem 0.7rem 0.2rem 0.45rem; font-size: 0.85rem;
+}
+.duty-box input { accent-color: #4cd07d; width: 1rem; height: 1rem; margin: 0; cursor: pointer; }
+.duty-box .dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #9aa0b5; }
+.duty-box.optician-free .dot { background: #4cd07d; }
+.duty-box.optician-busy .dot { background: #f5a623; }
+.duty-box.optician-offline { opacity: 0.7; }
+.duty-empty { color: var(--mec-sky); font-size: 0.85rem; }
+.pick-dialog { width: min(460px, 94vw); }
+.pick-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+.pick-name { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.7rem 0.9rem; font-size: 1.05rem; text-align: left; }
+.pick-busy { font-size: 0.78rem; font-weight: 500; opacity: 0.85; }
+.pick-none { color: var(--muted); margin-bottom: 1rem; }
+
 /* ---------------- Repeat reminders control ---------------- */
 .repeat-ctl {
   display: inline-flex;

@@ -43,7 +43,8 @@
       ul.replaceChildren(...items.map((x) => {
         const remove = el('button', { type: 'button', class: 'small secondary', textContent: 'Remove' });
         remove.addEventListener('click', async () => {
-          if (!confirm(`Remove "${x.name}" from the list? (Requests already sent keep it.)`)) return;
+          const keep = list === 'opticians' ? 'Patients they\'ve already started keep their name.' : 'Requests already sent keep it.';
+          if (!confirm(`Remove "${x.name}" from the list? (${keep})`)) return;
           try { await api('DELETE', `/api/products/${list}/${x.id}`); } catch (err) { alert(err.message); }
         });
         return el('li', {}, el('span', { textContent: x.name }), remove);
