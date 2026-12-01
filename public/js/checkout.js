@@ -16,7 +16,7 @@
     getPatients: () => patients,
     emptyText: 'No one is waiting for checkout.',
     labels: {
-      start: 'Start',
+      start: null, // checkout doesn't need a Start step: patients are just completed
       back: 'Return to queue',
       inProgress: (p) => (p.checkout.ackName ? `With ${p.checkout.ackName}` : 'At checkout'),
       complete: () => 'Complete',
@@ -88,6 +88,7 @@
     renderDesk();
     const { waiting, inProgress } = MEC.queueCounts(patients, 'checkout');
     $('stat-queued').textContent = `${waiting} waiting`;
+    $('stat-progress').hidden = !inProgress; // only for anyone started before Start was removed
     $('stat-progress').textContent = `${inProgress} at checkout`;
     document.title = waiting ? `(${waiting}) Checkout – Milton Eye Care Portal` : 'Checkout – Milton Eye Care Portal';
   }

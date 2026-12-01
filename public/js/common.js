@@ -864,7 +864,8 @@
         card.append(...body.filter(Boolean));
 
         const actions = el('div', { class: 'patient-actions' });
-        if (status === 'queued') actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
+        // labels.start: null = no Start step (checkout: just Complete)
+        if (status === 'queued' && opts.labels.start) actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
         if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued', field), 'secondary'));
         actions.append(actionButton(opts.labels.complete(p), () => completePatient(p, field), 'done'));
         card.append(actions);
