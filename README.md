@@ -288,6 +288,7 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
+- **Compact cards:** on the doctor page both queues use compact cards. Each request is summed up in at most two lines; hover for the full text, or open the patient for everything. That keeps the imaging and optical queues the same height.
 - **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (not ticked as working on the optical page). Started cards say who has the patient, e.g. "With Kennedy". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (full names), with a search box and each patient's queue position. It's in the **same order as eVisionCare** (by appointment time).
   - **Sending:** once a doctor sends a patient to any queue, they leave this list. They come back when all their requests are finished, e.g. for a "see after".
@@ -323,7 +324,7 @@ A few details:
 
   - **Queues:** every part goes to its own queue **right away**, so each department sees only its own part. Imaging, the optician and checkout can take the patient in whatever order works. The order can change as needed.
   - **"Not finished yet" note:** each card says where else the patient still has something open, e.g. "Not finished yet: waiting for imaging · waiting for checkout". If they're with another department at that moment, it turns orange: "Busy elsewhere: in imaging now" or "with Kennedy". It's only a heads-up; nobody is stopped from starting or completing.
-  - **After imaging, send patient to (required with imaging):** Waiting room or See after.
+  - **After imaging, send patient to (optional):** Waiting room or See after. Click the chosen one again to clear it. With no choice, the imaging room just sees **Complete**, and the patient's imaging is simply done.
     - **Ticket also has Optician / Checkout:** those are already in their queues. Their cards show a yellow **Doctor: See after** / **Doctor: Waiting room** tag, so they know what the doctor wants.
     - **Imaging only:** the patient comes back to you and **the ticket stays open**. They return to your main list marked **Back · See after** (or **Back · Waiting room**). Add Imaging, Optical or Checkout and press **Send on**, or press **Close ticket** if nothing else is needed.
     - **Waiting room** also sets the patient's location to the waiting room once imaging is done.

@@ -904,6 +904,18 @@
 
         const body = { order: () => imagingBody(p, machine), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
         card.append(...body.filter(Boolean));
+        // Compact cards (doctor page): the request as one short summary (at most
+        // two lines; the full text on hover), so every queue's cards are the same size.
+        if (opts.compact) {
+          card.classList.add('compact');
+          const list = card.querySelector('.patient-tests');
+          if (list && list.children.length) {
+            const text = [...list.children].map((li) => li.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+            list.replaceChildren(el('li', { class: 'summary', textContent: text, title: text }));
+          }
+          const note = card.querySelector('.elsewhere-note');
+          if (note) note.title = note.textContent;
+        }
 
         // "Remove": anyone who can see a queue can take someone out of it
         // (e.g. sent by mistake). Their other steps carry on.

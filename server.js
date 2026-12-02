@@ -1227,7 +1227,7 @@ async function handleApi(req, res, pathname) {
     // "After imaging": waiting room / see after. With an Optician / Checkout
     // step the patient goes on to it (and they're told); otherwise back to the doctor.
     const after = DESTINATIONS.includes(body.after) ? body.after : null;
-    if (parts3.order && !after) return sendJson(res, 400, { error: 'Choose where to send the patient after imaging.' });
+    // (optional: with no choice, imaging is simply completed)
     if (patient.location !== body.location) {
       audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
     }

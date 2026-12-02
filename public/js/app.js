@@ -204,7 +204,7 @@
     const open = isOpen(patient);
     // Once imaging is done the choice is used up; a new imaging step asks again.
     const after = patient?.order ? patient.after || patient.order.destination || '' : '';
-    document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; });
+    document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; r.dataset.was = r.checked ? 'on' : ''; });
     $('ticket-error').textContent = '';
     const held = !!patient?.hold;
     const waiting = TABS.filter((t) => patient?.[t.field]).map((t) => t.label);
@@ -237,10 +237,6 @@
         $(t.form).reportValidity();
         return;
       }
-    }
-    if (inc.order && !afterChoice()) {
-      $('ticket-error').textContent = 'Choose where to send the patient after imaging.';
-      return;
     }
     if (isOpen(patient)) {
       const dropped = TABS.filter((t) => patient[t.field] && !inc[t.field]).map((t) => t.label);
@@ -279,6 +275,13 @@
     $(t.form).addEventListener('input', updateTicketSummary);
   }
   $('destinations').addEventListener('change', () => { $('ticket-error').textContent = ''; updateTicketSummary(); });
+  // Optional: clicking the chosen one again clears it.
+  $('destinations').addEventListener('click', (e) => {
+    const radio = e.target.closest('label')?.querySelector('input');
+    if (!radio) return;
+    if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; updateTicketSummary(); }
+    $('destinations').querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
+  });
 
   // ---------------------------------------------------------------------
   // Optical / Dispensary tab
@@ -699,6 +702,7 @@
   const queueView = MEC.createQueue({
     root: $('queue-bar'),
     layout: 'row',
+    compact: true, // smaller cards, so both queues fit
     storageKey: 'mec-imaging-machine',
     getPatients: () => state.patients,
     getSelectedId: () => state.selectedId,
@@ -713,6 +717,7 @@
   const opticalView = MEC.createQueue({
     root: $('optical-bar'),
     layout: 'row',
+    compact: true, // smaller cards, so both queues fit
     field: 'optical',
     storageKey: 'mec-doctor-optical-unused',
     getPatients: () => state.patients,

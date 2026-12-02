@@ -607,12 +607,27 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 
 /* ---------------- Doctor: imaging + optical queues side by side ---------------- */
 .queue-area { display: flex; background: var(--mec-navy); }
-.queue-area > .queue-bar { flex: 2; min-width: 0; }
+.queue-area > .queue-bar { flex: 1.4; min-width: 0; }
 .queue-area > .optical-bar {
   flex: 1;
   border-left: 2px solid rgba(166, 205, 238, 0.25);
 }
 .optical-bar .queue-card { border-top-color: #8e4dbf; flex-basis: 280px; }
+
+/* Compact queue cards (doctor page): both queues the same, modest height */
+.queue-card.compact { flex: 0 0 250px; width: 250px; min-width: 0; padding: 0.55rem 0.7rem; font-size: 0.9rem; }
+.queue-card.compact .queue-head strong { font-size: 0.95rem; }
+.queue-card.compact .mine-badge { display: none; } /* the doctor's name is on the card */
+.queue-card.compact .patient-tests { margin: 0.25rem 0; }
+.queue-card.compact .patient-tests .summary {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3;
+}
+.queue-card.compact .elsewhere-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 0.25rem; }
+.queue-card.compact .loc-chip { font-size: 0.75rem; }
+.queue-card.compact .patient-meta { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-card.compact .patient-actions { padding-top: 0.3rem; margin-top: 0.3rem; }
+.queue-card.compact .patient-actions button { font-size: 0.8rem; padding: 0.25rem 0.55rem; }
+.queue-area .optical-bar .opticians .optician-chip { font-size: 0.72rem; padding: 0.1rem 0.45rem; }
 .queue-head strong { min-width: 0; overflow-wrap: break-word; } /* long full names wrap (between words) instead of pushing the arrows out */
 .optical-bar .queue-pos { background: #8e4dbf; }
 .optical-bar .queue-card.status-in-progress { box-shadow: 0 0 0 2px #c9a3e6; }
