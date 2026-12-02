@@ -162,7 +162,7 @@ const BLOCK_AFTER_WIPE_MS = 12 * 3600 * 1000;
 function persistNow() {
   saveTimer = null;
   try {
-    store.save({ v: 1, savedAt: Date.now(), nextPosition, blockedRefs, patients: [...patients.values()], doneLog });
+    store.save({ v: 1, savedAt: Date.now(), nextPosition, blockedRefs, patients: [...patients.values()], doneLog, closedRefs: [...closedRefs] });
   } catch (err) {
     console.error('Could not save the patient list:', err.message);
   }
@@ -180,6 +180,7 @@ function wipePatients(reason, username = 'system') {
   for (const p of patients.values()) if (!p.manual) blockedRefs[store.refHash(p.ref)] = until;
   patients.clear();
   doneLog = [];
+  closedRefs.clear();
   // End of the day: everyone shows as offline until they tick their name again.
   if (onDuty.size) { onDuty.clear(); saveOnDuty(); }
   settings.nextWipeAt = store.nextDaily(settings.wipeTime);
@@ -202,6 +203,7 @@ function restorePatients() {
     blockedRefs = Object.fromEntries(Object.entries(saved.blockedRefs || {}).filter(([, t]) => t > Date.now()));
     for (const p of saved.patients || []) { normalizeFlow(p); patients.set(p.id, p); }
     doneLog = Array.isArray(saved.doneLog) ? saved.doneLog : [];
+    for (const [r, src] of Array.isArray(saved.closedRefs) ? saved.closedRefs : []) closedRefs.set(r, src);
   }
   if (Date.now() >= settings.nextWipeAt) {
     wipePatients('missed');
@@ -233,8 +235,12 @@ const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[k
  * working on the optical page) and the patients they've started (= busy).
  */
 // ---- eVisionCare extension version (pages warn if an old one is sending)
-const MIN_EXTENSION_VERSION = '0.8.2'; // 0.8.2 sends Rep appointments (for co-op)
-let extensionSeen = null; // { version, outdated, at } from the last list received
+const MIN_EXTENSION_VERSION = '0.9.0'; // 0.9.0: same patient ids on every computer (several extensions)
+// Every computer running the extension ("source"): its latest list and version.
+// { [sourceId]: { refs: Set, version, outdated, at } }. Memory only.
+const extSources = new Map();
+const SOURCE_TTL_MS = Number(process.env.EXT_SOURCE_TTL_MS) || 10 * 60 * 1000; // a computer that hasn't sent for this long no longer counts
+const activeSources = () => [...extSources.values()].filter((x) => Date.now() - x.at < SOURCE_TTL_MS);
 const versionBelow = (v, min) => {
   const a = String(v).split('.').map(Number);
   const b = min.split('.').map(Number);
@@ -243,7 +249,9 @@ const versionBelow = (v, min) => {
   return false;
 };
 // Outdated = an old version sent a list in the last 10 minutes.
-const extensionOutdated = () => !!extensionSeen && extensionSeen.outdated && Date.now() - extensionSeen.at < 10 * 60 * 1000;
+// Outdated = any computer with an old version has sent a list in the last 10 minutes.
+const outdatedSource = () => activeSources().find((x) => x.outdated) || null;
+const extensionOutdated = () => !!outdatedSource();
 
 function opticianStatus() {
   return productDb.opticians.map((o) => ({
@@ -311,7 +319,7 @@ function snapshotFor(user) {
     products: productDb.products,
     samples: productDb.samples,
     doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName })),
-    extensionWarning: extensionOutdated() ? { version: extensionSeen.version, need: MIN_EXTENSION_VERSION } : null,
+    extensionWarning: extensionOutdated() ? { version: outdatedSource().version, need: MIN_EXTENSION_VERSION } : null,
   };
   if (hasRole(user, 'doctor')) {
     return {
@@ -526,7 +534,22 @@ function checkoutSummary(c) {
 
 const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
 
-function syncFromExtension(list) {
+/**
+ * Several computers can run the extension. Each sends the patients it knows
+ * about; the portal keeps each computer's latest list and uses them all:
+ * - a patient is on the list while any computer has listed them in the last
+ *   10 minutes (SOURCE_TTL_MS);
+ * - "closed" (e.g. Closed in eVisionCare, from any computer) takes them off,
+ *   and other computers' older lists can't bring them back. If the computer
+ *   that saw them closed later lists them again, they're back (reopened).
+ * Right after the portal starts, nobody is removed for a couple of minutes,
+ * so every computer has time to send its list.
+ */
+const closedRefs = new Map(); // ref -> source that saw it closed (today; cleared at the wipe)
+const SERVER_STARTED = Date.now();
+const START_GRACE_MS = process.env.EXT_START_GRACE_MS !== undefined ? Number(process.env.EXT_START_GRACE_MS) : 150 * 1000;
+
+function syncFromExtension(list, { source = 'default', version = '', closed = [] } = {}) {
   if (!Array.isArray(list)) throw Object.assign(new Error('Expected { patients: [...] }.'), { status: 400 });
   if (list.length > 500) throw Object.assign(new Error('Too many patients.'), { status: 413 });
 
@@ -536,11 +559,22 @@ function syncFromExtension(list) {
   const added = [];
   const removed = [];
 
+  // Closed rows this computer saw (refs only).
+  for (const ref of (Array.isArray(closed) ? closed : []).slice(0, 1000)) {
+    const r = cleanText(ref, 100);
+    if (r) closedRefs.set(r, source);
+  }
+
   for (const raw of list) {
     const name = cleanText(raw && raw.name, 80);
     if (!name) continue;
     const ref = cleanText(raw.ref, 100) || `name:${name.toLowerCase()}`;
     if (seen.has(ref)) continue;
+    if (closedRefs.has(ref)) {
+      // Reopened, seen by the same computer that saw it closed: back on the list.
+      if (closedRefs.get(ref) === source) closedRefs.delete(ref);
+      else continue; // another computer's older list: still closed
+    }
     seen.add(ref);
     if (isBlocked(ref)) continue; // wiped recently: don't bring it back
 
@@ -573,9 +607,17 @@ function syncFromExtension(list) {
     }
   }
 
+  // This computer's list replaces only its own earlier list.
+  extSources.set(source, { refs: seen, version, outdated: versionBelow(version || 'old', MIN_EXTENSION_VERSION), at: Date.now() });
+  const present = new Set();
+  for (const src of activeSources()) for (const r of src.refs) present.add(r);
+  const settling = Date.now() - SERVER_STARTED < START_GRACE_MS;
+
   for (const p of patients.values()) {
     if (p.manual) continue; // added by hand: not in eVisionCare, kept for the day
-    const gone = !seen.has(p.ref);
+    const isClosed = closedRefs.has(p.ref);
+    if (!isClosed && settling) continue; // just started: wait for every computer to report
+    const gone = isClosed || !present.has(p.ref);
     if (gone && !hasRequest(p) && !p.desk) { // (a checkout-desk message also keeps them)
       patients.delete(p.id);
       removed.push(p.id);
@@ -818,7 +860,7 @@ async function handleApi(req, res, pathname) {
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token, X-Extension-Version');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token, X-Extension-Version, X-Extension-Source');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     if (req.method === 'OPTIONS') return res.writeHead(204).end();
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed.' });
@@ -827,9 +869,10 @@ async function handleApi(req, res, pathname) {
     // Which extension version is sending (older ones send no version and
     // shorten names to "Jane D."); pages warn when it's out of date.
     const version = cleanText(req.headers['x-extension-version'], 20) || 'an older version';
+    // Which computer is sending (0.9.0+ send an id; older ones are told apart by address).
+    const source = cleanText(req.headers['x-extension-source'], 64) || `address:${clientIp(req)}`;
     const wasOutdated = extensionOutdated();
-    extensionSeen = { version, outdated: versionBelow(version, MIN_EXTENSION_VERSION), at: Date.now() };
-    const changed = syncFromExtension(body.patients);
+    const changed = syncFromExtension(body.patients, { source, version, closed: body.closed });
     if (changed || wasOutdated !== extensionOutdated()) broadcast();
     return sendJson(res, 200, { ok: true, count: patients.size });
   }

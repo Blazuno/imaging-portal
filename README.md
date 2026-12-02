@@ -207,25 +207,37 @@ Removing the *most recent* entries can't be detected this way. Back up `data/aud
 
 The `extension/` folder is the browser extension that sends the dashboard's patient list to the portal. See [extension/README.md](extension/README.md) for setup.
 
-**Out-of-date extension:** the extension sends its version with each list. If a version older than 0.8.2 is sending (older ones shorten names to "Jane D." and leave out Rep appointments), every portal page shows a yellow banner saying how to reload it. The banner goes away once an up-to-date extension sends the list, or after 10 minutes with no list from an old one.
+**Out-of-date extension:** the extension sends its version with each list. If any computer is sending with a version older than 0.9.0 (older ones give each computer its own patient IDs, which causes duplicates when several computers send; even older ones shorten names and leave out Rep appointments), every portal page shows a yellow banner saying how to reload it. The banner goes away once an up-to-date extension sends the list, or after 10 minutes with no list from an old one.
 
 ## Extension API
 
-The extension sends the **full current list** of clinic patients whenever it changes (or on a timer):
+Each computer's extension sends the **full list it knows about** whenever it changes (or every minute):
 
 ```
 POST /api/extension/patients
 X-Extension-Token: <EXTENSION_TOKEN>
+X-Extension-Version: 0.9.0
+X-Extension-Source: <this computer's id>
 Content-Type: application/json
 
-{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane Doe", "doctor": "Dr. Keren" } ] }
+{ "patients": [ { "ref": "<stable id for this visit>", "name": "Jane Doe", "doctor": "Dr. Keren" } ],
+  "closed": [ "<ref of a patient seen as Closed>" ] }
 ```
 
 - `name`: the patient's full name, first name first.
 - `doctor`: eVisionCare's "Dr Name" value, matched to an account's `evcNames`.
 - `ref`: optional but recommended. It is any value that stays the same for the patient during the visit, so two patients with the same name aren't mixed up. If it is missing, the name is used.
 
-The server reconciles the list each time: new patients are added and existing ones are updated. Patients missing from the list are removed, unless they still have an imaging request open; they stay until imaging is marked complete.
+**Several computers can run the extension at once.**
+- **Same IDs everywhere:** every computer gives a patient the same `ref`, made from the shared extension token.
+- **Lists are merged:** the portal keeps each computer's latest list (by `X-Extension-Source`) and combines them. A computer's new list replaces only its own earlier one.
+- **Staying on the list:** a patient stays while any computer has listed them in the last 10 minutes.
+- **Leaving the list:**
+  - A patient seen as **Closed** on any computer comes off, and another computer's older view can't bring them back. If the computer that saw them closed later lists them again, they're back.
+  - A patient no computer lists any more comes off. One with an open request stays until it's finished.
+  - A computer that stops sending (browser closed) drops out after 10 minutes.
+- **After a restart:** for the first 2½ minutes nobody is removed, so every computer has time to send its list.
+- **Version warning:** if any computer is sending with an extension older than 0.9.0, the yellow banner shows.
 
 ## Pages
 

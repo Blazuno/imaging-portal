@@ -33,19 +33,21 @@
 
   const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+  // The patient id is a one-way hash of (name + appointment time) with a
+  // secret. Every computer uses the same secret (made by the extension from
+  // the clinic's extension token), so a patient has the same id on every
+  // computer and the portal can merge their lists. Without a token: no id yet.
+  const SETTING_KEYS = ['nameOrder', 'excludedStatuses', 'excludedDoctors', 'refSecret'];
   function loadSettings() {
-    chrome.storage.local.get(['nameOrder', 'excludedStatuses', 'excludedDoctors', 'salt'], (data) => {
+    chrome.storage.local.get(SETTING_KEYS, (data) => {
       settings = { ...DEFAULTS, ...data };
-      salt = data.salt;
-      if (!salt) {
-        // Random per-computer secret so the hashes can't be reversed by guessing names.
-        salt = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-        chrome.storage.local.set({ salt });
-      }
+      salt = data.refSecret || null;
       lastPayload = ''; // settings changed: resend
     });
   }
-  chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && !changes.lastSync) loadSettings(); });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && SETTING_KEYS.some((k) => k in changes)) loadSettings();
+  });
   loadSettings();
 
   /** Names typed all in capitals (or all lower case) -> "Jane Doe"; mixed case (e.g. "McDonald") is kept. */
@@ -80,7 +82,9 @@
 
   // ---- Patients held for today: { day, rows: { [ref]: { name, doctor, ref } } }
   const today = () => new Date().toDateString();
-  let held = { day: today(), rows: {} };
+  // rows: patients seen today; closed: refs seen as Closed today (sent so the
+  // portal takes them off for every computer).
+  let held = { day: today(), rows: {}, closed: {} };
 
   /** False only when the appointment text clearly shows another date (e.g. "Nov 25 ..."). */
   function isToday(appTime) {
@@ -145,13 +149,13 @@
   async function readGrid() {
     const grid = findGrid();
     if (!grid) return null; // not on the dashboard: keep the held list as it is
-    if (held.day !== today()) held = { day: today(), rows: {} }; // new day: start fresh
+    if (held.day !== today()) held = { day: today(), rows: {}, closed: {} }; // new day: start fresh
 
     const { rows, removedRefs } = await readPage(grid);
-    for (const ref of removedRefs) delete held.rows[ref]; // Closed / Rep: remove
-    for (const r of rows) held.rows[r.ref] = r; // new or updated (e.g. doctor changed)
+    for (const ref of removedRefs) { delete held.rows[ref]; held.closed[ref] = true; } // Closed: remove
+    for (const r of rows) { held.rows[r.ref] = r; delete held.closed[r.ref]; } // new, updated or reopened
     saveHeld();
-    return { patients: Object.values(held.rows), visible: rows.length };
+    return { patients: Object.values(held.rows), closed: Object.keys(held.closed), visible: rows.length };
   }
 
   // Keep the held list across reloads of the eVisionCare tab (session storage:
@@ -162,7 +166,7 @@
   try {
     chrome.storage.session.get('heldList', (data) => {
       if (data && data.heldList && data.heldList.day === today()) {
-        held = { day: today(), rows: { ...data.heldList.rows, ...held.rows } };
+        held = { day: today(), rows: { ...data.heldList.rows, ...held.rows }, closed: { ...(data.heldList.closed || {}), ...held.closed } };
       }
     });
   } catch { /* ignore */ }
@@ -196,12 +200,12 @@
       const result = await readGrid();
       report(!!result, result ? result.patients.length : 0);
       if (!result) return;
-      const { patients } = result;
-      const payload = JSON.stringify(patients);
+      const { patients, closed } = result;
+      const payload = JSON.stringify([patients, closed]);
       if (payload === lastPayload && Date.now() - lastSentAt < HEARTBEAT_MS) return;
       lastPayload = payload;
       lastSentAt = Date.now();
-      chrome.runtime.sendMessage({ type: 'sync', patients }, () => void chrome.runtime.lastError);
+      chrome.runtime.sendMessage({ type: 'sync', patients, closed }, () => void chrome.runtime.lastError);
     } finally {
       busy = false;
     }

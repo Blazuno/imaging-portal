@@ -31,8 +31,8 @@ async function addToOpenTabs() {
 // eVisionCare dashboard (other tab, other page, tab closed, portal restart).
 const today = () => new Date().toDateString();
 
-async function cacheList(patients) {
-  await chrome.storage.local.set({ cachedList: { day: today(), time: Date.now(), patients } });
+async function cacheList(patients, closed) {
+  await chrome.storage.local.set({ cachedList: { day: today(), time: Date.now(), patients, closed } });
 }
 
 async function resendCachedList() {
@@ -43,7 +43,7 @@ async function resendCachedList() {
     return;
   }
   if (lastSync && lastSync.ok && Date.now() - lastSync.time < 50000) return; // sent recently
-  await send(cachedList.patients);
+  await send(cachedList.patients, cachedList.closed || []);
 }
 
 function startHeartbeat() {
@@ -52,7 +52,32 @@ function startHeartbeat() {
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === 'resend') resendCachedList(); });
 chrome.runtime.onStartup.addListener(() => { startHeartbeat(); resendCachedList(); });
 
-chrome.runtime.onInstalled.addListener(() => {
+// ---- Several computers can run this extension.
+// sourceId: this computer's own random id, so the portal keeps each computer's
+// list separately and merges them. refSecret: made from the clinic's token,
+// the same on every computer, so a patient gets the same id everywhere.
+async function ensureIds() {
+  const { sourceId, token, refSecret, refSecretFor } = await chrome.storage.local.get(['sourceId', 'token', 'refSecret', 'refSecretFor']);
+  if (!sourceId) {
+    const id = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    await chrome.storage.local.set({ sourceId: id });
+  }
+  if (!token) return;
+  const tokenHash = await sha256(`token|${token}`);
+  if (refSecret && refSecretFor === tokenHash) return;
+  await chrome.storage.local.set({ refSecret: await sha256(`mec-patient-ref|${token}`), refSecretFor: tokenHash });
+}
+async function sha256(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.token) ensureIds(); });
+ensureIds();
+
+chrome.runtime.onInstalled.addListener((details) => {
+  // After an update, the cached list may use ids made the old way: drop it
+  // (the eVisionCare page sends a fresh one within seconds).
+  if (details.reason === 'update') chrome.storage.local.remove(['cachedList', 'salt']);
   upgradeSavedUrl();
   addToOpenTabs();
   startHeartbeat();
@@ -64,15 +89,20 @@ async function settings() {
   return { ...DEFAULTS, ...data };
 }
 
-async function send(patients) {
+async function send(patients, closed = []) {
   const { portalUrl, token } = await settings();
+  await ensureIds();
+  const { sourceId } = await chrome.storage.local.get('sourceId');
   const status = { time: Date.now(), count: patients.length, ok: false, error: '' };
   try {
     if (!token) throw new Error('No extension token set. Open the extension options.');
     const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/patients`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token, 'X-Extension-Version': chrome.runtime.getManifest().version },
-      body: JSON.stringify({ patients }),
+      headers: {
+        'Content-Type': 'application/json', 'X-Extension-Token': token,
+        'X-Extension-Version': chrome.runtime.getManifest().version, 'X-Extension-Source': sourceId || '',
+      },
+      body: JSON.stringify({ patients, closed }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || `Portal answered ${res.status}`);
@@ -99,7 +129,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return false;
   }
   if (msg && msg.type === 'sync' && Array.isArray(msg.patients)) {
-    cacheList(msg.patients).then(() => send(msg.patients)).then(reply);
+    const closed = Array.isArray(msg.closed) ? msg.closed : [];
+    cacheList(msg.patients, closed).then(() => send(msg.patients, closed)).then(reply);
     return true; // reply asynchronously
   }
   return false;

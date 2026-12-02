@@ -30,7 +30,9 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
    - **Extension token:** the same value as `EXTENSION_TOKEN` on the portal server.
    - **Name order:** leave as **First Last** unless eVisionCare shows "Last First". Either way, the portal shows "First Last". Names in all capitals are shown as "Jane Doe"; mixed case such as "McDonald" is kept.
 
-**Updating:** after pulling a new version, open `chrome://extensions` (or `edge://extensions`) and click the reload arrow on this extension, then refresh the eVisionCare tab. Version 0.8.0 and later send full names instead of first name + last initial. The portal shows a yellow banner when an older version is sending the list.
+**Updating:** after pulling a new version, open `chrome://extensions` (or `edge://extensions`) and click the reload arrow on this extension, then refresh the eVisionCare tab. The portal shows a yellow banner while any computer is sending with an older version.
+
+**Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 
 **Checking it works:** click the extension's icon. The popup shows two lines:
