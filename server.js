@@ -147,6 +147,16 @@ const hasRequest = (p) => !!(p.order || p.optical || p.checkout);
 const NO_DOCTOR = '__none__';
 const { hasRole } = auth;
 
+/** A hand-added patient's name from { firstName, lastName }, tidied like eVisionCare names ("jane doe" -> "Jane Doe"; "McDonald" kept). */
+function manualName(body) {
+  const first = cleanText(body.firstName, 40).replace(/[^\p{L}\p{M}' -]/gu, '').trim();
+  const last = cleanText(body.lastName, 40).replace(/[^\p{L}\p{M}' -]/gu, '').trim();
+  if (!first || !last) return { error: 'Enter the patient\'s first and last name.' };
+  const tidy = (w) => (w !== w.toLowerCase() && w !== w.toUpperCase()
+    ? w : w.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase()));
+  return { first: tidy(first), last: tidy(last), name: `${tidy(first)} ${tidy(last)}`.replace(/\s+/g, ' ') };
+}
+
 /** Done with: no open requests, and either gone from eVisionCare or an optical-only new patient. */
 const removable = (p) => !hasRequest(p) && !p.desk && (p.pendingRemoval || (p.manual && p.doctorUsername === NO_DOCTOR));
 
@@ -235,7 +245,7 @@ const canWork = (user, kind) => hasRole(user, 'doctor') || hasRole(user, KINDS[k
  * working on the optical page) and the patients they've started (= busy).
  */
 // ---- eVisionCare extension version (pages warn if an old one is sending)
-const MIN_EXTENSION_VERSION = '0.9.0'; // 0.9.0: same patient ids on every computer (several extensions)
+const MIN_EXTENSION_VERSION = '0.9.1'; // 0.9.0: same ids on every computer; 0.9.1: Rep also from App Type
 // Every computer running the extension ("source"): its latest list and version.
 // { [sourceId]: { refs: Set, version, outdated, at } }. Memory only.
 const extSources = new Map();
@@ -360,6 +370,11 @@ function snapshotFor(user) {
       add(p, {
         listed: true,
         rep: !!p.rep,
+        // to edit a hand-added patient
+        ...(p.manual ? {
+          firstName: p.firstName || p.name.split(' ')[0], lastName: p.lastName || p.name.split(' ').slice(1).join(' '),
+          doctorUser: p.doctorUsername !== NO_DOCTOR ? p.doctorUsername : '',
+        } : {}),
         doctorName: doctorNames[p.doctorUsername] || p.evcDoctor || '',
         manual: !!p.manual,
         sortKey: p.sortKey,
@@ -1078,9 +1093,8 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'POST' && parts[1] === 'new-patients' && parts.length === 2) {
     if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
     const body = await readJson(req);
-    const first = cleanText(body.firstName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
-    const last = cleanText(body.lastName, 40).replace(/[^\p{L}\p{M}' -]/gu, '');
-    if (!first || !last) return sendJson(res, 400, { error: 'Enter the patient\'s first and last name.' });
+    const { first, last, name, error } = manualName(body);
+    if (error) return sendJson(res, 400, { error });
     const doctor = body.doctor ? auth.accountsWithRole('doctor').find((d) => d.username === body.doctor) : null;
     if (body.doctor && !doctor) return sendJson(res, 400, { error: 'Choose a doctor from the list.' });
     // Added to the list; dispensary / checkout desk / a doctor's ticket follow from there.
@@ -1094,12 +1108,8 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { error: e.message });
       }
     }
-    // Full name, tidied like eVisionCare names ("jane doe" -> "Jane Doe"; "McDonald" kept).
-    const tidy = (w) => (w !== w.toLowerCase() && w !== w.toUpperCase()
-      ? w : w.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase()));
-    const name = `${tidy(first.trim())} ${tidy(last.trim())}`.replace(/\s+/g, ' ');
     const patient = {
-      id: newId(), ref: `manual:${newId()}`, name, evcDoctor: '', manual: true,
+      id: newId(), ref: `manual:${newId()}`, name, firstName: first, lastName: last, evcDoctor: '', manual: true,
       doctorUsername: doctor ? doctor.username : NO_DOCTOR,
       addedAt: Date.now(), order: null, checkout: null, pendingRemoval: false,
       optical: optical && {
@@ -1214,15 +1224,39 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
-  // DELETE /api/patients/:id  -> remove a hand-added patient from the doctor's list
+  // DELETE /api/patients/:id  -> remove a hand-added patient (their doctor, or co-op).
+  // Co-op can also delete one who still has something open (e.g. added by
+  // mistake): ?force=1 clears it all.
   if (req.method === 'DELETE' && parts.length === 3) {
     if (!patient.manual) return sendJson(res, 400, { error: 'Only patients added by hand can be removed.' });
-    if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor can remove them.' });
-    if (hasRequest(patient)) return sendJson(res, 400, { error: 'Cancel or complete their requests first.' });
+    const coop = hasRole(user, 'tech');
+    if (!coop && !canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor or co-op can remove them.' });
+    const open = hasRequest(patient) || !!patient.desk;
+    const force = new URL(req.url, 'http://localhost').searchParams.get('force') === '1';
+    if (open && !(coop && force)) return sendJson(res, 400, { error: 'Cancel or complete their requests first.' });
     patients.delete(patient.id);
-    audit.log('patient.removed-manually', { user: user.username, ip, patient: patient.id });
+    audit.log('patient.removed-manually', { user: user.username, ip, patient: patient.id, details: open ? { clearedOpenRequests: true } : null });
     broadcast();
     return sendJson(res, 200, { ok: true });
+  }
+
+  // PATCH /api/patients/:id/details { firstName, lastName, doctor }  -> fix a hand-added patient
+  if (req.method === 'PATCH' && parts[3] === 'details' && parts.length === 4) {
+    if (!patient.manual) return sendJson(res, 400, { error: 'Only patients added by hand can be edited here.' });
+    if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+    const body = await readJson(req);
+    const { first, last, name, error } = manualName(body);
+    if (error) return sendJson(res, 400, { error });
+    const doctor = body.doctor ? auth.accountsWithRole('doctor').find((d) => d.username === body.doctor) : null;
+    if (body.doctor && !doctor) return sendJson(res, 400, { error: 'Choose a doctor from the list.' });
+    const doctorUsername = doctor ? doctor.username : NO_DOCTOR;
+    const changes = { name: name !== patient.name, doctor: doctorUsername !== patient.doctorUsername };
+    Object.assign(patient, { name, firstName: first, lastName: last, doctorUsername });
+    if (changes.name || changes.doctor) {
+      audit.log('patient.edited-manually', { user: user.username, ip, patient: patient.id, details: { nameChanged: changes.name, doctorChanged: changes.doctor } });
+      broadcast();
+    }
+    return sendJson(res, 200, { ok: true, name });
   }
 
   // PATCH /api/patients/:id/location { location }  -> exam room / waiting room

@@ -188,21 +188,38 @@
     return { firstName: form.firstName.value, lastName: form.lastName.value, doctor: form.doctor.value };
   }
 
-  function openQuick() {
+  // The same form adds a patient, or edits a hand-added one (editingId).
+  let editingId = null;
+  function openQuick(p = null) {
     const form = $('quick-form');
     form.reset();
+    editingId = p ? p.id : null;
+    $('quick-title').textContent = p ? `Edit ${p.name}` : 'New patient';
+    $('quick-submit').textContent = p ? 'Save changes' : 'Add patient';
+    form.querySelector('.quick-hint').hidden = !!p;
+    if (p) {
+      form.firstName.value = p.firstName || '';
+      form.lastName.value = p.lastName || '';
+      form.doctor.value = p.doctorUser || '';
+    }
     $('quick-error').textContent = '';
     $('quick-dialog').showModal();
     form.firstName.focus();
   }
 
-  $('quick-open').addEventListener('click', openQuick);
+  $('quick-open').addEventListener('click', () => openQuick());
   $('quick-cancel').addEventListener('click', () => $('quick-dialog').close());
   $('quick-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const body = readQuickForm();
     $('quick-error').textContent = '';
     try {
+      if (editingId) {
+        const { name } = await MEC.api('PATCH', `/api/patients/${editingId}/details`, body);
+        $('quick-dialog').close();
+        done(`Saved: ${name}.`);
+        return;
+      }
       const { id, name, doctor } = await MEC.api('POST', '/api/new-patients', body);
       $('quick-dialog').close();
       done(`${name} added to the list${doctor ? ` (for ${doctor})` : ''}.`);
@@ -319,6 +336,7 @@
   function updatePanel(p) {
     $('sel-name').textContent = p.name;
     $('sel-doctor').textContent = p.doctorName ? `Seeing ${p.doctorName}` : (p.manual ? 'Not seeing a doctor' : '');
+    $('manual-tools').hidden = !p.manual;
     $('sel-status').replaceChildren(
       ...(p.location ? [el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] })] : []),
       ...stepBadges(p));
@@ -409,6 +427,21 @@
     } catch (err) {
       $('desk-error').textContent = err.message;
     }
+  });
+
+  // ---- Hand-added patients: co-op can fix the details or delete them.
+  $('manual-edit').addEventListener('click', () => { const p = selected(); if (p) openQuick(p); });
+  $('manual-delete').addEventListener('click', async () => {
+    const p = selected();
+    if (!p) return;
+    const open = Object.entries(p.steps || {}).filter(([, st]) => st).map(([k]) => ({ imaging: 'imaging', optical: 'optical', checkout: 'checkout' }[k]));
+    if (p.desk) open.push('a checkout-desk message');
+    const warn = open.length ? `\n\nThey still have ${open.join(', ')} open; that will be cleared too.` : '';
+    if (!confirm(`Delete ${p.name} from the list?${warn}`)) return;
+    try {
+      await MEC.api('DELETE', `/api/patients/${p.id}${open.length ? '?force=1' : ''}`);
+      done(`${p.name} deleted.`);
+    } catch (err) { alert(err.message); }
   });
 
   /** After New patient: select them once the live update brings them in. */

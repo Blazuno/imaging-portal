@@ -95,6 +95,11 @@
                     <span class="doctor" id="sel-doctor"></span>
                 </div>
                 <div id="sel-status" class="badges sel-status"></div>
+                <div id="manual-tools" class="manual-tools" hidden>
+                    <span class="manual-note">Added by hand:</span>
+                    <button type="button" id="manual-edit" class="small secondary">Edit details</button>
+                    <button type="button" id="manual-delete" class="small secondary danger">Delete patient</button>
+                </div>
 
                 <div class="form-tabs" role="tablist">
                     <button type="button" class="form-tab active" data-form="disp-form" role="tab">
@@ -147,7 +152,7 @@
             <p id="quick-error" class="form-error" role="alert"></p>
             <div class="actions">
                 <button type="button" id="quick-cancel" class="secondary">Cancel</button>
-                <button type="submit">Add patient</button>
+                <button type="submit" id="quick-submit">Add patient</button>
             </div>
         </form>
     </dialog>

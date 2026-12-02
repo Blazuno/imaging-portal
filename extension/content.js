@@ -105,6 +105,14 @@
     return h * 60 + Number(m[2]);
   }
 
+  /** "Rep", "REP", "Rep visit", "REP-F/U"... (the Options value as a whole word; not "Repta"). */
+  function isRep(text) {
+    const t = String(text || '').toLowerCase();
+    if (!t) return false;
+    return [...toSet(settings.excludedDoctors)].some((v) => v && (t === v
+      || new RegExp(`(^|[^a-z0-9])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(t)));
+  }
+
   /** Reads the visible rows: { rows, removedRefs }. */
   async function readPage(grid) {
     const excludedStatuses = toSet(settings.excludedStatuses);
@@ -122,13 +130,15 @@
       const ref = await hash(`${full}|${appTime}`);
       const status = clean(row.querySelector('.column-case-status .casestatus')?.textContent).toLowerCase();
       const doctor = clean(row.querySelector('.column-drname')?.textContent);
+      const appType = clean(row.querySelector('.column-type')?.textContent);
       if (excludedStatuses.has(status)) { // e.g. Closed: done, remove
         removedRefs.add(ref);
         continue;
       }
       // Rep (and other "Dr Name" values in Options) is sent marked `rep`: the
       // portal shows these to co-op only, not in any doctor's list.
-      const rep = excludedDoctors.has(doctor.toLowerCase());
+      // (checked in both "Dr Name" and "App Type", wherever eVisionCare shows it)
+      const rep = isRep(doctor) || isRep(appType);
       // eVisionCare lists patients by appointment time; send it so the portal
       // can show them in the same order (ties keep the dashboard's order).
       rows.push({ name: fullName(full), doctor, ref, sortKey: minutesOf(appTime) * 1000 + position, ...(rep ? { rep: true } : {}) });

@@ -12,7 +12,7 @@ Only this leaves eVisionCare, for each patient on the dashboard:
 | Doctor column | `Dr. Keren` | So each doctor sees only their own patients |
 | A one-way hash of name + appointment time | `9f2c…` | A stable id for the visit, so two patients with the same name stay separate. It can't be turned back into a name; each computer uses its own random secret. |
 
-**Rep appointments** ("Dr Name" is Rep, changeable in Options) are sent marked as Rep. The portal shows them to co-op (the imaging room) only, not in any doctor's list.
+**Rep appointments** ("Rep" in the Dr Name or App Type column; the value is set in Options) are sent marked as Rep. The portal shows them to co-op (the imaging room) only, not in any doctor's list.
 
 It leaves out:
 
