@@ -65,6 +65,18 @@
    * Loads the logged-in user and fills the header: their name, plus the
    * Settings and Log out controls. Elements are optional.
    */
+  let currentUser = null;
+  /** Does this person want alerts (notification + chime) for this queue? ('order', 'optical', 'checkout') */
+  const alertsOn = (kind) => !(currentUser && currentUser.alerts && currentUser.alerts[kind] === false);
+
+  /** Turns one queue's alerts on/off for this account (saved, follows them to any computer). */
+  async function setAlertsFor(kind, on) {
+    const { user } = await api('PUT', '/api/me/alerts', { [kind]: on });
+    currentUser = user;
+    updateBells();
+    return user;
+  }
+
   async function initHeader() {
     const { user } = await api('GET', '/api/me');
     const name = $('user-name');
@@ -79,6 +91,7 @@
     document.querySelectorAll('[data-role]').forEach((n) => {
       n.hidden = !n.dataset.role.split(' ').some((r) => user.roles.includes(r));
     });
+    currentUser = user;
     setupQueueSwitch(user);
     // Remember this page (per browser tab) for the Owner page's "← Back".
     if (!/^\/(admin|settings|login)/.test(location.pathname)) {
@@ -109,13 +122,33 @@
       const a = el('a', { href: q.path, class: `qs-item${q === here ? ' active' : ''}`, title: `${q.label} queue` },
         el('span', { textContent: q.label }), count);
       if (q === here) a.setAttribute('aria-current', 'page');
+      // 🔔 / 🔕: notification + chime for this queue (saved with the account)
+      const bell = el('button', { type: 'button', class: 'qs-bell', dataset: { kind: q.field } });
+      bell.addEventListener('click', async () => {
+        bell.disabled = true;
+        try { await setAlertsFor(q.field, !alertsOn(q.field)); } catch (err) { alert(err.message); }
+        bell.disabled = false;
+      });
       buttons[q.field] = { a, count, page: q };
-      return a;
+      return el('span', { class: `qs-wrap${q === here ? ' active' : ''}` }, a, bell);
     }));
     // In place of the page title, so it's the first thing seen.
     const title = document.querySelector('.brand h1');
     if (title) title.replaceWith(nav); else document.querySelector('.topbar').prepend(nav);
     queueSwitch = { here, pages, buttons, seen: {}, first: true };
+    updateBells();
+  }
+
+  function updateBells() {
+    document.querySelectorAll('.qs-bell').forEach((b) => {
+      const on = alertsOn(b.dataset.kind);
+      const label = { order: 'Imaging', optical: 'Optical', checkout: 'Checkout' }[b.dataset.kind];
+      b.textContent = on ? '🔔' : '🔕';
+      b.classList.toggle('off', !on);
+      b.title = `${label} alerts are ${on ? 'on' : 'off'} (notification + chime). Click to turn them ${on ? 'off' : 'on'}.`;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', `${label} alerts`);
+    });
   }
 
   /** Live counts on the switcher; alerts for a new patient in the *other* queue(s). */
@@ -142,7 +175,7 @@
         b.a.classList.remove('qs-new'); void b.a.offsetWidth; b.a.classList.add('qs-new');
         const what = key.startsWith('desk:') ? 'Checkout desk message' : `New patient for ${q.label.toLowerCase()}`;
         alertUser(`${what}: ${p.name}`, `Click to open the ${q.label} page.`, {
-          tag: `switch-${key}`, onClick: () => { location.href = q.path; },
+          tag: `switch-${key}`, kind: q.field, onClick: () => { location.href = q.path; },
         });
       }
     }
@@ -311,7 +344,8 @@
   // -----------------------------------------------------------------------
   const notifySupported = 'Notification' in window && window.isSecureContext;
 
-  function alertUser(title, body, { onClick, tag, sticky } = {}) {
+  function alertUser(title, body, { onClick, tag, sticky, kind } = {}) {
+    if (kind && !alertsOn(kind)) return; // this person turned that queue's alerts off
     chime.play();
     if (!notifySupported || Notification.permission !== 'granted') return;
     const n = new Notification(title, {
@@ -361,7 +395,8 @@
       const waiting = o.getWaiting();
       if (!waiting.length) return;
       const list = waiting.map((w) => `${w.name} (${minutesSince(w.since)})`).join(', ');
-      alertUser(`Still waiting for ${o.what}: ${waiting.length} patient${waiting.length === 1 ? '' : 's'}`, list, { tag: `repeat-${o.what}` });
+      alertUser(`Still waiting for ${o.what}: ${waiting.length} patient${waiting.length === 1 ? '' : 's'}`, list,
+        { tag: `repeat-${o.what}`, kind: { imaging: 'order', optical: 'optical', checkout: 'checkout' }[o.what] });
     }, 15000);
   }
 
@@ -958,6 +993,6 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, setAlertsFor, QUEUE_PAGES, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };
 })();

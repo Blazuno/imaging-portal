@@ -107,6 +107,15 @@ input:disabled, select:disabled { opacity: 0.45; }
   font-size: 1.1rem; font-weight: 700; color: var(--mec-navy); text-decoration: none; transition: background 0.15s;
 }
 .qs-item:hover { background: #fff; }
+.qs-wrap { display: inline-flex; align-items: center; border-radius: 999px; }
+.qs-wrap.active { background: var(--mec-navy); }
+.qs-wrap.active .qs-item { background: none; box-shadow: none; padding-right: 0.4rem; }
+.qs-wrap:not(.active) .qs-item { padding-right: 0.4rem; }
+button.qs-bell {
+  background: none; border: 0; padding: 0.2rem 0.55rem 0.2rem 0.2rem; font-size: 1rem; line-height: 1; border-radius: 999px;
+}
+button.qs-bell.off { opacity: 0.55; }
+button.qs-bell:hover { filter: none; transform: scale(1.12); }
 .qs-item.active { background: var(--mec-navy); color: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
 .qs-count {
   min-width: 1.6rem; text-align: center; font-size: 0.85rem; padding: 0.05rem 0.45rem; border-radius: 999px;
@@ -912,3 +921,10 @@ button.chime-test { padding: 0.15rem 0.6rem; font-size: 0.8rem; border-radius: 9
 .sent-section { margin-top: 1.25rem; }
 .sent-section h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 0.6rem; }
 .sent-section .patient { opacity: 0.85; }
+
+/* Settings: alerts per queue */
+#alerts-form { margin-top: 1.5rem; }
+.settings-help { color: var(--muted); font-size: 0.9rem; margin-bottom: 0.6rem; }
+.alert-boxes { display: flex; flex-direction: column; gap: 0.4rem; }
+.auth-card .alert-box { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.5rem; font-weight: 600; margin: 0; }
+.auth-card .alert-box input { width: auto; margin: 0; }

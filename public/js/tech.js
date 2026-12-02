@@ -65,7 +65,7 @@
 
   // Windows notification (if allowed) + chime (if on); clicking shows the patient.
   const notify = (title, body, { patientId, tag, sticky } = {}) =>
-    MEC.alertUser(title, body, { tag, sticky, onClick: () => patientId && queueView.highlight(patientId) });
+    MEC.alertUser(title, body, { tag, sticky, kind: 'order', onClick: () => patientId && queueView.highlight(patientId) });
 
   /** "Exam room · " for alerts. */
   const where = (p) => (p.location ? `${MEC.locationLabel[p.location]} · ` : '');

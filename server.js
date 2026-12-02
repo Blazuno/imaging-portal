@@ -926,7 +926,13 @@ async function handleApi(req, res, pathname) {
   }
 
   // GET /api/me
-  if (req.method === 'GET' && parts[1] === 'me') return sendJson(res, 200, { user: auth.publicUser(user) });
+  if (req.method === 'GET' && parts[1] === 'me' && parts.length === 2) return sendJson(res, 200, { user: auth.publicUser(user) });
+
+  // PUT /api/me/alerts { order?, optical?, checkout? }  -> which queues alert me (true/false)
+  if (req.method === 'PUT' && parts[1] === 'me' && parts[2] === 'alerts' && parts.length === 3) {
+    const updated = auth.setAlerts(user.username, await readJson(req));
+    return updated ? sendJson(res, 200, { user: updated }) : sendJson(res, 404, { error: 'Account not found.' });
+  }
 
   // POST /api/password  { current, next }
   if (req.method === 'POST' && parts[1] === 'password') {

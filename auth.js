@@ -163,6 +163,7 @@ function repairAccount(raw) {
   }
   delete u.password;
   if (typeof u.mustChangePassword !== 'boolean') u.mustChangePassword = !hashOk;
+  if (u.alerts && (typeof u.alerts !== 'object' || Array.isArray(u.alerts))) delete u.alerts;
   return [u, fixes];
 }
 
@@ -268,7 +269,25 @@ function publicUser(u) {
   return {
     username: u.username, displayName: u.displayName, firstName: u.firstName, roles: u.roles,
     home: homeFor(u), mustChangePassword: u.mustChangePassword,
+    alerts: { ...(u.alerts || {}) },
   };
+}
+
+// Which queues alert this person (notification + chime): { order, optical,
+// checkout } -> false = off. Missing = on. Saved with the account, so it
+// follows them to any computer.
+const ALERT_KINDS = ['order', 'optical', 'checkout'];
+function setAlerts(username, changes) {
+  const u = users.get(username);
+  if (!u) return null;
+  const next = { ...(u.alerts || {}) };
+  for (const k of ALERT_KINDS) {
+    if (typeof changes[k] !== 'boolean') continue;
+    if (changes[k]) delete next[k]; else next[k] = false;
+  }
+  u.alerts = next;
+  saveUsers();
+  return publicUser(u);
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +499,7 @@ setInterval(() => {
 
 module.exports = {
   DEFAULT_PASSWORD, USERS_FILE,
-  loadUsers, publicUser, changePassword, resetPassword, login,
+  loadUsers, publicUser, setAlerts, changePassword, resetPassword, login,
   createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
   /** [{ username, displayName }] for every account with this role. */

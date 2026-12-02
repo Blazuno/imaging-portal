@@ -74,6 +74,7 @@
       if (firstDesk || known === p.desk.updatedAt) continue;
       const d = p.desk;
       MEC.alertUser(`Checkout desk: ${p.name}`, [...MEC.deskLabels(d), d.note].filter(Boolean).join(' · '), {
+        kind: 'checkout',
         tag: `desk-${p.id}`, onClick: () => document.querySelector(`.desk-card[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' }),
       });
     }
@@ -112,6 +113,7 @@
       if (firstSnapshot || known === p.checkout.requestedAt || p.checkout.status !== 'queued') continue;
       const busy = p.imaging ? ' (still in imaging)' : '';
       MEC.alertUser(`New patient for checkout: ${p.name}${busy}`, describe(p), {
+        kind: 'checkout',
         tag: `checkout-${p.id}`, onClick: () => queueView.highlight(p.id),
       });
     }

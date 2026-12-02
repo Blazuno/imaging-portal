@@ -120,6 +120,7 @@ Starting accounts, created the first time the server starts:
 - **Counts:** each button counts the patients waiting there. Checkout's count includes checkout-desk messages.
 - **Alerts from the other queue:** a new patient or desk message there turns that queue's count orange, makes its button flash, and plays the chime with a notification. Clicking the notification opens that page.
 - **Who doesn't see it:** single-queue accounts and doctors, who already have links to every page.
+- **Choose which queues alert you:** each switcher button has a 🔔 (on) / 🔕 (off) toggle for that queue's notification and chime. It covers new patients, requested times and repeat reminders; checkout-desk messages count as Checkout. The same choices are under **Settings → Alerts**. They're saved with the account, so they apply on any computer. Counts and the flashing button still update when a queue's alerts are off.
 
 **Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
 

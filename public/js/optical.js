@@ -65,6 +65,7 @@
       if (firstSnapshot || known === p.optical.requestedAt || p.optical.status !== 'queued') continue;
       const busy = p.imaging ? ' (still in imaging)' : '';
       MEC.alertUser(`New patient for optical: ${p.name}${busy}`, describe(p), {
+        kind: 'optical',
         tag: `optical-${p.id}`, onClick: () => queueView.highlight(p.id),
       });
     }
