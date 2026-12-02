@@ -587,6 +587,46 @@
     return state.patients.find((p) => p.id === state.selectedId && p.editable) || null;
   }
 
+  // ---- + New patient (walk-ins etc.): added to this doctor's list by default.
+  let npDoctorKey = '';
+  function updateNpDoctors(doctors) {
+    const list = MEC.byName(doctors || []);
+    const key = JSON.stringify(list.map((d) => d.username));
+    if (key === npDoctorKey) return;
+    npDoctorKey = key;
+    $('np-doctor').replaceChildren(...list.map((d) => el('option', { value: d.username, textContent: d.name })),
+      el('option', { value: '', textContent: 'Not seeing a doctor' }));
+  }
+  $('np-open').addEventListener('click', () => {
+    const form = $('np-form');
+    form.reset();
+    if (state.me) form.doctor.value = state.me.username;
+    $('np-error').textContent = '';
+    $('np-dialog').showModal();
+    form.firstName.focus();
+  });
+  $('np-cancel').addEventListener('click', () => $('np-dialog').close());
+  $('np-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = $('np-form');
+    $('np-error').textContent = '';
+    try {
+      const { id, name, doctor } = await api('POST', '/api/new-patients', { firstName: form.firstName.value, lastName: form.lastName.value, doctor: form.doctor.value });
+      $('np-dialog').close();
+      $('np-done').textContent = `${name} added${doctor ? ` for ${doctor}` : ''}.`;
+      setTimeout(() => { $('np-done').textContent = ''; }, 6000);
+      // open them once the live update brings them in (if they're on this doctor's list)
+      let tries = 0;
+      const open = () => {
+        if (state.patients.some((p) => p.id === id && p.editable)) selectPatient(id);
+        else if (tries++ < 20) setTimeout(open, 100);
+      };
+      open();
+    } catch (err) {
+      $('np-error').textContent = err.message;
+    }
+  });
+
   function selectPatient(id) {
     state.selectedId = id;
     renderList();
@@ -777,6 +817,6 @@
   renderList();
   MEC.initHeader().then((me) => {
     state.me = me;
-    MEC.connect(applySnapshot);
+    MEC.connect((data) => { applySnapshot(data); updateNpDoctors(data.doctors); });
   }).catch(() => { /* api() redirects to login */ });
 })();

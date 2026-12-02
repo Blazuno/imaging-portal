@@ -120,6 +120,12 @@ Starting accounts, created the first time the server starts:
 - **Counts:** each button counts the patients waiting there. Checkout's count includes checkout-desk messages.
 - **Alerts from the other queue:** a new patient or desk message there turns that queue's count orange, makes its button flash, and plays the chime with a notification. Clicking the notification opens that page.
 - **Who doesn't see it:** single-queue accounts and doctors, who already have links to every page.
+- **Colour theme (everyone):** **Settings → Colour theme** offers presets (Milton Eye Care, Forest, Plum, Slate, Ocean, Berry) or your own three colours:
+  - **Main:** header bars and queues. It sits behind white text, so a colour that's too light is refused.
+  - **Accent:** buttons and links.
+  - **Highlight.**
+
+  It's saved with your account and applies on every page and computer you log in to. **Back to default** restores the Milton Eye Care colours.
 - **Choose which queues alert you:** each switcher button has a 🔔 (on) / 🔕 (off) toggle for that queue's notification and chime. It covers new patients, requested times and repeat reminders; checkout-desk messages count as Checkout. The same choices are under **Settings → Alerts**. They're saved with the account, so they apply on any computer. Counts and the flashing button still update when a queue's alerts are off.
 
 **Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
@@ -305,6 +311,8 @@ A few details:
 ## Doctor view layout
 
 - **Top:** the imaging queue, with tabs to filter by machine (All, CLARUS, OCT, VF, AR, MYAH). Each computer remembers its tab. The patient in imaging is shown first, then waiting patients in order, with the tests and times ordered, how long each has waited, and where they go next. If the queue is wider than the screen, arrows at the edges scroll it and show how many more patients are off-screen.
+- **Doctor bubbles:** on every queue card, the doctor's name is a bubble in that doctor's colour. Each doctor picks theirs in **Settings → Your colour on queue cards**; without a choice it's a plain bubble.
+- **+ New patient** (above the doctor's list): adds a walk-in or anyone not on the eVisionCare list. The doctor defaults to you, and the patient opens ready for a ticket.
 - **Compact cards:** on the doctor page both queues use compact cards. Each request is summed up in at most two lines; hover for the full text, or open the patient for everything. That keeps the imaging and optical queues the same height.
 - **Top right:** the **optical queue**, so doctors can see when the optician has started their patients. Above it, each optician is listed by first name as **free** (green), **with [patient]** (orange, they've started someone) or **offline** (not ticked as working on the optical page). Started cards say who has the patient, e.g. "With Kennedy". Those patients show as **NOW · With optician**; waiting patients show their place in line. Cards for the doctor's own patients have a **"Yours"** tag, in both queues. Clicking one of your own opens their Optical / Dispensary tab. On narrow screens the two queues stack.
 - **Left:** patient list supplied by the EVisionCare extension (full names), with a search box and each patient's queue position. It's in the **same order as eVisionCare** (by appointment time).

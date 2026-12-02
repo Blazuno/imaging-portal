@@ -221,6 +221,59 @@
     }
   }
 
+  // ---- "Add to portal": the patient selected (or highlighted) on this page.
+  const NAME_RE = /^[\p{L}\p{M}' .,-]{3,80}$/u;
+  /** The selected/highlighted patient here: { name, doctor, rep, from } or null. */
+  function selectedPatient() {
+    // 1. Highlighted text that looks like a name (works on any eVisionCare page).
+    const text = clean(String(window.getSelection ? window.getSelection() : ''));
+    if (text && NAME_RE.test(text) && /\s|,/.test(text)) return { name: fullName(text), doctor: '', rep: false, from: 'highlighted' };
+    // 2. A selected row on the dashboard grid.
+    const grid = findGrid();
+    if (grid) {
+      const row = grid.querySelector('clr-dg-row.datagrid-selected, clr-dg-row[aria-selected="true"], clr-dg-row.selected, clr-dg-row.active')
+        || [...grid.querySelectorAll('clr-dg-row')].find((r) => r.querySelector('input[type="checkbox"]:checked, input[type="radio"]:checked')
+          || r.querySelector('.datagrid-row-master.datagrid-selected, [aria-selected="true"]'));
+      if (row) {
+        const nameEl = row.querySelector('.column-name span') || row.querySelector('.column-name');
+        const full = clean(nameEl && nameEl.textContent);
+        if (full) {
+          const doctor = clean(row.querySelector('.column-drname')?.textContent);
+          const appType = clean(row.querySelector('.column-type')?.textContent);
+          return { name: fullName(full), doctor, rep: isRep(doctor) || isRep(appType), from: 'selected row' };
+        }
+      }
+    }
+    // 3. A patient page's name heading (best guess at eVisionCare's layout).
+    const head = document.querySelector('[class*="patient-name" i], [class*="patientname" i], [class*="patient-header" i] h1, [class*="patient-banner" i] h1');
+    const hn = clean(head && head.textContent);
+    if (hn && NAME_RE.test(hn) && /\s|,/.test(hn)) return { name: fullName(hn), doctor: '', rep: false, from: 'patient page' };
+    return null;
+  }
+
+  function toast(text, ok = true) {
+    if (window !== window.top) return;
+    const t = document.createElement('div');
+    t.textContent = text;
+    t.style.cssText = `position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;padding:10px 14px;border-radius:8px;
+      font:600 14px system-ui,sans-serif;color:#fff;background:${ok ? '#2e7d5b' : '#c62828'};box-shadow:0 6px 20px rgba(0,0,0,.25)`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    if (!alive()) return false;
+    if (msg && msg.type === 'get-selected') {
+      const p = selectedPatient();
+      if (p) { reply(p); return false; }
+      if (window === window.top) setTimeout(() => reply(null), 150); // let a frame with a selection answer first
+      return true;
+    }
+    if (msg && msg.type === 'tidy-name') { reply({ name: fullName(String(msg.text || '')) }); return false; }
+    if (msg && msg.type === 'toast') { toast(msg.text, msg.ok !== false); return false; }
+    return false;
+  });
+
   // Scan on a timer, and soon after the grid changes.
   timer = setInterval(scan, SCAN_MS);
   let debounce = null;

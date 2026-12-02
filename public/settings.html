@@ -36,6 +36,32 @@
             <button type="submit">Save new password</button>
         </form>
 
+        <form id="color-form" hidden>
+            <h2>Your colour on queue cards</h2>
+            <p class="settings-help">Your name shows as a bubble in this colour on every queue card you sent, for everyone.</p>
+            <div id="color-swatches" class="swatches"></div>
+            <p class="preview-line">Preview: <span id="color-preview" class="dr-chip"></span></p>
+            <p id="color-ok" class="form-ok" role="status"></p>
+        </form>
+
+        <form id="theme-form" hidden>
+            <h2>Colour theme</h2>
+            <p class="settings-help">Changes the portal's colours for your account, on any computer. Pick a preset, or your own three colours.</p>
+            <div id="theme-presets" class="theme-presets"></div>
+            <div class="theme-custom">
+                <label>Main <input type="color" name="navy"></label>
+                <label>Accent <input type="color" name="blue"></label>
+                <label>Highlight <input type="color" name="sky"></label>
+            </div>
+            <p class="settings-help small">Main is used behind white text (header bars, queues), so pick a darker colour.</p>
+            <p id="theme-error" class="form-error" role="alert"></p>
+            <div class="theme-actions">
+                <button type="button" id="theme-reset" class="secondary">Back to default</button>
+                <button type="button" id="theme-save">Save theme</button>
+            </div>
+            <p id="theme-ok" class="form-ok" role="status"></p>
+        </form>
+
         <form id="alerts-form" hidden>
             <h2>Alerts</h2>
             <p class="settings-help">Which queues give you a notification and the chime. This is saved with your account, so it applies on any computer.</p>

@@ -328,7 +328,7 @@ function snapshotFor(user) {
     opticians: opticianStatus(),
     products: productDb.products,
     samples: productDb.samples,
-    doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName })),
+    doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName, color: d.color })),
     extensionWarning: extensionOutdated() ? { version: outdatedSource().version, need: MIN_EXTENSION_VERSION } : null,
   };
   if (hasRole(user, 'doctor')) {
@@ -601,7 +601,20 @@ function syncFromExtension(list, { source = 'default', version = '', closed = []
     const sortKey = Number.isFinite(Number(raw.sortKey)) && raw.sortKey !== null ? Number(raw.sortKey) : null;
     const rep = raw.rep === true; // Rep appointment: co-op only
 
-    const existing = byRef.get(ref);
+    let existing = byRef.get(ref);
+    if (!existing) {
+      // Added earlier with the extension's "Add to portal", now on eVisionCare's
+      // list too: the same patient (keeps any tickets), not a second copy.
+      const added = [...patients.values()].find((p) => p.manual && p.addedFrom === 'extension' && p.name.toLowerCase() === name.toLowerCase());
+      if (added) {
+        byRef.delete(added.ref);
+        added.ref = ref;
+        added.manual = false;
+        byRef.set(ref, added);
+        existing = added;
+        changed = true;
+      }
+    }
     if (existing) {
       existing.evcDoctor = evcDoctor;
       if (existing.name !== name || existing.doctorUsername !== doctorUsername || existing.sortKey !== sortKey || !!existing.rep !== rep) {
@@ -871,6 +884,36 @@ function serveStatic(req, res, pathname) {
 async function handleApi(req, res, pathname) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
+  // POST /api/extension/add-patient { name, doctor, rep }  -> the extension's "Add to portal"
+  // (a patient selected or highlighted in eVisionCare, e.g. not on today's list).
+  if (parts[1] === 'extension' && parts[2] === 'add-patient') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token, X-Extension-Version, X-Extension-Source');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    if (req.method === 'OPTIONS') return res.writeHead(204).end();
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed.' });
+    if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });
+    const body = await readJson(req);
+    const name = cleanText(body.name, 80).replace(/[^\p{L}\p{M}' .,-]/gu, '').replace(/\s+/g, ' ').trim();
+    if (!name || !/\s/.test(name)) return sendJson(res, 400, { error: 'Select a first and last name.' });
+    // Already on today's list (from eVisionCare or added before)? Don't add twice.
+    const existing = [...patients.values()].find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (existing) return sendJson(res, 200, { ok: true, existing: true, name: existing.name });
+    const evcDoctor = cleanText(body.doctor, 60);
+    const doctorUsername = auth.doctorFor(evcDoctor);
+    const patient = {
+      id: newId(), ref: `manual:${newId()}`, name, firstName: name.split(' ')[0], lastName: name.split(' ').slice(1).join(' '),
+      evcDoctor, manual: true, addedFrom: 'extension', rep: body.rep === true,
+      doctorUsername: doctorUsername || NO_DOCTOR,
+      addedAt: Date.now(), order: null, optical: null, checkout: null, pendingRemoval: false,
+    };
+    patients.set(patient.id, patient);
+    audit.log('patient.added-from-extension', { user: 'evisioncare-extension', ip: clientIp(req), patient: patient.id, details: { doctor: doctorUsername } });
+    broadcast();
+    const doctor = doctorUsername ? auth.accountsWithRole('doctor').find((d) => d.username === doctorUsername) : null;
+    return sendJson(res, 200, { ok: true, name, doctor: doctor ? doctor.displayName : null });
+  }
+
   // POST /api/extension/patients  { patients: [{ name, doctor, ref }] }
   // Called by the EVisionCare extension with the full current patient list.
   if (parts[1] === 'extension' && parts[2] === 'patients') {
@@ -927,6 +970,17 @@ async function handleApi(req, res, pathname) {
 
   // GET /api/me
   if (req.method === 'GET' && parts[1] === 'me' && parts.length === 2) return sendJson(res, 200, { user: auth.publicUser(user) });
+
+  // PUT /api/me/look { theme?, color? }  -> my colour theme / my colour on queue cards (doctors)
+  if (req.method === 'PUT' && parts[1] === 'me' && parts[2] === 'look' && parts.length === 3) {
+    const body = await readJson(req);
+    if (body.color !== undefined && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Only doctors have a colour on queue cards.' });
+    const result = auth.setLook(user.username, { theme: body.theme, color: body.color });
+    if (!result) return sendJson(res, 404, { error: 'Account not found.' });
+    if (result.error) return sendJson(res, 400, { error: result.error });
+    if (body.color !== undefined) broadcast(); // everyone's cards show the new colour
+    return sendJson(res, 200, result);
+  }
 
   // PUT /api/me/alerts { order?, optical?, checkout? }  -> which queues alert me (true/false)
   if (req.method === 'PUT' && parts[1] === 'me' && parts[2] === 'alerts' && parts.length === 3) {

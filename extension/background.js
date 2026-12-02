@@ -74,7 +74,9 @@ async function sha256(text) {
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.token) ensureIds(); });
 ensureIds();
 
+chrome.runtime.onStartup.addListener(setupMenu);
 chrome.runtime.onInstalled.addListener((details) => {
+  setupMenu();
   // After an update, the cached list may use ids made the old way: drop it
   // (the eVisionCare page sends a fresh one within seconds).
   if (details.reason === 'update') chrome.storage.local.remove(['cachedList', 'salt']);
@@ -118,7 +120,52 @@ async function send(patients, closed = []) {
   return status;
 }
 
+// ---- "Add to portal": one patient (selected or highlighted in eVisionCare).
+async function addPatient({ name, doctor = '', rep = false }) {
+  const { portalUrl, token } = await settings();
+  if (!token) return { ok: false, error: 'No extension token set. Open the extension options.' };
+  try {
+    const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/add-patient`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token, 'X-Extension-Version': chrome.runtime.getManifest().version },
+      body: JSON.stringify({ name, doctor, rep }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || `Portal answered ${res.status}` };
+    return body;
+  } catch {
+    return { ok: false, error: `Can't reach the portal at ${portalUrl}.` };
+  }
+}
+const addedText = (r) => (r.ok
+  ? (r.existing ? `${r.name} is already on the portal's list.` : `${r.name} added to the portal${r.doctor ? ` (${r.doctor})` : ''}.`)
+  : `Not added: ${r.error}`);
+
+function setupMenu() {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: 'mec-add-patient', title: 'Add "%s" to the Milton Eye Care Portal', contexts: ['selection'],
+      documentUrlPatterns: ['https://miltoneyecare.2on-myevc.com/*'],
+    });
+  });
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== 'mec-add-patient' || !tab) return;
+  const opts = { frameId: info.frameId || 0 };
+  // The page tidies the name the same way as the list ("DOE, JANE" -> "Jane Doe").
+  chrome.tabs.sendMessage(tab.id, { type: 'tidy-name', text: info.selectionText }, opts, async (resp) => {
+    void chrome.runtime.lastError;
+    const name = (resp && resp.name) || String(info.selectionText || '').trim();
+    const r = await addPatient({ name });
+    chrome.tabs.sendMessage(tab.id, { type: 'toast', text: addedText(r), ok: r.ok }, () => void chrome.runtime.lastError);
+  });
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg && msg.type === 'add-patient' && msg.name) {
+    addPatient(msg).then((r) => reply({ ...r, text: addedText(r) }));
+    return true;
+  }
   if (msg && msg.type === 'seen') {
     // What the eVisionCare page shows (no patient data): for the popup.
     // "Found" and "not found" reports are kept apart: if the dashboard sits

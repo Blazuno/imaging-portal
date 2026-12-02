@@ -62,7 +62,11 @@
     <div class="split-container">
         <!-- LEFT: patient list -->
         <aside class="left-side">
-            <h2>Patients</h2>
+            <div class="left-head">
+                <h2>Patients</h2>
+                <button type="button" id="np-open" class="quick-open small">+ New patient</button>
+            </div>
+            <p id="np-done" class="quick-done" role="status"></p>
             <input id="patient-search" class="patient-search" type="search"
                    placeholder="Search patients" autocomplete="off">
             <label class="sent-toggle"><input type="checkbox" id="show-sent">
@@ -139,6 +143,25 @@
             </div>
         </main>
     </div>
+
+    <dialog id="np-dialog" class="quick-dialog" aria-labelledby="np-title">
+        <form id="np-form" autocomplete="off">
+            <h2 id="np-title">New patient</h2>
+            <p class="quick-hint">For someone not on your eVisionCare list (e.g. a walk-in). They're added to your list, ready for a ticket.</p>
+            <div class="quick-names">
+                <label>First name <input type="text" name="firstName" maxlength="40" required></label>
+                <label>Last name <input type="text" name="lastName" maxlength="40" required></label>
+            </div>
+            <label class="quick-doctor"><span>Seeing doctor</span>
+                <select name="doctor" id="np-doctor"></select>
+            </label>
+            <p id="np-error" class="form-error" role="alert"></p>
+            <div class="actions">
+                <button type="button" id="np-cancel" class="secondary">Cancel</button>
+                <button type="submit">Add patient</button>
+            </div>
+        </form>
+    </dialog>
 
     <script src="js/catalogue.js"></script>
     <script src="js/common.js"></script>

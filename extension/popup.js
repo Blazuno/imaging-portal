@@ -46,3 +46,32 @@ chrome.storage.local.get(keys, ({ lastSync, lastFound, lastNotFound, portalUrl, 
     show(statusEl, `Sending failed (${ago(lastSync.time)}): ${lastSync.error}`, 'error');
   }
 });
+
+// ---- Add a patient: whoever is selected (or highlighted) on the eVisionCare tab.
+const addName = document.getElementById('add-name');
+const addHint = document.getElementById('add-hint');
+const addResult = document.getElementById('add-result');
+let picked = null;
+chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+  const onEvc = tab && /^https:\/\/miltoneyecare\.2on-myevc\.com\//.test(tab.url || '');
+  if (!onEvc) { addHint.textContent = 'Open eVisionCare in this tab, select a patient (or highlight their name), then open this again. Or type a name.'; return; }
+  chrome.tabs.sendMessage(tab.id, { type: 'get-selected' }, (p) => {
+    void chrome.runtime.lastError;
+    if (p && p.name) {
+      picked = p;
+      addName.value = p.name;
+      addHint.textContent = `From the ${p.from}${p.doctor ? ` (${p.doctor})` : ''}${p.rep ? ' · Rep' : ''}:`;
+    } else {
+      addHint.textContent = 'Select a patient in eVisionCare (or highlight their name) and open this again, or type a name. Tip: right-click a highlighted name → Add to the portal.';
+    }
+  });
+});
+document.getElementById('add-btn').addEventListener('click', () => {
+  const name = addName.value.trim();
+  if (!name) { show(addResult, 'Type or select a name first.', 'error'); return; }
+  const same = picked && picked.name === name;
+  chrome.runtime.sendMessage({ type: 'add-patient', name, doctor: same ? picked.doctor : '', rep: same ? picked.rep : false }, (r) => {
+    void chrome.runtime.lastError;
+    show(addResult, (r && r.text) || 'Something went wrong.', r && r.ok ? 'ok' : 'error');
+  });
+});

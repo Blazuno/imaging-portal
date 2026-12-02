@@ -164,6 +164,8 @@ function repairAccount(raw) {
   delete u.password;
   if (typeof u.mustChangePassword !== 'boolean') u.mustChangePassword = !hashOk;
   if (u.alerts && (typeof u.alerts !== 'object' || Array.isArray(u.alerts))) delete u.alerts;
+  if (u.color && !/^#[0-9a-f]{6}$/i.test(u.color)) delete u.color;
+  if (u.theme && !(typeof u.theme === 'object' && ['navy', 'blue', 'sky'].every((k) => /^#[0-9a-f]{6}$/i.test(u.theme[k])))) delete u.theme;
   return [u, fixes];
 }
 
@@ -270,7 +272,31 @@ function publicUser(u) {
     username: u.username, displayName: u.displayName, firstName: u.firstName, roles: u.roles,
     home: homeFor(u), mustChangePassword: u.mustChangePassword,
     alerts: { ...(u.alerts || {}) },
+    theme: u.theme || null,
+    color: u.color || null,
   };
+}
+
+// Look and feel, saved with the account (applies on any computer):
+// theme: { navy, blue, sky } = main / accent / highlight colours, or null for
+// the Milton Eye Care default; color: a doctor's colour on queue cards.
+const HEX = /^#[0-9a-f]{6}$/i;
+function setLook(username, { theme, color } = {}) {
+  const u = users.get(username);
+  if (!u) return null;
+  if (theme !== undefined) {
+    if (theme === null) delete u.theme;
+    else if (theme && ['navy', 'blue', 'sky'].every((k) => HEX.test(theme[k]))) {
+      u.theme = { navy: theme.navy.toLowerCase(), blue: theme.blue.toLowerCase(), sky: theme.sky.toLowerCase() };
+    } else return { error: 'Choose three colours.' };
+  }
+  if (color !== undefined) {
+    if (color === null) delete u.color;
+    else if (HEX.test(color)) u.color = color.toLowerCase();
+    else return { error: 'Choose a colour.' };
+  }
+  saveUsers();
+  return { user: publicUser(u) };
 }
 
 // Which queues alert this person (notification + chime): { order, optical,
@@ -499,11 +525,11 @@ setInterval(() => {
 
 module.exports = {
   DEFAULT_PASSWORD, USERS_FILE,
-  loadUsers, publicUser, setAlerts, changePassword, resetPassword, login,
+  loadUsers, publicUser, setAlerts, setLook, changePassword, resetPassword, login,
   createSession, sessionFromRequest, endSession, userForToken, doctorFor, endUserSessions, sessionCookie, clearCookie,
   listUsernames: () => [...users.keys()],
   /** [{ username, displayName }] for every account with this role. */
   accountsWithRole: (role) => [...users.values()].filter((u) => hasRole(u, role))
-    .map(({ username, displayName, firstName }) => ({ username, displayName, firstName: firstName || displayName })),
+    .map(({ username, displayName, firstName, color }) => ({ username, displayName, firstName: firstName || displayName, color: color || null })),
   ROLES, hasRole, pagesFor, homeFor, listAccounts, saveAccount, removeAccount,
 };

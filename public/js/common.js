@@ -6,6 +6,36 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // ---- Colour themes: three colours (main, accent, highlight) replace the
+  // Milton Eye Care ones everywhere. Saved with the account; a copy is kept on
+  // this computer so the page doesn't flash the default colours first.
+  const THEME_PRESETS = [
+    { id: 'milton', name: 'Milton Eye Care', navy: '#393c7f', blue: '#3387c5', sky: '#a6cdee' },
+    { id: 'forest', name: 'Forest', navy: '#1f4d3a', blue: '#2e8b57', sky: '#a8d5ba' },
+    { id: 'plum', name: 'Plum', navy: '#4a2c5e', blue: '#8e4dbf', sky: '#d4bde6' },
+    { id: 'slate', name: 'Slate', navy: '#2f3b4c', blue: '#4f7cac', sky: '#b8c9dc' },
+    { id: 'ocean', name: 'Ocean', navy: '#0e4a5c', blue: '#1a8fa8', sky: '#9fd8e3' },
+    { id: 'berry', name: 'Berry', navy: '#5c1f3a', blue: '#c2416b', sky: '#f0b7c9' },
+  ];
+  /** Applies a theme ({ navy, blue, sky } or null = default) to this page. */
+  function applyTheme(theme) {
+    const root = document.documentElement.style;
+    for (const k of ['navy', 'blue', 'sky']) {
+      if (theme && theme[k]) root.setProperty(`--mec-${k}`, theme[k]); else root.removeProperty(`--mec-${k}`);
+    }
+  }
+  try { applyTheme(JSON.parse(localStorage.getItem('mec-theme') || 'null')); } catch { /* ignore */ }
+  function rememberTheme(theme) {
+    applyTheme(theme);
+    try { localStorage.setItem('mec-theme', JSON.stringify(theme || null)); } catch { /* ignore */ }
+  }
+  /** Dark text on light colours, white on dark ones. */
+  function textOn(hex) {
+    const n = parseInt(String(hex).slice(1), 16);
+    const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? '#1d1f3a' : '#ffffff';
+  }
+
   const el = (tag, props = {}, ...children) => {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -92,6 +122,7 @@
       n.hidden = !n.dataset.role.split(' ').some((r) => user.roles.includes(r));
     });
     currentUser = user;
+    rememberTheme(user.theme);
     setupQueueSwitch(user);
     // Remember this page (per browser tab) for the Owner page's "← Back".
     if (!/^\/(admin|settings|login)/.test(location.pathname)) {
@@ -570,9 +601,20 @@
     ];
   }
 
+  /** "Dr. Khan" as a bubble in that doctor's chosen colour (neutral if none). */
+  function doctorChip(name) {
+    if (!name) return null;
+    const d = (lastData.doctors || []).find((x) => x.name === name);
+    if (!d) return el('span', { class: 'meta-sender', textContent: name }); // e.g. "Sent by Co-op (Imaging)"
+    const chip = el('span', { class: 'dr-chip', textContent: name });
+    if (d.color) { chip.style.background = d.color; chip.style.color = textOn(d.color); chip.style.borderColor = d.color; }
+    return chip;
+  }
+
   function metaLine(step) {
-    const text = [step.next ? `Then → ${step.next}` : '', step.doctor || ''].filter(Boolean).join(' · ');
-    return el('div', { class: 'patient-meta', textContent: text });
+    return el('div', { class: 'patient-meta' },
+      step.next ? el('span', { textContent: `Then → ${step.next}` }) : null,
+      doctorChip(step.doctor));
   }
 
   /** Card contents for an imaging request (tests, times, notes, destination). */
@@ -993,6 +1035,7 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, setAlertsFor, QUEUE_PAGES, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, setAlertsFor, QUEUE_PAGES,
+    THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };
 })();
