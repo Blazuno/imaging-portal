@@ -60,7 +60,7 @@ chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
     if (p && p.name) {
       picked = p;
       addName.value = p.name;
-      addHint.textContent = `From the ${p.from}${p.doctor ? ` (${p.doctor})` : ''}${p.rep ? ' · Rep' : ''}:`;
+      addHint.textContent = `From the ${p.from}${p.rep ? ' · Rep' : ''}:`;
     } else {
       addHint.textContent = 'Select a patient in eVisionCare (or highlight their name) and open this again, or type a name. Tip: right-click a highlighted name → Add to the portal.';
     }
@@ -70,8 +70,20 @@ document.getElementById('add-btn').addEventListener('click', () => {
   const name = addName.value.trim();
   if (!name) { show(addResult, 'Type or select a name first.', 'error'); return; }
   const same = picked && picked.name === name;
-  chrome.runtime.sendMessage({ type: 'add-patient', name, doctor: same ? picked.doctor : '', rep: same ? picked.rep : false }, (r) => {
+  const doctorUsername = document.getElementById('add-doctor').value;
+  chrome.runtime.sendMessage({ type: 'add-patient', name, doctorUsername, rep: same ? picked.rep : false }, (r) => {
     void chrome.runtime.lastError;
     show(addResult, (r && r.text) || 'Something went wrong.', r && r.ok ? 'ok' : 'error');
   });
+});
+
+// Optional doctor (the portal's doctor accounts); none = assign later in the portal.
+chrome.runtime.sendMessage({ type: 'get-doctors' }, (list) => {
+  void chrome.runtime.lastError;
+  const sel = document.getElementById('add-doctor');
+  for (const d of list || []) {
+    const o = document.createElement('option');
+    o.value = d.username; o.textContent = d.name;
+    sel.append(o);
+  }
 });

@@ -121,14 +121,14 @@ async function send(patients, closed = []) {
 }
 
 // ---- "Add to portal": one patient (selected or highlighted in eVisionCare).
-async function addPatient({ name, doctor = '', rep = false }) {
+async function addPatient({ name, doctorUsername = '', rep = false }) {
   const { portalUrl, token } = await settings();
   if (!token) return { ok: false, error: 'No extension token set. Open the extension options.' };
   try {
     const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/add-patient`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Extension-Token': token, 'X-Extension-Version': chrome.runtime.getManifest().version },
-      body: JSON.stringify({ name, doctor, rep }),
+      body: JSON.stringify({ name, doctorUsername, rep }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: body.error || `Portal answered ${res.status}` };
@@ -162,6 +162,16 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg && msg.type === 'get-doctors') {
+    (async () => {
+      const { portalUrl, token } = await settings();
+      try {
+        const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/doctors`, { headers: { 'X-Extension-Token': token } });
+        reply(res.ok ? (await res.json()).doctors : []);
+      } catch { reply([]); }
+    })();
+    return true;
+  }
   if (msg && msg.type === 'add-patient' && msg.name) {
     addPatient(msg).then((r) => reply({ ...r, text: addedText(r) }));
     return true;

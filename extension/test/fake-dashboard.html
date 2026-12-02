@@ -22,6 +22,17 @@
   </clr-datagrid>
   <script>
     function cell(cls, inner) { return `<clr-dg-cell role="gridcell" class="${cls} datagrid-fixed-width datagrid-cell">${inner}</clr-dg-cell>`; }
+    // Like eVisionCare's patient profile on the right when a patient is selected (made-up data).
+    window.openProfile = function (name, od) {
+      let p = document.querySelector('.patient-detail-info');
+      if (!p) { p = document.createElement('div'); p.className = 'patient-detail-info ng-star-inserted'; document.body.appendChild(p); }
+      p.innerHTML = `<div><div class="row"><div class="col-md-6 padding-right-zero">
+        <h2 class="card-title card-title-top px-name"> ${name} <!----></h2><i class="fa fa-refresh refresh_patient"></i>
+        <div class="card px-info-card"><ul class="list-group list-group-flush">
+          <li class="list-group-item px-info-item">HC : 0000-000-000-XX</li>
+          <li class="list-group-item px-info-item">OD: ${od}</li>
+        </ul></div></div></div></div>`;
+    };
     window.setPage = function (rows, first, total) {
       document.getElementById('rows').innerHTML = rows.map((r) => `
         <clr-dg-row role="rowgroup" class="datagrid-row"><div role="row" class="datagrid-row-master datagrid-row-flex">

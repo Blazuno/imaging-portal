@@ -884,8 +884,18 @@ function serveStatic(req, res, pathname) {
 async function handleApi(req, res, pathname) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
 
-  // POST /api/extension/add-patient { name, doctor, rep }  -> the extension's "Add to portal"
-  // (a patient selected or highlighted in eVisionCare, e.g. not on today's list).
+  // GET /api/extension/doctors  -> doctor names for the extension's optional "Doctor" choice
+  if (parts[1] === 'extension' && parts[2] === 'doctors' && req.method === 'GET') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });
+    const list = auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return sendJson(res, 200, { doctors: list });
+  }
+
+  // POST /api/extension/add-patient { name, doctorUsername?, rep }  -> the extension's "Add to portal"
+  // (a patient selected or highlighted in eVisionCare, e.g. not on today's list). Only
+  // the name comes from eVisionCare; the doctor is optional, chosen in the popup.
   if (parts[1] === 'extension' && parts[2] === 'add-patient') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Extension-Token, X-Extension-Version, X-Extension-Source');
@@ -899,8 +909,10 @@ async function handleApi(req, res, pathname) {
     // Already on today's list (from eVisionCare or added before)? Don't add twice.
     const existing = [...patients.values()].find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (existing) return sendJson(res, 200, { ok: true, existing: true, name: existing.name });
-    const evcDoctor = cleanText(body.doctor, 60);
-    const doctorUsername = auth.doctorFor(evcDoctor);
+    const chosen = body.doctorUsername ? auth.accountsWithRole('doctor').find((d) => d.username === body.doctorUsername) : null;
+    if (body.doctorUsername && !chosen) return sendJson(res, 400, { error: 'That doctor isn\'t on the portal.' });
+    const doctorUsername = chosen ? chosen.username : null;
+    const evcDoctor = '';
     const patient = {
       id: newId(), ref: `manual:${newId()}`, name, firstName: name.split(' ')[0], lastName: name.split(' ').slice(1).join(' '),
       evcDoctor, manual: true, addedFrom: 'extension', rep: body.rep === true,

@@ -32,14 +32,16 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
 
 **Updating:** after pulling a new version, open `chrome://extensions` (or `edge://extensions`) and click the reload arrow on this extension, then refresh the eVisionCare tab. The portal shows a yellow banner while any computer is sending with an older version.
 
-**Add a patient (version 0.9.2+):** for someone not on today's list (e.g. a walk-in), two ways:
-- **Popup:** select their row on the eVisionCare dashboard, or highlight their name anywhere in eVisionCare, then click the extension's icon. **Add a patient** is filled in (with their doctor when it comes from a dashboard row); click **Add to portal**. You can also type a name.
-- **Right-click:** highlight a name in eVisionCare, right-click it, then choose **Add "…" to the Milton Eye Care Portal**. A green message on the page confirms it.
+**Add a patient (version 0.9.3+):** for someone not on today's list (e.g. a walk-in). Only the **name** is taken from eVisionCare, nothing else. There are three ways:
+- **Floating button:** when a patient's profile is open on the right of eVisionCare, a **+ Add [name] to the portal** button appears in the bottom-right corner. It isn't shown for patients already on today's list, who are added automatically. It adds them with no doctor; co-op or a doctor can assign one in the portal.
+- **Popup:** with a profile open, a row selected, or a name highlighted, click the extension's icon. **Add a patient** is filled in with the name. Optionally pick a **doctor** (default: none), then click **Add to portal**. You can also type a name.
+- **Right-click:** highlight a name, right-click it, then choose **Add "…" to the Milton Eye Care Portal**.
 
 How names are handled:
-- Names are tidied the same way as the list, e.g. "DOE, JANE" becomes "Jane Doe" when Options says Last First.
+- The title ("Mr.", "Ms.", "Dr.") is removed, and names are tidied the same way as the list.
 - Someone already on the portal's list isn't added twice.
 - If the patient later appears on eVisionCare's list, the portal treats them as the same patient and keeps their tickets.
+- A green message on the page confirms each add.
 
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.

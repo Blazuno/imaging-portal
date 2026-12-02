@@ -223,12 +223,30 @@
 
   // ---- "Add to portal": the patient selected (or highlighted) on this page.
   const NAME_RE = /^[\p{L}\p{M}' .,-]{3,80}$/u;
-  /** The selected/highlighted patient here: { name, doctor, rep, from } or null. */
+  /**
+   * The patient profile eVisionCare opens on the right when a patient is
+   * selected: only its name heading ("Mr. Jane Doe") is read, nothing else.
+   * (The doctor is chosen, optionally, in the extension's popup.)
+   */
+  function readProfile() {
+    const profile = document.querySelector('.patient-detail-info');
+    const heading = profile && profile.querySelector('.px-name');
+    if (!heading) return null;
+    const raw = clean([...heading.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ') || heading.textContent);
+    const name = tidyCase(raw.replace(/^(mr|mrs|ms|miss|mx|dr|master)\.?\s+/i, ''));
+    if (!name || !NAME_RE.test(name)) return null;
+    return { name, rep: false, from: 'open patient profile' };
+  }
+
+  /** The selected/highlighted patient here: { name, rep, from } or null (only the name is read). */
   function selectedPatient() {
     // 1. Highlighted text that looks like a name (works on any eVisionCare page).
     const text = clean(String(window.getSelection ? window.getSelection() : ''));
-    if (text && NAME_RE.test(text) && /\s|,/.test(text)) return { name: fullName(text), doctor: '', rep: false, from: 'highlighted' };
-    // 2. A selected row on the dashboard grid.
+    if (text && NAME_RE.test(text) && /\s|,/.test(text)) return { name: fullName(text), rep: false, from: 'highlighted' };
+    // 2. The patient profile eVisionCare opens on the right when a patient is selected.
+    const fromProfile = readProfile();
+    if (fromProfile) return fromProfile;
+    // 3. A selected row on the dashboard grid.
     const grid = findGrid();
     if (grid) {
       const row = grid.querySelector('clr-dg-row.datagrid-selected, clr-dg-row[aria-selected="true"], clr-dg-row.selected, clr-dg-row.active')
@@ -240,14 +258,14 @@
         if (full) {
           const doctor = clean(row.querySelector('.column-drname')?.textContent);
           const appType = clean(row.querySelector('.column-type')?.textContent);
-          return { name: fullName(full), doctor, rep: isRep(doctor) || isRep(appType), from: 'selected row' };
+          return { name: fullName(full), rep: isRep(doctor) || isRep(appType), from: 'selected row' };
         }
       }
     }
-    // 3. A patient page's name heading (best guess at eVisionCare's layout).
+    // 4. Another patient page's name heading (best guess).
     const head = document.querySelector('[class*="patient-name" i], [class*="patientname" i], [class*="patient-header" i] h1, [class*="patient-banner" i] h1');
     const hn = clean(head && head.textContent);
-    if (hn && NAME_RE.test(hn) && /\s|,/.test(hn)) return { name: fullName(hn), doctor: '', rep: false, from: 'patient page' };
+    if (hn && NAME_RE.test(hn) && /\s|,/.test(hn)) return { name: fullName(hn), rep: false, from: 'patient page' };
     return null;
   }
 
@@ -260,6 +278,45 @@
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 4500);
   }
+
+  // Floating "Add … to the portal" button while a patient profile is open and
+  // that patient isn't on today's list already (those are sent automatically).
+  let addBtn = null;
+  let addBtnFor = '';
+  const addedHere = new Set(); // names added (or found already there) from this page
+  function updateAddButton() {
+    if (window !== window.top && !document.querySelector('.patient-detail-info')) return;
+    const heading = document.querySelector('.patient-detail-info .px-name');
+    const p = heading ? selectedPatientFromProfile() : null;
+    const onList = p && (addedHere.has(p.name.toLowerCase()) || Object.values(held.rows).some((r) => r.name.toLowerCase() === p.name.toLowerCase()));
+    if (!p || onList) { if (addBtn) { addBtn.remove(); addBtn = null; addBtnFor = ''; } return; }
+    if (addBtn && addBtnFor === p.name) return;
+    if (!addBtn) {
+      addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.style.cssText = `position:fixed;z-index:2147483646;right:16px;bottom:16px;padding:9px 14px;border:0;border-radius:999px;
+        font:700 13px system-ui,sans-serif;color:#fff;background:#393c7f;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer`;
+      addBtn.addEventListener('click', () => {
+        const cur = selectedPatientFromProfile();
+        if (!cur) return;
+        addBtn.disabled = true;
+        chrome.runtime.sendMessage({ type: 'add-patient', ...cur }, (r) => {
+          void chrome.runtime.lastError;
+          if (addBtn) addBtn.disabled = false;
+          toast((r && r.text) || 'Not added.', !!(r && r.ok));
+          if (r && r.ok) {
+            addedHere.add(cur.name.toLowerCase());
+            if (addBtn) { addBtn.remove(); addBtn = null; addBtnFor = ''; }
+          }
+        });
+      });
+      document.body.appendChild(addBtn);
+    }
+    addBtnFor = p.name;
+    addBtn.textContent = `+ Add ${p.name} to the portal`;
+  }
+  const selectedPatientFromProfile = readProfile;
+  setInterval(() => { if (alive()) updateAddButton(); }, 1500);
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!alive()) return false;
