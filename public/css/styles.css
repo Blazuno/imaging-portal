@@ -951,6 +951,7 @@ button.chime-test { padding: 0.15rem 0.6rem; font-size: 0.8rem; border-radius: 9
   white-space: nowrap;
 }
 .queue-card.compact .dr-chip { font-size: 0.74rem; padding: 0.02rem 0.45rem; }
+.patient .badges .dr-chip, #order-doctor .dr-chip { font-size: 0.74rem; padding: 0.02rem 0.45rem; }
 
 /* Settings: doctor colour + theme */
 #color-form, #theme-form { margin-top: 1.5rem; }

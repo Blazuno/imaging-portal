@@ -108,6 +108,12 @@
     return order;
   }
 
+  /** "Requested by" + the doctor's colour bubble (redrawn when the colour changes). */
+  function renderRequestedBy() {
+    const name = state.me ? state.me.displayName : '';
+    $('order-doctor').replaceChildren(name ? (MEC.doctorChip(name) || document.createTextNode(name)) : '');
+  }
+
   // Fill the form from an existing order (or clear it).
   function fillForm(order) {
     const form = $('order-form');
@@ -132,7 +138,7 @@
       }
     }
     // The server records whoever sends or updates the request.
-    $('order-doctor').textContent = state.me ? state.me.displayName : '';
+    renderRequestedBy();
   }
 
   // ---------------------------------------------------------------------
@@ -791,6 +797,7 @@
           p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually', title: 'Added on the imaging room page, not from eVisionCare' }) : null,
           p.manual && !isOpen(p) ? removeButton(p) : null),
         el('span', { class: 'badges' },
+          p.doctorName ? MEC.doctorChip(p.doctorName) : null,
           p.hold ? el('span', { class: 'badge badge-back', textContent: `Back · ${holdLabel(p)}` }) : null,
           status
             ? el('span', { class: `badge badge-${status}`,
@@ -884,6 +891,7 @@
     const nowSelected = selectedPatient();
 
     renderList();
+    renderRequestedBy();
     if (prevSelected && !nowSelected) {
       selectPatient(null);
     } else if (nowSelected) {
