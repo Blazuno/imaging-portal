@@ -222,9 +222,12 @@
       bar = el('div', { id: 'ext-warning', class: 'ext-warning', role: 'alert' });
       document.querySelector('.topbar').after(bar);
     }
-    bar.textContent = `The eVisionCare extension sending the patient list is out of date (${w.version}; it needs ${w.need} or newer), `
-      + 'so some patient details may be missing. On the computer with eVisionCare open: go to chrome://extensions (or edge://extensions), '
-      + 'click the reload arrow on "Milton Eye Care Portal Connector", then refresh the eVisionCare tab.';
+    const local = w.computer === '127.0.0.1' || w.computer === '::1';
+    const where = !w.computer ? 'a computer' : local ? 'the computer running the portal' : `the computer at ${w.computer}`;
+    bar.textContent = `The eVisionCare extension on ${where} is out of date (${w.version}; it needs ${w.need} or newer), `
+      + 'so some patient details may be missing. On that computer: go to chrome://extensions (or edge://extensions), '
+      + 'click the reload arrow on "Milton Eye Care Portal Connector", then refresh the eVisionCare tab. '
+      + 'If it already shows the new version there, check for a second copy of the extension in that list and remove the old one.';
   }
 
   let lastData = {};

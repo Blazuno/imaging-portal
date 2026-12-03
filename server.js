@@ -329,7 +329,7 @@ function snapshotFor(user) {
     products: productDb.products,
     samples: productDb.samples,
     doctors: auth.accountsWithRole('doctor').map((d) => ({ username: d.username, name: d.displayName, color: d.color })),
-    extensionWarning: extensionOutdated() ? { version: outdatedSource().version, need: MIN_EXTENSION_VERSION } : null,
+    extensionWarning: extensionOutdated() ? { version: outdatedSource().version, need: MIN_EXTENSION_VERSION, computer: outdatedSource().ip || '' } : null,
   };
   if (hasRole(user, 'doctor')) {
     return {
@@ -564,7 +564,7 @@ const closedRefs = new Map(); // ref -> source that saw it closed (today; cleare
 const SERVER_STARTED = Date.now();
 const START_GRACE_MS = process.env.EXT_START_GRACE_MS !== undefined ? Number(process.env.EXT_START_GRACE_MS) : 150 * 1000;
 
-function syncFromExtension(list, { source = 'default', version = '', closed = [] } = {}) {
+function syncFromExtension(list, { source = 'default', version = '', closed = [], ip = '' } = {}) {
   if (!Array.isArray(list)) throw Object.assign(new Error('Expected { patients: [...] }.'), { status: 400 });
   if (list.length > 500) throw Object.assign(new Error('Too many patients.'), { status: 413 });
 
@@ -636,7 +636,7 @@ function syncFromExtension(list, { source = 'default', version = '', closed = []
   }
 
   // This computer's list replaces only its own earlier list.
-  extSources.set(source, { refs: seen, version, outdated: versionBelow(version || 'old', MIN_EXTENSION_VERSION), at: Date.now() });
+  extSources.set(source, { refs: seen, version, ip, outdated: versionBelow(version || 'old', MIN_EXTENSION_VERSION), at: Date.now() });
   const present = new Set();
   for (const src of activeSources()) for (const r of src.refs) present.add(r);
   const settling = Date.now() - SERVER_STARTED < START_GRACE_MS;
@@ -940,9 +940,14 @@ async function handleApi(req, res, pathname) {
     // shorten names to "Jane D."); pages warn when it's out of date.
     const version = cleanText(req.headers['x-extension-version'], 20) || 'an older version';
     // Which computer is sending (0.9.0+ send an id; older ones are told apart by address).
-    const source = cleanText(req.headers['x-extension-source'], 64) || `address:${clientIp(req)}`;
+    const ip = clientIp(req);
+    const sourceId = cleanText(req.headers['x-extension-source'], 64);
+    const source = sourceId || `address:${ip}`;
+    // An updated extension (with an id) on a computer that last sent with an
+    // old one (no id, filed by address): forget the old entry right away.
+    if (sourceId) extSources.delete(`address:${ip}`);
     const wasOutdated = extensionOutdated();
-    const changed = syncFromExtension(body.patients, { source, version, closed: body.closed });
+    const changed = syncFromExtension(body.patients, { source, version, closed: body.closed, ip });
     if (changed || wasOutdated !== extensionOutdated()) broadcast();
     return sendJson(res, 200, { ok: true, count: patients.size });
   }
