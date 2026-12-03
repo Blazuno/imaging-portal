@@ -1336,6 +1336,8 @@ async function handleApi(req, res, pathname) {
       by: request.ackName || user.displayName, next: flowNext(patient, field) || 'Done',
       doctorName: doctorNameOf(patient), location: patient.location || null,
       machines: kind === 'order' ? request.sections.map((sec) => sec.id) : undefined,
+      // What was written on this part of the ticket, so it can be reopened and read later today.
+      ticket: { ...withNext(patient, field), afterImaging: patient.after || null },
     });
     if (doneLog.length > DONE_MAX) doneLog.length = DONE_MAX;
     patient[field] = null;

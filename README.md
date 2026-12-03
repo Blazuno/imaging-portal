@@ -280,6 +280,8 @@ Content-Type: application/json
 
   The list follows the doctor filter and machine tab. It survives a restart and is cleared at the daily wipe. Staff see the sent list for their own queues; doctors see all three.
 
+  **View ticket** on any entry reopens what was written for that step, read-only: the tests and notes, optical items and notes, or checkout products, samples and follow-up. It also shows who finished it, when, and where the patient went next. Finished tickets stay viewable until the daily wipe. Tickets finished before this update have no View button.
+
 Both views update live, filter by machine, and let staff reorder the waiting patients by dragging a card or using its arrow buttons. When a machine tab is selected, reordering only shuffles that machine's patients among themselves, and everyone else keeps their place.
 
 ## Notifications and chime (imaging room and optical)

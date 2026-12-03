@@ -752,6 +752,29 @@
     return parts;
   }
 
+  /** A finished ticket part from "Sent today", read-only: what was written, who finished it and when. */
+  const STEP_TITLE = { order: 'Imaging', optical: 'Optical', checkout: 'Checkout' };
+  function showClosedTicket(d, field) {
+    const t = d.ticket;
+    const at = new Date(d.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const p = { id: d.id, name: d.name, location: t.location || d.location || null, afterImaging: t.afterImaging, [field]: t };
+    const body = { order: () => imagingBody(p, 'all'), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
+    const dialog = el('dialog', { class: 'quick-dialog closed-ticket' });
+    const close = el('button', { type: 'button', textContent: 'Close' });
+    const done = () => { dialog.close(); dialog.remove(); };
+    close.addEventListener('click', done);
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) done(); });
+    dialog.append(
+      el('h2', { textContent: `${d.name}: ${STEP_TITLE[field]} ticket` }),
+      el('p', { class: 'closed-status', textContent: `Finished ${at}${d.by ? ` by ${d.by}` : ''} · went to ${d.next}` }),
+      el('div', { class: 'queue-card closed-card' }, ...body.filter(Boolean)),
+      el('div', { class: 'actions' }, close));
+    document.body.append(dialog);
+    dialog.showModal();
+    close.focus();
+  }
+
   // -----------------------------------------------------------------------
   // Imaging queue component
   // -----------------------------------------------------------------------
@@ -847,11 +870,19 @@
           && (!machineTabs || machine === 'all' || (d.machines || []).includes(machine)));
       sentLabel.textContent = `Show sent today (${all.length})`;
       sentList.hidden = !sentToggle.checked;
-      sentList.replaceChildren(...all.map((d) => el('li', { class: 'sent-item' },
-        el('span', { class: 'sent-time', textContent: timeText(d.at) }),
-        el('strong', { textContent: d.name }),
-        el('span', { class: 'sent-next', textContent: `→ ${d.next}` }),
-        el('span', { class: 'sent-meta', textContent: [d.by ? `by ${d.by}` : '', d.doctorName].filter(Boolean).join(' · ') }))));
+      sentList.replaceChildren(...all.map((d) => {
+        const li = el('li', { class: `sent-item${d.ticket ? ' can-open' : ''}` },
+          el('span', { class: 'sent-time', textContent: timeText(d.at) }),
+          el('strong', { textContent: d.name }),
+          el('span', { class: 'sent-next', textContent: `→ ${d.next}` }),
+          el('span', { class: 'sent-meta', textContent: [d.by ? `by ${d.by}` : '', d.doctorName].filter(Boolean).join(' · ') }));
+        if (d.ticket) {
+          const open = el('button', { type: 'button', class: 'sent-open secondary', textContent: 'View ticket' });
+          open.addEventListener('click', () => showClosedTicket(d, field));
+          li.append(open);
+        }
+        return li;
+      }));
       if (sentToggle.checked && !all.length) sentList.append(el('li', { class: 'sent-none', textContent: 'No one yet today.' }));
     }
 
