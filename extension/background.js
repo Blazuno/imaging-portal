@@ -162,17 +162,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (msg && msg.type === 'checkout-notes' && msg.name) {
-    (async () => {
-      const { portalUrl, token } = await settings();
-      if (!token) { reply({ found: false }); return; }
-      try {
-        const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/checkout-notes?name=${encodeURIComponent(msg.name)}`, { headers: { 'X-Extension-Token': token } });
-        reply(res.ok ? await res.json() : { found: false });
-      } catch { reply({ found: false }); }
-    })();
-    return true;
-  }
   if (msg && msg.type === 'get-doctors') {
     (async () => {
       const { portalUrl, token } = await settings();

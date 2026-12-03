@@ -33,26 +33,6 @@
           <li class="list-group-item px-info-item">OD: ${od}</li>
         </ul></div></div></div></div>`;
     };
-    // Like eVisionCare's Checkout window (made-up data). The notes box appears when its card is clicked.
-    window.openCheckout = function (name, age) {
-      document.getElementById('fake-checkout')?.remove();
-      const m = document.createElement('div'); m.id = 'fake-checkout'; m.className = 'modal';
-      m.innerHTML = `<div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header--accessible"><div class="modal-title-wrapper"><div class="modal-title row"><div class="col-xl-6"><div class="row"><div class="col-xl-4">
-          <h4 class="modal-title pull-left">Checkout</h4></div></div></div></div></div></div>
-        <div class="modal-body-wrapper"><div class="modal-body"><div class="row"><div class="col-sm-3">
-          <h4 class="h-bold cursor-pointer"><span>${name}</span>(${age})</h4></div></div>
-          <div class="row"><div class="col-sm-3"><div class="card card-recalldata">
-            <div class="card-header"><h4><span class="badge-num"> 0 </span>Checkout Notes:</h4></div>
-            <div class="card-padding"><div class="ng-star-inserted" id="notes-view"></div></div>
-          </div></div></div></div></div></div></div>`;
-      document.body.appendChild(m);
-      document.getElementById('notes-view').addEventListener('click', function () {
-        if (this.querySelector('textarea')) return;
-        this.innerHTML = '<textarea id="notes-input" rows="4"></textarea>';
-      });
-    };
-    window.closeCheckout = function () { document.getElementById('fake-checkout')?.remove(); };
     window.setPage = function (rows, first, total) {
       document.getElementById('rows').innerHTML = rows.map((r) => `
         <clr-dg-row role="rowgroup" class="datagrid-row"><div role="row" class="datagrid-row-master datagrid-row-flex">

@@ -318,87 +318,6 @@
   const selectedPatientFromProfile = readProfile;
   setInterval(() => { if (alive()) updateAddButton(); }, 1500);
 
-  // ---- eVisionCare's Checkout window: offer to fill "Checkout Notes" with the
-  // products / samples from the patient's portal checkout ticket.
-  // The name is read from the blue box at the top of the window (h4.h-bold).
-  const offered = new Set(); // names already offered (or dismissed) while this page is open
-  let offerCard = null;
-  function checkoutName() {
-    const title = [...document.querySelectorAll('.modal-title')].find((t) => clean(t.textContent) === 'Checkout');
-    if (!title) return '';
-    const modal = title.closest('.modal-content, .modal-dialog, .modal') || document;
-    const box = modal.querySelector('h4.h-bold span') || modal.querySelector('h4.h-bold');
-    // "Jane Doe" (the box also shows the age, e.g. "(54)", outside the span)
-    return box ? clean(box.textContent).replace(/\(\s*\d+\s*\)\s*$/, '').trim() : '';
-  }
-  function notesCard() {
-    return [...document.querySelectorAll('.card-recalldata')].find((c) => /checkout notes/i.test(c.querySelector('.card-header')?.textContent || '')) || null;
-  }
-  function findNotesField(card) {
-    return card && card.querySelector('textarea, input[type="text"], [contenteditable="true"], .ql-editor');
-  }
-  function setField(field, text) {
-    const current = field.isContentEditable ? field.innerText : field.value;
-    const next = current && current.trim() ? `${current.trim()}\n${text}` : text; // add to anything already there
-    if (field.isContentEditable) {
-      field.focus(); field.innerText = next;
-    } else {
-      // Angular listens for input events; use the native setter so it notices.
-      const proto = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, next);
-      field.focus();
-    }
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-  async function fillNotes(text) {
-    const card = notesCard();
-    let field = findNotesField(card);
-    if (!field && card) {
-      // The notes box opens when its card is clicked.
-      (card.querySelector('.card-padding > div') || card.querySelector('.card-padding') || card).click();
-      for (let i = 0; i < 10 && !field; i++) { await new Promise((r) => setTimeout(r, 100)); field = findNotesField(card); }
-    }
-    if (field) { setField(field, text); return 'filled'; }
-    try { await navigator.clipboard.writeText(text); return 'copied'; } catch { return 'failed'; }
-  }
-  function closeOffer() { if (offerCard) { offerCard.remove(); offerCard = null; } }
-  function showOffer(name, text) {
-    closeOffer();
-    offerCard = document.createElement('div');
-    offerCard.style.cssText = `position:fixed;z-index:2147483647;right:16px;top:16px;width:320px;padding:12px 14px;border-radius:10px;
-      font:13px system-ui,sans-serif;color:#22244a;background:#fff;box-shadow:0 8px 28px rgba(0,0,0,.3);border-top:4px solid #2e7d5b`;
-    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:6px'; h.textContent = `Portal checkout ticket: ${name}`;
-    const pre = document.createElement('div'); pre.style.cssText = 'white-space:pre-wrap;background:#f2f4f8;border-radius:6px;padding:6px 8px;margin-bottom:8px'; pre.textContent = text;
-    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end';
-    const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-      b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #2e7d5b;${primary ? 'background:#2e7d5b;color:#fff' : 'background:#fff;color:#2e7d5b'}`; return b; };
-    const no = mk('Dismiss', false); const yes = mk('Fill Checkout Notes', true);
-    no.addEventListener('click', closeOffer);
-    yes.addEventListener('click', async () => {
-      const how = await fillNotes(text);
-      closeOffer();
-      toast(how === 'filled' ? 'Checkout Notes filled in. Check it, then save in eVisionCare as usual.'
-        : how === 'copied' ? 'Copied. Click the Checkout Notes box and press Ctrl+V.' : 'Couldn\'t fill or copy. Type it in from the portal.', how !== 'failed');
-    });
-    row.append(no, yes);
-    offerCard.append(h, pre, row);
-    document.body.appendChild(offerCard);
-  }
-  function watchCheckout() {
-    if (!alive() || window !== window.top && !document.querySelector('.modal-title')) return;
-    const name = checkoutName();
-    if (!name) { closeOffer(); return; }
-    const key = name.toLowerCase();
-    if (offered.has(key)) return;
-    offered.add(key);
-    chrome.runtime.sendMessage({ type: 'checkout-notes', name }, (r) => {
-      void chrome.runtime.lastError;
-      if (r && r.found && checkoutName().toLowerCase() === key) showOffer(r.name, r.text);
-    });
-  }
-  setInterval(watchCheckout, 1500);
-
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!alive()) return false;
     if (msg && msg.type === 'get-selected') {
@@ -407,7 +326,6 @@
       if (window === window.top) setTimeout(() => reply(null), 150); // let a frame with a selection answer first
       return true;
     }
-    if (msg && msg.type === 'checkout-name') { const n = checkoutName(); if (n || window === window.top) reply({ name: n }); return false; }
     if (msg && msg.type === 'tidy-name') { reply({ name: fullName(String(msg.text || '')) }); return false; }
     if (msg && msg.type === 'toast') { toast(msg.text, msg.ok !== false); return false; }
     return false;
