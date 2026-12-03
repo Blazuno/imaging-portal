@@ -43,6 +43,13 @@ How names are handled:
 - If the patient later appears on eVisionCare's list, the portal treats them as the same patient and keeps their tickets.
 - A green message on the page confirms each add.
 
+**Checkout Notes (version 0.9.4+):** when the **Checkout** window is open in eVisionCare, the extension reads the patient's name from the blue box at the top. Only that name is read; name order doesn't matter. If the portal has an open checkout ticket for that patient with retail products or samples, a small card appears in the top-right corner:
+- **The card** shows only the **products and samples** requested, plus any note typed against them, e.g. "Retail: Artificial tears, Omega-3 capsules - 2 bottles / Samples: Eye wipes sample". Follow-up and everything else on the ticket is left out.
+- **Fill Checkout Notes** opens the notes box and fills it in, adding to anything already there. Check it, then save in eVisionCare as usual.
+- **If the box can't be filled,** the text is copied instead: click the box and press Ctrl+V.
+- **Dismiss** hides the card. It's offered once per patient while the page is open.
+- **Records:** each offer is noted in the portal's audit log (no names or products).
+
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 
