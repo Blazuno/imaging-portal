@@ -60,7 +60,7 @@ How names are handled:
   - **How it's added:** a Routine Exam at 12, 18 or 24 months uses eVisionCare's quick 1 Year / 18 Months / 2 Years button. Everything else goes through **Add New**: the extension picks the type and time and presses **Ok**.
   - **If a choice isn't in eVisionCare's list** (the clinic can change it), the Add New window is left open for the doctor to pick, and a message says so.
 - **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
-- **Dismiss** hides the card. It's offered once per patient while the page is open.
+- **Dismiss** hides the card. Until **Fill in** or **Dismiss** is pressed, the card keeps coming back while the window is open: if eVisionCare redraws the window, or the ticket is sent after the window was opened, the extension checks the portal again every few seconds (0.9.8+). After either button, that patient isn't offered again until the page is refreshed.
 - **Records:** each offer is noted in the portal's audit log (no names or products).
 - **No card? (0.9.7+)** With the Ready For Checkout window open, click the extension's icon. The **Checkout Notes** section says:
   - whether it sees the window, and which name it read;

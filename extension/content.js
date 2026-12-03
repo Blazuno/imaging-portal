@@ -413,8 +413,9 @@
     const ok = !done.some((d) => /couldn't|didn't|yourself|press Ok|open for you/.test(d));
     toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, ok);
   }
-  function showNotesCard(r) {
+  function showNotesCard(r, key) {
     if (notesCard) notesCard.remove();
+    notesCardKey = key;
     const card = document.createElement('div');
     card.dataset.mecOffer = '1';
     card.style.cssText = `position:fixed;z-index:2147483647;right:16px;top:16px;width:340px;padding:10px 12px;border-radius:10px;
@@ -454,7 +455,7 @@
     const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
       b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #2e7d5b;${primary ? 'background:#2e7d5b;color:#fff' : 'background:#fff;color:#2e7d5b'}`; return b; };
     const no = mk('Dismiss', false); const yes = mk('Fill in', true);
-    const close = () => { card.remove(); if (notesCard === card) notesCard = null; };
+    const close = () => { card.remove(); offeredNotes.add(key); if (notesCard === card) { notesCard = null; notesCardKey = ''; } };
     no.addEventListener('click', close);
     yes.addEventListener('click', () => {
       const rc = recall && recall.c.checked && recall.type.value && recall.in.value ? { type: recall.type.value, in: recall.in.value } : null;
@@ -465,19 +466,34 @@
     document.body.appendChild(card);
     notesCard = card;
   }
+  // Keeps checking while the window is open: eVisionCare redraws it as it opens and between
+  // steps, and the portal ticket may be sent after the window was opened. A patient is only
+  // left alone once the doctor has pressed Fill in or Dismiss.
+  const RECHECK_MS = 8000;
+  const nameKey = (n) => n.toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+  const lookups = new Map(); // name key -> { at, busy, result }
+  let notesCardKey = '';
   function watchDoctorCheckout() {
     if (!alive()) return;
     const cur = doctorCheckout();
-    if (!cur) { if (notesCard) { notesCard.remove(); notesCard = null; } return; }
-    const words = (n) => n.toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
-    const key = words(cur.name);
-    if (offeredNotes.has(key)) return;
-    offeredNotes.add(key);
+    if (!cur) { if (notesCard) { notesCard.remove(); notesCard = null; notesCardKey = ''; } return; }
+    const key = nameKey(cur.name);
+    if (offeredNotes.has(key)) return; // filled in or dismissed
+    if (notesCard && notesCardKey === key && notesCard.isConnected) return;
+    const entry = lookups.get(key);
+    if (entry && entry.busy) return;
+    if (entry && entry.result && entry.result.found) { showNotesCard(entry.result, key); return; } // shown again after a redraw
+    if (entry && Date.now() - entry.at < RECHECK_MS) return;
+    const e = { at: Date.now(), busy: true, result: null };
+    lookups.set(key, e);
     chrome.runtime.sendMessage({ type: 'checkout-notes', name: cur.name }, (r) => {
       void chrome.runtime.lastError;
-      lastLookup = { name: cur.name, ...(r || { found: false, reason: 'no-answer' }) };
+      e.busy = false;
+      e.at = Date.now();
+      e.result = r || { found: false, reason: 'no-answer' };
+      lastLookup = { name: cur.name, ...e.result };
       const now = doctorCheckout();
-      if (r && r.found && now && words(now.name) === key) showNotesCard(r);
+      if (e.result.found && now && nameKey(now.name) === key && !offeredNotes.has(key)) showNotesCard(e.result, key);
     });
   }
   setInterval(watchDoctorCheckout, 1200);
@@ -496,7 +512,7 @@
     // Popup's "Checkout Notes" check: is the Ready For Checkout window open here, and what did the portal say?
     if (msg && msg.type === 'checkout-check') {
       const c = doctorCheckout();
-      if (msg.retry) { offeredNotes.clear(); lastLookup = null; }
+      if (msg.retry) { offeredNotes.clear(); lookups.clear(); lastLookup = null; }
       if (c) { reply({ window: true, name: c.name, lookup: lastLookup && lastLookup.name === c.name ? lastLookup : null }); return false; }
       if (window !== window.top) return false; // let the frame with the window answer
       setTimeout(() => reply({ window: false, notesLabel: [...document.querySelectorAll('label')].some((l) => /checkout notes/i.test(l.textContent)) }), 200);
