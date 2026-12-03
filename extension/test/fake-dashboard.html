@@ -33,7 +33,7 @@
           <li class="list-group-item px-info-item">OD: ${od}</li>
         </ul></div></div></div></div>`;
     };
-    // Like eVisionCare's Checkout window (made-up data). Its notes card only displays the notes.
+    // Like eVisionCare's Checkout window (made-up data). The notes box appears when its card is clicked.
     window.openCheckout = function (name, age) {
       document.getElementById('fake-checkout')?.remove();
       const m = document.createElement('div'); m.id = 'fake-checkout'; m.className = 'modal';
@@ -47,31 +47,11 @@
             <div class="card-padding"><div class="ng-star-inserted" id="notes-view"></div></div>
           </div></div></div></div></div></div></div>`;
       document.body.appendChild(m);
-    };
-    // Like eVisionCare's patient panel (made-up data): the pencil by "Checkout Notes" opens the
-    // "Checkout Notes" pop-up (255-character box, Cancel / Update).
-    window.openPanel = function (name, saved = '') {
-      document.getElementById('fake-panel')?.remove();
-      const d = document.createElement('div'); d.id = 'fake-panel'; d.className = 'patient-details-panel';
-      d.innerHTML = `<div class="patient-header"><h4 class="m-0">${name}</h4></div>
-        <div class="block"><h5 class="mt-0 mb-0 block-heading"><b>Checkout Notes</b><clr-icon shape="pencil" class="ml-1" style="cursor:pointer">✎</clr-icon></h5>
-        <p id="saved-notes">${saved}</p></div>`;
-      document.body.appendChild(d);
-      d.querySelector('clr-icon').addEventListener('click', () => {
-        document.getElementById('fake-editor')?.remove();
-        const e = document.createElement('clr-modal'); e.id = 'fake-editor';
-        e.innerHTML = `<div class="modal"><div class="modal-dialog"><div class="modal-content">
-          <div class="modal-title row"><div class="col-xl-12"><h4 class="modal-title">Checkout Notes</h4></div></div>
-          <div class="modal-body"><div class="row"><span>Checkout Notes:</span><br><textarea class="textarea" maxlength="255" rows="4"></textarea></div></div>
-          <div class="modal-footer"><div class="row-footer"><button class="btn btn-danger btn-mrg-left pull-left" id="ed-cancel">Cancel</button>
-          <button class="btn btn-success pull-right" id="ed-update">Update</button></div></div></div></div></div>`;
-        document.body.appendChild(e);
-        const ta = e.querySelector('textarea'); ta.value = document.getElementById('saved-notes').textContent;
-        e.querySelector('#ed-cancel').onclick = () => e.remove();
-        e.querySelector('#ed-update').onclick = () => { document.getElementById('saved-notes').textContent = ta.value; e.remove(); };
+      document.getElementById('notes-view').addEventListener('click', function () {
+        if (this.querySelector('textarea')) return;
+        this.innerHTML = '<textarea id="notes-input" rows="4"></textarea>';
       });
     };
-    window.closePanel = function () { document.getElementById('fake-panel')?.remove(); document.getElementById('fake-editor')?.remove(); };
     window.closeCheckout = function () { document.getElementById('fake-checkout')?.remove(); };
     window.setPage = function (rows, first, total) {
       document.getElementById('rows').innerHTML = rows.map((r) => `

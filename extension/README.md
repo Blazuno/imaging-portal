@@ -43,12 +43,10 @@ How names are handled:
 - If the patient later appears on eVisionCare's list, the portal treats them as the same patient and keeps their tickets.
 - A green message on the page confirms each add.
 
-**Checkout Notes (version 0.9.5+):** when the **Checkout** window (or the patient panel) is open in eVisionCare, the extension reads the patient's name from it. Only the name is read; name order doesn't matter. If the portal has an open checkout ticket for that patient with retail products or samples, a small card appears in the top-right corner:
+**Checkout Notes (version 0.9.4+):** when the **Checkout** window is open in eVisionCare, the extension reads the patient's name from the blue box at the top. Only that name is read; name order doesn't matter. If the portal has an open checkout ticket for that patient with retail products or samples, a small card appears in the top-right corner:
 - **The card** shows only the **products and samples** requested, plus any note typed against them, e.g. "Retail: Artificial tears, Omega-3 capsules - 2 bottles / Samples: Eye wipes sample". Follow-up and everything else on the ticket is left out.
-- **Fill Checkout Notes** clicks the pencil next to "Checkout Notes" in the patient panel. That opens eVisionCare's own Checkout Notes box, and the items are added after anything already there. **Nothing is saved until you press Update.** (The notes card in the Checkout window itself only displays the notes in eVisionCare, so it can't be typed into.)
-- **If you open the Checkout Notes box yourself,** an "Add to notes" card sits just above it.
-- **The box holds 255 characters.** If the items don't all fit, the ones that fit are added and a message lists the rest.
-- **If the patient panel isn't showing,** the text is copied instead: open Checkout Notes with the pencil, press Ctrl+V, then Update.
+- **Fill Checkout Notes** opens the notes box and fills it in, adding to anything already there. Check it, then save in eVisionCare as usual.
+- **If the box can't be filled,** the text is copied instead: click the box and press Ctrl+V.
 - **Dismiss** hides the card. It's offered once per patient while the page is open.
 - **Records:** each offer is noted in the portal's audit log (no names or products).
 
