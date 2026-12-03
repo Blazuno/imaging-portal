@@ -187,7 +187,7 @@ function persistSoon() {
 function wipePatients(reason, username = 'system') {
   const count = patients.size;
   const until = Date.now() + BLOCK_AFTER_WIPE_MS;
-  for (const p of patients.values()) if (!p.manual) blockedRefs[store.refHash(p.ref)] = until;
+  for (const p of patients.values()) if (!p.manual) for (const r of (Array.isArray(p.refs) && p.refs.length ? p.refs : [p.ref])) blockedRefs[store.refHash(r)] = until;
   patients.clear();
   doneLog = [];
   closedRefs.clear();
@@ -564,11 +564,49 @@ const closedRefs = new Map(); // ref -> source that saw it closed (today; cleare
 const SERVER_STARTED = Date.now();
 const START_GRACE_MS = process.env.EXT_START_GRACE_MS !== undefined ? Number(process.env.EXT_START_GRACE_MS) : 150 * 1000;
 
+/**
+ * One eVisionCare visit can reach the portal under more than one id (e.g. an
+ * older copy of the extension still running, which makes its own ids). The
+ * same full name + doctor + appointment time is the same visit: those ids
+ * become aliases of one patient (p.refs) instead of a second copy.
+ */
+const refsOf = (p) => (Array.isArray(p.refs) && p.refs.length ? p.refs : [p.ref]);
+const visitKey = (name, evcDoctor, sortKey) => (typeof sortKey === 'number'
+  ? `${String(name).toLowerCase()}|${String(evcDoctor || '').toLowerCase()}|${Math.floor(sortKey / 1000)}` : null);
+
+/** Merges copies of the same visit already on the list (keeps the one with tickets). */
+function mergeDuplicateVisits() {
+  const groups = new Map();
+  for (const p of patients.values()) {
+    if (p.manual) continue;
+    const k = visitKey(p.name, p.evcDoctor, p.sortKey);
+    if (!k) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(p);
+  }
+  const merged = [];
+  for (const copies of groups.values()) {
+    if (copies.length < 2) continue;
+    const busy = (p) => hasRequest(p) || !!p.desk || !!p.hold;
+    copies.sort((a, b) => busy(b) - busy(a) || a.addedAt - b.addedAt);
+    const keep = copies[0];
+    for (const dup of copies.slice(1)) {
+      if (busy(dup)) continue; // both have something open: leave them for a person to sort out
+      keep.refs = [...new Set([...refsOf(keep), ...refsOf(dup)])];
+      patients.delete(dup.id);
+      merged.push(dup.id);
+    }
+  }
+  if (merged.length) audit.log('patients.merged-duplicates', { user: 'system', details: { patients: merged } });
+  return merged.length > 0;
+}
+
 function syncFromExtension(list, { source = 'default', version = '', closed = [], ip = '' } = {}) {
   if (!Array.isArray(list)) throw Object.assign(new Error('Expected { patients: [...] }.'), { status: 400 });
   if (list.length > 500) throw Object.assign(new Error('Too many patients.'), { status: 413 });
 
-  const byRef = new Map([...patients.values()].map((p) => [p.ref, p]));
+  const byRef = new Map();
+  for (const p of patients.values()) for (const r of refsOf(p)) byRef.set(r, p);
   const seen = new Set();
   let changed = false;
   const added = [];
@@ -609,10 +647,21 @@ function syncFromExtension(list, { source = 'default', version = '', closed = []
       if (added) {
         byRef.delete(added.ref);
         added.ref = ref;
+        added.refs = [ref];
         added.manual = false;
         byRef.set(ref, added);
         existing = added;
         changed = true;
+      }
+    }
+    if (!existing) {
+      // The same visit under another id (e.g. from an older extension): an alias, not a copy.
+      const key = visitKey(name, evcDoctor, sortKey);
+      const same = key && [...patients.values()].find((p) => !p.manual && visitKey(p.name, p.evcDoctor, p.sortKey) === key);
+      if (same) {
+        same.refs = [...new Set([...refsOf(same), ref])];
+        byRef.set(ref, same);
+        existing = same;
       }
     }
     if (existing) {
@@ -640,12 +689,14 @@ function syncFromExtension(list, { source = 'default', version = '', closed = []
   const present = new Set();
   for (const src of activeSources()) for (const r of src.refs) present.add(r);
   const settling = Date.now() - SERVER_STARTED < START_GRACE_MS;
+  if (mergeDuplicateVisits()) changed = true;
 
   for (const p of patients.values()) {
     if (p.manual) continue; // added by hand: not in eVisionCare, kept for the day
-    const isClosed = closedRefs.has(p.ref);
+    const ids = refsOf(p);
+    const isClosed = ids.some((r) => closedRefs.has(r));
     if (!isClosed && settling) continue; // just started: wait for every computer to report
-    const gone = isClosed || !present.has(p.ref);
+    const gone = isClosed || !ids.some((r) => present.has(r));
     if (gone && !hasRequest(p) && !p.desk) { // (a checkout-desk message also keeps them)
       patients.delete(p.id);
       removed.push(p.id);

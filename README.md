@@ -244,6 +244,7 @@ Content-Type: application/json
   - A patient no computer lists any more comes off. One with an open request stays until it's finished.
   - A computer that stops sending (browser closed) drops out after 10 minutes.
 - **After a restart:** for the first 2½ minutes nobody is removed, so every computer has time to send its list.
+- **No duplicates from mismatched IDs:** the same full name, doctor and appointment time is treated as one visit, even if it arrives under different IDs (for example from an older copy of the extension that's still running). Copies already on the list are merged into one, keeping the one with tickets. If both copies have something open, they're left for a person to sort out. A merge is recorded in the audit log.
 - **Version warning:** if any computer is sending with an extension older than 0.9.0, the yellow banner shows.
 
 ## Pages
