@@ -346,6 +346,7 @@
     return '';
   }
   const offeredNotes = new Set(); // patients already offered while this page is open
+  let lastLookup = null; // the portal's last answer, for the popup's check
   let notesCard = null;
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   /** The open window's "Checkout Notes:" box, its patient's name and the window itself. */
@@ -357,14 +358,14 @@
     const box = label.parentElement.querySelector('textarea');
     const head = modal.querySelector('.heading-patname');
     const name = clean(head && (head.getAttribute('title') || head.textContent));
-    return name && box && box.offsetParent !== null ? { modal, box, name } : null;
+    return name && box && box.getClientRects().length ? { modal, box, name } : null;
   }
   const buttonIn = (root, text) => [...root.querySelectorAll('button, .btn')].find((b) => clean(b.textContent) === text) || null;
   /** eVisionCare's "Select Values" (Add New recall) window, once it's open. */
   function selectValuesWindow() {
     const t = [...document.querySelectorAll('h4.modal-title, .modal-title h4')].find((h) => clean(h.textContent) === 'Select Values');
     const w = t && t.closest('.modal, .modal-dialog, clr-modal');
-    return w && w.offsetParent !== null ? w : null;
+    return w && w.getClientRects().length ? w : null;
   }
   /** Adds the recall: a quick button for a Routine Exam at 1 year / 18 months / 2 years, else Add New -> type -> time -> Ok. */
   async function addRecall(modal, type, recallIn) {
@@ -474,6 +475,7 @@
     offeredNotes.add(key);
     chrome.runtime.sendMessage({ type: 'checkout-notes', name: cur.name }, (r) => {
       void chrome.runtime.lastError;
+      lastLookup = { name: cur.name, ...(r || { found: false, reason: 'no-answer' }) };
       const now = doctorCheckout();
       if (r && r.found && now && words(now.name) === key) showNotesCard(r);
     });
@@ -491,6 +493,15 @@
     if (msg && msg.type === 'tidy-name') { reply({ name: fullName(String(msg.text || '')) }); return false; }
     if (msg && msg.type === 'toast') { toast(msg.text, msg.ok !== false); return false; }
     if (msg && msg.type === 'checkout-name') { const c = doctorCheckout(); reply({ name: c ? c.name : '' }); return false; }
+    // Popup's "Checkout Notes" check: is the Ready For Checkout window open here, and what did the portal say?
+    if (msg && msg.type === 'checkout-check') {
+      const c = doctorCheckout();
+      if (msg.retry) { offeredNotes.clear(); lastLookup = null; }
+      if (c) { reply({ window: true, name: c.name, lookup: lastLookup && lastLookup.name === c.name ? lastLookup : null }); return false; }
+      if (window !== window.top) return false; // let the frame with the window answer
+      setTimeout(() => reply({ window: false, notesLabel: [...document.querySelectorAll('label')].some((l) => /checkout notes/i.test(l.textContent)) }), 200);
+      return true;
+    }
     return false;
   });
 

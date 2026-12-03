@@ -165,11 +165,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'checkout-notes' && msg.name) {
     (async () => {
       const { portalUrl, token } = await settings();
-      if (!token) { reply({ found: false }); return; }
+      if (!token) { reply({ found: false, reason: 'no-token' }); return; }
       try {
         const res = await fetch(`${portalUrl.replace(/\/+$/, '')}/api/extension/checkout-notes?name=${encodeURIComponent(msg.name)}`, { headers: { 'X-Extension-Token': token } });
-        reply(res.ok ? await res.json() : { found: false });
-      } catch { reply({ found: false }); }
+        if (res.ok) reply(await res.json());
+        else reply({ found: false, reason: res.status === 404 ? 'old-server' : res.status === 401 ? 'bad-token' : 'http', status: res.status });
+      } catch (e) { reply({ found: false, reason: 'unreachable', error: String(e && e.message || e) }); }
     })();
     return true;
   }

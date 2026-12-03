@@ -1009,11 +1009,15 @@ async function handleApi(req, res, pathname) {
     const words = (n) => String(n).toLowerCase().normalize('NFKD').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
     const key = words(cleanText(asked, 80));
     if (!key) return sendJson(res, 400, { error: 'No name.' });
-    const matches = [...patients.values()].filter((p) => p.checkout && words(p.name) === key);
-    if (matches.length !== 1) return sendJson(res, 200, { found: false, ambiguous: matches.length > 1 });
+    const named = [...patients.values()].filter((p) => words(p.name) === key);
+    const matches = named.filter((p) => p.checkout);
+    // Why nothing is offered, for the extension's popup: no-patient / no-checkout / ambiguous / empty.
+    if (!named.length) return sendJson(res, 200, { found: false, reason: 'no-patient' });
+    if (!matches.length) return sendJson(res, 200, { found: false, reason: 'no-checkout' });
+    if (matches.length > 1) return sendJson(res, 200, { found: false, reason: 'ambiguous', ambiguous: true });
     const p = matches[0];
     const { lines, recall } = checkoutNoteLines(p.checkout);
-    if (!lines.length) return sendJson(res, 200, { found: false });
+    if (!lines.length) return sendJson(res, 200, { found: false, reason: 'empty' });
     audit.log('checkout.notes-offered', { user: 'evisioncare-extension', ip: clientIp(req), patient: p.id, details: { lines: lines.length, recall: !!recall } });
     return sendJson(res, 200, { found: true, name: p.name, text: lines.join('\n'), recall });
   }

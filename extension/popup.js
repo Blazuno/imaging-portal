@@ -87,3 +87,47 @@ chrome.runtime.sendMessage({ type: 'get-doctors' }, (list) => {
     sel.append(o);
   }
 });
+
+// ---- Checkout Notes check: shows why the Ready For Checkout card did or didn't appear.
+const coBox = document.getElementById('co-box');
+const coStatus = document.getElementById('co-status');
+const coRetry = document.getElementById('co-retry');
+const WHY = {
+  'no-patient': (n) => `The portal has no patient named "${n}". The name must match the portal's (same words, any order).`,
+  'no-checkout': (n) => `"${n}" is on the portal, but has no open ticket in the checkout queue (none sent, or already completed).`,
+  ambiguous: (n) => `More than one "${n}" has a checkout ticket on the portal, so nothing is offered.`,
+  empty: (n) => `"${n}"'s checkout ticket has nothing to write (no products, samples or follow-up).`,
+  'old-server': () => 'The portal is running an older version without this feature. Update the portal and restart it.',
+  'bad-token': () => 'The portal refused the extension token. Check it in Options.',
+  'no-token': () => 'No extension token set. Click Options and enter it.',
+  unreachable: () => 'Couldn\'t reach the portal. Is it running?',
+  http: () => 'The portal gave an error.',
+  'no-answer': () => 'No answer from the extension\'s background. Reload the extension, then refresh this tab.',
+};
+function checkoutCheck(retry) {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    if (!tab || !/^https:\/\/miltoneyecare\.2on-myevc\.com\//.test(tab.url || '')) return;
+    coBox.hidden = false;
+    chrome.tabs.sendMessage(tab.id, { type: 'checkout-check', retry: !!retry }, (r) => {
+      if (chrome.runtime.lastError || !r) {
+        coStatus.textContent = 'This tab is running an older copy of the extension. Refresh the eVisionCare tab (F5).';
+        coStatus.className = 'msg small error';
+        return;
+      }
+      coRetry.hidden = !r.window;
+      if (!r.window) {
+        coStatus.textContent = 'The doctor\'s "Ready For Checkout" window isn\'t open in this tab. In eVisionCare, send the patient to Checkout (the window with "Checkout Notes:" and "New Recalls").';
+        coStatus.className = 'msg small';
+        return;
+      }
+      const l = r.lookup;
+      if (retry) { coStatus.textContent = `Found the window for "${r.name}". Checking the portal again…`; coStatus.className = 'msg small'; setTimeout(() => checkoutCheck(false), 2500); return; }
+      if (!l) { coStatus.textContent = `Found the window for "${r.name}". Waiting for the portal's answer…`; coStatus.className = 'msg small'; return; }
+      if (l.found) { coStatus.textContent = `Found the window for "${r.name}" and their portal ticket. The card was offered (it's shown once per patient; "Check again" shows it again).`; coStatus.className = 'msg small ok'; return; }
+      coStatus.textContent = `Found the window for "${r.name}". ${(WHY[l.reason] || (() => 'Nothing to offer.'))(r.name)}${l.status ? ` (HTTP ${l.status})` : ''}`;
+      coStatus.className = 'msg small error';
+    });
+  });
+}
+coRetry.addEventListener('click', () => checkoutCheck(true));
+checkoutCheck(false);

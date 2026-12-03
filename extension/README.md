@@ -62,6 +62,11 @@ How names are handled:
 - **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
 - **Dismiss** hides the card. It's offered once per patient while the page is open.
 - **Records:** each offer is noted in the portal's audit log (no names or products).
+- **No card? (0.9.7+)** With the Ready For Checkout window open, click the extension's icon. The **Checkout Notes** section says:
+  - whether it sees the window, and which name it read;
+  - what the portal answered: no patient by that name, no open checkout ticket, more than one match, portal too old, bad token, or portal unreachable.
+
+  **Check again** re-asks the portal and shows the card again.
 
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
