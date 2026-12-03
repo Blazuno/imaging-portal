@@ -974,3 +974,12 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 .auth-card .theme-custom label { flex-direction: row; align-items: center; gap: 0.4rem; }
 .auth-card .theme-custom input[type="color"] { width: 2.4rem; height: 2rem; padding: 0; border: 1px solid var(--border); background: none; }
 .theme-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.6rem; }
+
+/* VF trial lens (doctor form + imaging card) */
+.trial-lens { margin: 0.4rem 0 0.5rem; padding: 0.5rem 0.6rem; border: 1px dashed var(--line, #d9dbe3); border-radius: 8px; }
+.trial-title { font-size: 0.9rem; margin-bottom: 0.35rem; }
+.trial-grid { display: grid; grid-template-columns: 2.2rem repeat(3, minmax(0, 5.5rem)); gap: 0.3rem 0.4rem; align-items: center; }
+.trial-head { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.trial-eye { font-weight: 700; }
+.trial-input { width: 100%; padding: 0.25rem 0.4rem; font-variant-numeric: tabular-nums; text-align: center; }
+.patient-tests li.trial strong { font-variant-numeric: tabular-nums; }

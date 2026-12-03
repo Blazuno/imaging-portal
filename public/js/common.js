@@ -653,6 +653,16 @@
     }, el('span', { class: 'elsewhere-label', textContent: busy ? 'Busy elsewhere: ' : 'Not finished yet: ' }), bits.join(' · '));
   }
 
+  /** "OD -2.25 -0.50 × 90 · OS Plano" for a VF trial lens. */
+  function trialLensText(t) {
+    return ['od', 'os'].filter((e) => t[e]).map((e) => {
+      const { sph, cyl, axis } = t[e];
+      const bits = [sph === '0.00' ? 'Plano' : sph || 'Plano'];
+      if (cyl && cyl !== '0.00') bits.push(`${cyl} × ${axis}`);
+      return `${e.toUpperCase()} ${bits.join(' ')}`;
+    }).join(' · ');
+  }
+
   function imagingBody(p, machine) {
     const tests = el('ul', { class: 'patient-tests' });
     const sections = [...p.order.sections].sort((a, b) => (b.id === machine) - (a.id === machine));
@@ -663,6 +673,11 @@
           el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
           ` ${testLabel(sec.id, t)}`,
           t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
+      }
+      if (sec.trialLens) {
+        tests.append(el('li', { class: `trial ${other}` },
+          el('span', { class: 'tag', textContent: sectionById[sec.id].title }), ' Trial lens ',
+          el('strong', { textContent: trialLensText(sec.trialLens) })));
       }
       if (sec.notes) {
         tests.append(el('li', { class: `note ${other}` },

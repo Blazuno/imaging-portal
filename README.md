@@ -326,7 +326,7 @@ A few details:
   - The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions
-  - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, Monocular Esterman, written instructions
+  - **VF:** Threshold (24-2 / 10-2) × (Standard / Fast / Faster), Neuro Full 120, Binocular Esterman, Monocular Esterman, written instructions, and an optional **trial lens** (OD / OS, each Sph / Cyl / Axis). Sph and Cyl take quarter steps from -30 to +30 ("pl" or "plano" means 0). Axis is 1 to 180 and is needed whenever there's a cylinder. The imaging card shows it as e.g. "Trial lens OD -2.25 -0.50 × 90 · OS Plano".
   - **AR:** Autorefractor
   - **MYAH:** MYAH
   - Every test has an optional **time**

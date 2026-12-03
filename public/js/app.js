@@ -51,6 +51,24 @@
         card.append(row);
       }
 
+      if (section.trialLens) {
+        // Trial lens: OD / OS rows of Sph / Cyl / Axis (all optional).
+        const grid = el('div', { class: 'trial-grid' },
+          el('span'), ...['Sph', 'Cyl', 'Axis'].map((h) => el('span', { class: 'trial-head', textContent: h })));
+        for (const eye of ['od', 'os']) {
+          grid.append(el('span', { class: 'trial-eye', textContent: eye.toUpperCase() }));
+          for (const f of ['sph', 'cyl', 'axis']) {
+            grid.append(el('input', {
+              type: 'text', name: `${section.id}:trial:${eye}:${f}`, class: 'trial-input',
+              inputMode: f === 'axis' ? 'numeric' : 'decimal', maxLength: f === 'axis' ? 3 : 6, autocomplete: 'off',
+              placeholder: f === 'axis' ? '1-180' : '0.00', 'aria-label': `${eye.toUpperCase()} ${f}`,
+            }));
+          }
+        }
+        card.append(el('div', { class: 'trial-lens' },
+          el('div', { class: 'trial-title' }, el('strong', { textContent: 'Trial lens' }), el('span', { class: 'muted', textContent: ' (optional)' })), grid));
+      }
+
       if (section.notes) {
         card.append(el('textarea', {
           name: `${section.id}:notes`, class: 'notes', rows: 2, maxLength: 500,
@@ -81,6 +99,10 @@
         s.tests[test.id] = { selected, options, time: form[`${section.id}:${test.id}:time`].value };
       }
       if (section.notes) s.notes = form[`${section.id}:notes`].value;
+      if (section.trialLens) {
+        s.trialLens = Object.fromEntries(['od', 'os'].map((eye) => [eye,
+          Object.fromEntries(['sph', 'cyl', 'axis'].map((f) => [f, form[`${section.id}:trial:${eye}:${f}`].value]))]));
+      }
       order.sections[section.id] = s;
     }
     return order;
@@ -103,6 +125,11 @@
         cb.dispatchEvent(new Event('change'));
       }
       if (section.notes) form[`${section.id}:notes`].value = saved?.notes || '';
+      if (section.trialLens) {
+        for (const eye of ['od', 'os']) {
+          for (const f of ['sph', 'cyl', 'axis']) form[`${section.id}:trial:${eye}:${f}`].value = saved?.trialLens?.[eye]?.[f] || '';
+        }
+      }
     }
     // The server records whoever sends or updates the request.
     $('order-doctor').textContent = state.me ? state.me.displayName : '';

@@ -449,6 +449,7 @@ function orderSummary(order) {
       tests.push(`${def.title} ${[tdef.label, ...opts].join(' ')}${t.time ? ` @ ${t.time}` : ''}`);
     }
     if (sec.notes) tests.push(`${def.title} written instructions`);
+    if (sec.trialLens) tests.push(`${def.title} trial lens`);
   }
   return { tests, destination: order.destination };
 }
@@ -788,6 +789,37 @@ function cleanTime(value) {
 }
 
 /**
+ * VF trial lens: { od: {sph, cyl, axis}, os: {...} } with each value checked
+ * and written the usual way ("+1.25", "-0.50", "90"); "pl"/"plano" = 0.
+ * Returns null when nothing was filled in. Throws a readable error otherwise.
+ */
+function cleanTrialLens(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const power = (v, what) => {
+    let t = typeof v === 'string' ? v.trim().replace(/\s+/g, '').replace(/[\u2212\u2013]/g, '-') : (typeof v === 'number' ? String(v) : '');
+    if (!t) return '';
+    if (/^(pl|plano)$/i.test(t)) t = '0';
+    if (!/^[+-]?(\d{1,2}(\.\d{0,2})?|\.\d{1,2})$/.test(t)) throw new Error(`${what}: enter a number like -2.25 or +1.50.`);
+    const n = Number(t);
+    if (Math.abs(n) > 30 || Math.round(n * 4) !== n * 4) throw new Error(`${what}: use quarter steps between -30 and +30 (e.g. -2.25).`);
+    return n === 0 ? '0.00' : `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2)}`;
+  };
+  const out = {};
+  for (const [eye, EYE] of [['od', 'OD'], ['os', 'OS']]) {
+    const r = raw[eye] && typeof raw[eye] === 'object' ? raw[eye] : {};
+    const sph = power(r.sph, `${EYE} Sph`);
+    const cyl = power(r.cyl, `${EYE} Cyl`);
+    const a = typeof r.axis === 'string' || typeof r.axis === 'number' ? String(r.axis).trim() : '';
+    if (a && (!/^\d{1,3}$/.test(a) || Number(a) < 1 || Number(a) > 180)) throw new Error(`${EYE} Axis: enter a whole number from 1 to 180.`);
+    const axis = a ? String(Number(a)) : '';
+    if (cyl && cyl !== '0.00' && !axis) throw new Error(`${EYE}: add the axis for the cylinder.`);
+    if (axis && (!cyl || cyl === '0.00')) throw new Error(`${EYE}: an axis needs a cylinder.`);
+    if (sph || cyl || axis) out[eye] = { sph, cyl, axis };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
  * Turns an untrusted order from the browser into a clean order that only
  * contains tests/options present in the catalogue.
  */
@@ -813,7 +845,8 @@ function sanitizeOrder(raw) {
     }
 
     const notes = section.notes ? cleanText(rawSection.notes, 500) : '';
-    if (tests.length || notes) sections.push({ id: section.id, tests, notes });
+    const trialLens = section.trialLens ? cleanTrialLens(rawSection.trialLens) : null;
+    if (tests.length || notes || trialLens) sections.push({ id: section.id, tests, notes, ...(trialLens ? { trialLens } : {}) });
   }
 
   if (!sections.length) throw new Error('Select at least one imaging test or add an instruction.');

@@ -29,6 +29,8 @@
         id: 'vf',
         title: 'VF',
         notes: true,
+        // Optional trial lens: OD / OS, each Sph / Cyl / Axis.
+        trialLens: true,
         tests: [
           {
             id: 'threshold',
