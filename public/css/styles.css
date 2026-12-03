@@ -983,3 +983,13 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 .trial-eye { font-weight: 700; }
 .trial-input { width: 100%; padding: 0.25rem 0.4rem; font-variant-numeric: tabular-nums; text-align: center; }
 .patient-tests li.trial strong { font-variant-numeric: tabular-nums; }
+
+/* Doctor ticket: "did it go through?" */
+.ticket-saved { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-radius: 8px; font-weight: 600; font-size: 0.92rem; }
+.ticket-saved.ok { background: #e3f5ea; color: #1d6b43; border: 1px solid #b6e2c6; }
+.ticket-saved.warn { background: #fff5dc; color: #7a5200; border: 1px solid #f0d58c; }
+.ticket-saved.error { background: #fdeaea; color: var(--danger); border: 1px solid #f3c2c2; }
+.ticket-saved.flash { animation: saved-flash 1.2s ease-out; }
+@keyframes saved-flash { 0% { box-shadow: 0 0 0 4px rgba(46, 125, 91, 0.45); } 100% { box-shadow: 0 0 0 0 rgba(46, 125, 91, 0); } }
+#send-ticket.just-sent { background: #2e7d5b; border-color: #2e7d5b; }
+#send-ticket:disabled { opacity: 0.75; cursor: progress; }

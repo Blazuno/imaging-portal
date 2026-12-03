@@ -358,6 +358,10 @@ A few details:
     - **Waiting room** also sets the patient's location to the waiting room once imaging is done.
   - **Tab status:** each tab shows its step's status, e.g. "waiting", "in imaging" or "with optician".
   - **Changing a ticket:** edit any tab and press **Update ticket**. Unticking everything on a tab removes that step, after a confirmation. Steps that are already finished are cleared from the tabs, so they aren't sent again.
+  - **Did it go through?** While sending, the button says "Sending…". Once the portal has it, the button shows **✓ Sent** / **✓ Updated** for a moment, and a green line underneath says when, for whom and which queues, e.g. "✓ Updated at 2:41 PM: Jane Doe's ticket (Checkout). It's in that queue now."
+    - **Changes after sending:** editing the ticket afterwards turns that line yellow: "You've changed this ticket since it was sent. Press Update ticket to send the changes."
+    - **If it fails:** the line turns red ("✗ Not sent"), with the reason above it.
+    - **Picking another patient** clears it.
   - **Cancel ticket:** removes every step that's still open.
 
 Every open browser updates live through Server-Sent Events.

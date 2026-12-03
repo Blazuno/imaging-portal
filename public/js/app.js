@@ -244,15 +244,40 @@
         ? `Next: ${waiting.join(' → ')}. Press Send on when ready, or add or change anything first.`
         : 'Add Imaging, Optical or Checkout and press Send on, or press Close ticket when you\'re done.'}`
       : '';
-    $('send-ticket').textContent = held ? 'Send on' : open ? 'Update ticket' : 'Send ticket';
+    if (!$('send-ticket').classList.contains('just-sent') && !busy) $('send-ticket').textContent = held ? 'Send on' : open ? 'Update ticket' : 'Send ticket';
     $('cancel-ticket').textContent = held && !waiting.length ? 'Close ticket' : 'Cancel ticket';
     $('cancel-ticket').hidden = !open;
     updateTicketSummary();
   }
 
+  // ---- "Did it go through?" feedback under the Send / Update button.
+  // Stays until the doctor picks another patient; editing afterwards turns it
+  // into a reminder that the changes aren't sent yet.
+  let savedFor = null; // patient id the confirmation is about
+  let busy = false;
+  function showSaved(text, kind = 'ok') {
+    const elSaved = $('ticket-saved');
+    elSaved.textContent = text;
+    elSaved.className = `ticket-saved ${kind}`;
+    elSaved.hidden = false;
+    // replay the little flash so a repeat update is noticed too
+    elSaved.classList.remove('flash'); void elSaved.offsetWidth; elSaved.classList.add('flash');
+  }
+  function clearSaved() { savedFor = null; $('ticket-saved').hidden = true; }
+  function markUnsent(e) {
+    if (!e.isTrusted || !savedFor || savedFor !== state.selectedId) return; // only real edits, not refreshes
+    if (!$('ticket-saved').classList.contains('warn')) {
+      const label = $('send-ticket').textContent.replace(/^✓\s*/, '');
+      showSaved(`You've changed this ticket since it was sent. Press ${label} to send the changes.`, 'warn');
+    }
+  }
+  const timeNow = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  /** The button's normal label for this patient (same rule as fillTicket). */
+  const sendLabel = (p) => (p?.hold ? 'Send on' : isOpen(p) ? 'Update ticket' : 'Send ticket');
+
   async function sendTicket() {
     const patient = selectedPatient();
-    if (!patient) return;
+    if (!patient || busy) return;
     $('ticket-error').textContent = '';
     const inc = includedParts();
     if (!inc.order && !inc.optical && !inc.checkout) {
@@ -276,6 +301,12 @@
       const dropped = TABS.filter((t) => patient[t.field] && !inc[t.field]).map((t) => t.label);
       if (dropped.length && !confirm(`Remove ${dropped.join(' and ')} from ${patient.name}'s ticket?`)) return;
     }
+    const btn = $('send-ticket');
+    const verb = patient.hold ? 'Sent on' : isOpen(patient) ? 'Updated' : 'Sent';
+    const parts = TABS.filter((t) => inc[t.field]).map((t) => t.label);
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
     try {
       await api('PUT', `/api/patients/${patient.id}/ticket`, {
         location: currentLocation(),
@@ -284,8 +315,23 @@
         optical: inc.optical ? readOptical() : null,
         checkout: inc.checkout ? readCheckout() : null,
       });
+      savedFor = patient.id;
+      if (state.selectedId === patient.id) {
+        showSaved(`✓ ${verb} at ${timeNow()}: ${patient.name}'s ticket (${parts.join(' + ')}). It's in ${parts.length > 1 ? 'those queues' : 'that queue'} now.`);
+        btn.textContent = `✓ ${verb}`;
+        btn.classList.add('just-sent');
+        setTimeout(() => {
+          btn.classList.remove('just-sent');
+          if (!busy) btn.textContent = sendLabel(selectedPatient());
+        }, 2500);
+      }
     } catch (err) {
-      $('ticket-error').textContent = err.message;
+      $('ticket-error').textContent = `Not sent: ${err.message}`;
+      if (state.selectedId === patient.id) showSaved(`✗ Not sent. Nothing was changed; fix the problem above and try again.`, 'error');
+      btn.textContent = sendLabel(selectedPatient());
+    } finally {
+      busy = false;
+      btn.disabled = false;
     }
   }
 
@@ -295,6 +341,8 @@
     if (!patient || !confirm(closing ? `Close ${patient.name}'s ticket?` : `Cancel the whole ticket for ${patient.name}?`)) return;
     try {
       await api('DELETE', `/api/patients/${patient.id}/ticket`);
+      savedFor = patient.id;
+      if (state.selectedId === patient.id) showSaved(`✓ ${closing ? 'Closed' : 'Cancelled'} at ${timeNow()}: ${patient.name}'s ticket.`);
     } catch (err) {
       $('ticket-error').textContent = err.message;
     }
@@ -307,7 +355,12 @@
     $(t.form).addEventListener('submit', (e) => { e.preventDefault(); sendTicket(); });
     $(t.form).addEventListener('change', updateTicketSummary);
     $(t.form).addEventListener('input', updateTicketSummary);
+    $(t.form).addEventListener('input', markUnsent);
+    $(t.form).addEventListener('change', markUnsent);
+    $(t.form).addEventListener('click', (e) => { if (e.target.closest('button')) markUnsent(e); }); // + / × product buttons
   }
+  $('see-again').addEventListener('change', markUnsent);
+  $('destinations').addEventListener('change', markUnsent);
   $('destinations').addEventListener('change', () => { $('ticket-error').textContent = ''; updateTicketSummary(); });
   // "Do you want to see this patient again?" -> then: see right after imaging / wait in the waiting room.
   $('see-again').addEventListener('change', () => {
@@ -659,6 +712,10 @@
   });
 
   function selectPatient(id) {
+    if (id !== state.selectedId) {
+      clearSaved();
+      $('send-ticket').classList.remove('just-sent');
+    }
     state.selectedId = id;
     renderList();
     const patient = selectedPatient();
