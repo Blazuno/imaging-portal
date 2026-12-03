@@ -789,6 +789,35 @@ function cleanTime(value) {
 }
 
 /**
+ * A checkout request as lines for eVisionCare's "Checkout Notes":
+ * "Retail: Artificial tears, Omega-3 capsules - 2 bottles", "Samples: ...",
+ * "Follow-up: 1 year - Full exam, Dilation - Paperwork: Release Rx".
+ * `recall` is the eVisionCare quick recall button that matches the follow-up, if any.
+ */
+function checkoutNoteLines(checkout) {
+  const F = CATALOGUE.checkout.followup;
+  const lines = [];
+  let recall = null;
+  for (const it of checkout.items || []) {
+    if (it.id === 'retail' || it.id === 'samples') {
+      const names = (it.products || []).map((x) => x.name).concat(it.productName ? [it.productName] : []);
+      const text = [names.join(', '), it.detail].filter(Boolean).join(' - ');
+      if (text) lines.push(`${it.id === 'retail' ? 'Retail' : 'Samples'}: ${text}`);
+    } else if (it.id === 'followup') {
+      const other = it.other || {};
+      const label = (opts, id, k) => (id === 'other' && other[k] ? other[k] : ((opts.find((o) => o.id === id) || { label: id }).text || (opts.find((o) => o.id === id) || { label: id }).label));
+      const when = it.when ? label(F.when, it.when, 'when') : '';
+      const reasons = (it.reasons || []).map((id) => label(F.reasons, id, 'reasons')).join(', ');
+      const paperwork = (it.paperwork || []).map((id) => label(F.paperwork, id, 'paperwork')).join(', ');
+      const text = [when, reasons, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
+      if (text) lines.push(`Follow-up: ${text}`);
+      if (['1y', '18m', '2y'].includes(it.when)) recall = it.when;
+    }
+  }
+  return { lines, recall };
+}
+
+/**
  * VF trial lens: { od: {sph, cyl, axis}, os: {...} } with each value checked
  * and written the usual way ("+1.25", "-0.50", "90"); "pl"/"plano" = 0.
  * Returns null when nothing was filled in. Throws a readable error otherwise.
@@ -967,6 +996,27 @@ function serveStatic(req, res, pathname) {
 // ---------------------------------------------------------------------------
 async function handleApi(req, res, pathname) {
   const parts = pathname.split('/').filter(Boolean); // ['api', ...]
+
+  // GET /api/extension/checkout-notes?name=...  -> for the doctor's "Ready For Checkout"
+  // window in eVisionCare: if that patient has an open ticket in the checkout queue,
+  // its checkout items as text for "Checkout Notes" (retail, samples, follow-up), plus
+  // the matching eVisionCare quick recall ('1y' / '18m' / '2y') if there is one.
+  if (parts[1] === 'extension' && parts[2] === 'checkout-notes' && req.method === 'GET') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });
+    const asked = new URL(req.url, 'http://localhost').searchParams.get('name') || '';
+    // Same words in any order ("Jane Doe" / "Doe, Jane"), ignoring case and punctuation.
+    const words = (n) => String(n).toLowerCase().normalize('NFKD').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const key = words(cleanText(asked, 80));
+    if (!key) return sendJson(res, 400, { error: 'No name.' });
+    const matches = [...patients.values()].filter((p) => p.checkout && words(p.name) === key);
+    if (matches.length !== 1) return sendJson(res, 200, { found: false, ambiguous: matches.length > 1 });
+    const p = matches[0];
+    const { lines, recall } = checkoutNoteLines(p.checkout);
+    if (!lines.length) return sendJson(res, 200, { found: false });
+    audit.log('checkout.notes-offered', { user: 'evisioncare-extension', ip: clientIp(req), patient: p.id, details: { lines: lines.length, recall: !!recall } });
+    return sendJson(res, 200, { found: true, name: p.name, text: lines.join('\n'), recall });
+  }
 
   // GET /api/extension/doctors  -> doctor names for the extension's optional "Doctor" choice
   if (parts[1] === 'extension' && parts[2] === 'doctors' && req.method === 'GET') {

@@ -43,6 +43,17 @@ How names are handled:
 - If the patient later appears on eVisionCare's list, the portal treats them as the same patient and keeps their tickets.
 - A green message on the page confirms each add.
 
+**Checkout Notes for doctors (version 0.9.6+):** when a doctor sends a patient to Checkout in eVisionCare, the **Ready For Checkout** window opens. The extension reads the patient's name from the top of that window; only the name is read, and name order doesn't matter. If that patient has an open ticket in the portal's **checkout queue**, a small card appears in the top-right corner:
+- **The card** shows the checkout ticket as text, e.g.:
+  - "Retail: Artificial tears, Omega-3 capsules - 2 bottles"
+  - "Samples: Eye wipes sample"
+  - "Follow-up: 18 months - Full exam, Dilation - Paperwork: Release Rx"
+- **Add to Checkout Notes** (ticked) adds that text to the Checkout Notes box, after anything already typed there.
+- **Add recall: Routine Exam (…)** appears when the follow-up is 1 year, 18 months or 2 years. Ticked, it presses eVisionCare's matching quick recall button. Other follow-up times are written in the notes only, so the doctor adds that recall themselves.
+- **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
+- **Dismiss** hides the card. It's offered once per patient while the page is open.
+- **Records:** each offer is noted in the portal's audit log (no names or products).
+
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 

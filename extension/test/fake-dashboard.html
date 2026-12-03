@@ -33,6 +33,29 @@
           <li class="list-group-item px-info-item">OD: ${od}</li>
         </ul></div></div></div></div>`;
     };
+    // Like eVisionCare's doctor "Ready For Checkout" window (made-up data): name at the top,
+    // quick recall buttons that add a "Routine Exam" recall, and the Checkout Notes box.
+    window.openReadyForCheckout = function (name) {
+      document.getElementById('fake-rfc')?.remove();
+      const m = document.createElement('clr-modal'); m.id = 'fake-rfc';
+      m.innerHTML = `<div class="modal"><div class="modal-dialog"><div class="modal-content">
+        <div class="modal-title row"><div class="col-xl-12"><h4 class="modal-title"><span><span class="label label-info heading-patname" title="${name}"> ${name} </span> 40 - F </span></h4></div></div>
+        <div class="modal-body"><h3 class="text-ph pull-left"><b>Patient case status will be changed to <span>"Ready For Checkout"</span></b></h3>
+          <div class="card recall"><div class="row"><div class="col-sm-5"><span>Current Recalls</span></div>
+            <div class="col-sm-7"><span class="new-recalls">New Recalls </span><button class="btn btn-primary btn-sm pull-right">Add New</button>
+              <div><span><button class="btn btn-primary btn-sm">1 Year</button><button class="btn btn-primary btn-sm">18 Months</button><button class="btn btn-primary btn-sm">2 Years</button></span>
+              <div class="list-scroll list-scroll-inline" id="new-recalls"></div></div></div></div></div>
+          <div class="row"><div class="col-sm-12"><div class="form-group"><label class="pull-left">Checkout Notes: </label><textarea class="note-textarea"></textarea></div></div></div>
+        </div>
+        <div class="modal-footer"><div class="row-footer"><button class="btn btn-success" id="rfc-save">Ready For Checkout</button><button class="btn btn-warning pull-left" id="rfc-cancel">Cancel</button></div></div>
+      </div></div></div>`;
+      document.body.appendChild(m);
+      m.querySelectorAll('.card.recall span > button').forEach((b) => b.addEventListener('click', () => {
+        b.disabled = true;
+        m.querySelector('#new-recalls').insertAdjacentHTML('beforeend', `<div>Routine Exam (${b.textContent})</div>`);
+      }));
+      m.querySelector('#rfc-cancel').onclick = () => m.remove();
+    };
     window.setPage = function (rows, first, total) {
       document.getElementById('rows').innerHTML = rows.map((r) => `
         <clr-dg-row role="rowgroup" class="datagrid-row"><div role="row" class="datagrid-row-master datagrid-row-flex">

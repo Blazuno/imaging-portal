@@ -318,6 +318,92 @@
   const selectedPatientFromProfile = readProfile;
   setInterval(() => { if (alive()) updateAddButton(); }, 1500);
 
+  // ---- Doctor's "Ready For Checkout" window: offer to fill Checkout Notes (and the recall)
+  // from the patient's portal ticket in the checkout queue. eVisionCare shows this window
+  // when the doctor sends a patient to Checkout: name at the top (".heading-patname"),
+  // "Checkout Notes:" box, and quick recall buttons (1 Year / 18 Months / 2 Years) that add
+  // a "Routine Exam" recall. Nothing is saved until the doctor presses Ready For Checkout.
+  const RECALL_BUTTON = { '1y': '1 Year', '18m': '18 Months', '2y': '2 Years' };
+  const offeredNotes = new Set(); // patients already offered while this page is open
+  let notesCard = null;
+  /** The open window's "Checkout Notes:" box, its patient's name and the window itself. */
+  function doctorCheckout() {
+    const label = [...document.querySelectorAll('label')].find((l) => /^checkout notes:?$/i.test(clean(l.textContent))
+      && l.parentElement && l.parentElement.querySelector('textarea'));
+    if (!label) return null;
+    const modal = label.closest('.modal, .modal-dialog, clr-modal') || document;
+    const box = label.parentElement.querySelector('textarea');
+    const head = modal.querySelector('.heading-patname');
+    const name = clean(head && (head.getAttribute('title') || head.textContent));
+    return name && box && box.offsetParent !== null ? { modal, box, name } : null;
+  }
+  function recallButton(modal, when) {
+    const label = RECALL_BUTTON[when];
+    return label ? [...modal.querySelectorAll('.recall button, button')].find((b) => clean(b.textContent) === label) || null : null;
+  }
+  function fillCheckout(r, opts) {
+    const cur = doctorCheckout();
+    if (!cur) { toast('The Ready For Checkout window was closed. Open it again to fill it in.', false); return; }
+    const done = [];
+    if (opts.notes) {
+      const before = (cur.box.value || '').trim();
+      const next = before ? `${before}\n${r.text}` : r.text;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(cur.box, next);
+      cur.box.dispatchEvent(new Event('input', { bubbles: true })); // eVisionCare (Angular) picks it up
+      cur.box.dispatchEvent(new Event('change', { bubbles: true }));
+      done.push('Checkout Notes filled in');
+    }
+    if (opts.recall) {
+      const b = recallButton(cur.modal, r.recall);
+      if (b && !b.disabled) { b.click(); done.push(`recall added (${RECALL_BUTTON[r.recall]})`); }
+      else if (b) done.push(`the ${RECALL_BUTTON[r.recall]} recall was already added`);
+      else done.push(`couldn't find the ${RECALL_BUTTON[r.recall]} recall button; add it yourself`);
+    }
+    toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, true);
+  }
+  function showNotesCard(r) {
+    if (notesCard) notesCard.remove();
+    const card = document.createElement('div');
+    card.dataset.mecOffer = '1';
+    card.style.cssText = `position:fixed;z-index:2147483647;right:16px;top:16px;width:340px;padding:10px 12px;border-radius:10px;
+      font:13px system-ui,sans-serif;color:#22244a;background:#fff;border:1px solid #d9dbe3;border-top:4px solid #2e7d5b;box-shadow:0 8px 28px rgba(0,0,0,.3)`;
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:6px'; h.textContent = `Portal checkout ticket: ${r.name}`;
+    const pre = document.createElement('div'); pre.style.cssText = 'white-space:pre-wrap;background:#f2f4f8;border-radius:6px;padding:6px 8px;margin-bottom:8px'; pre.textContent = r.text;
+    const tick = (text, on) => {
+      const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:6px;align-items:center;margin:3px 0;cursor:pointer';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = on;
+      l.append(c, document.createTextNode(text)); return { l, c };
+    };
+    const notes = tick('Add to Checkout Notes', true);
+    const recall = r.recall ? tick(`Add recall: Routine Exam (${RECALL_BUTTON[r.recall]})`, true) : null;
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:8px';
+    const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #2e7d5b;${primary ? 'background:#2e7d5b;color:#fff' : 'background:#fff;color:#2e7d5b'}`; return b; };
+    const no = mk('Dismiss', false); const yes = mk('Fill in', true);
+    const close = () => { card.remove(); if (notesCard === card) notesCard = null; };
+    no.addEventListener('click', close);
+    yes.addEventListener('click', () => { close(); fillCheckout(r, { notes: notes.c.checked, recall: !!(recall && recall.c.checked) }); });
+    row.append(no, yes);
+    card.append(h, pre, notes.l, ...(recall ? [recall.l] : []), row);
+    document.body.appendChild(card);
+    notesCard = card;
+  }
+  function watchDoctorCheckout() {
+    if (!alive()) return;
+    const cur = doctorCheckout();
+    if (!cur) { if (notesCard) { notesCard.remove(); notesCard = null; } return; }
+    const words = (n) => n.toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const key = words(cur.name);
+    if (offeredNotes.has(key)) return;
+    offeredNotes.add(key);
+    chrome.runtime.sendMessage({ type: 'checkout-notes', name: cur.name }, (r) => {
+      void chrome.runtime.lastError;
+      const now = doctorCheckout();
+      if (r && r.found && now && words(now.name) === key) showNotesCard(r);
+    });
+  }
+  setInterval(watchDoctorCheckout, 1200);
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!alive()) return false;
     if (msg && msg.type === 'get-selected') {
@@ -328,6 +414,7 @@
     }
     if (msg && msg.type === 'tidy-name') { reply({ name: fullName(String(msg.text || '')) }); return false; }
     if (msg && msg.type === 'toast') { toast(msg.text, msg.ok !== false); return false; }
+    if (msg && msg.type === 'checkout-name') { const c = doctorCheckout(); reply({ name: c ? c.name : '' }); return false; }
     return false;
   });
 
