@@ -792,7 +792,7 @@ function cleanTime(value) {
  * A checkout request as lines for eVisionCare's "Checkout Notes":
  * "Retail: Artificial tears, Omega-3 capsules - 2 bottles", "Samples: ...",
  * "Follow-up: 1 year - Full exam, Dilation - Paperwork: Release Rx".
- * `recall` is the eVisionCare quick recall button that matches the follow-up, if any.
+ * `recall` is the follow-up's when + reasons (ids), for the extension to add an eVisionCare recall.
  */
 function checkoutNoteLines(checkout) {
   const F = CATALOGUE.checkout.followup;
@@ -811,7 +811,7 @@ function checkoutNoteLines(checkout) {
       const paperwork = (it.paperwork || []).map((id) => label(F.paperwork, id, 'paperwork')).join(', ');
       const text = [when, reasons, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
       if (text) lines.push(`Follow-up: ${text}`);
-      if (['1y', '18m', '2y'].includes(it.when)) recall = it.when;
+      recall = { when: it.when || '', reasons: it.reasons || [] };
     }
   }
   return { lines, recall };
@@ -1000,7 +1000,7 @@ async function handleApi(req, res, pathname) {
   // GET /api/extension/checkout-notes?name=...  -> for the doctor's "Ready For Checkout"
   // window in eVisionCare: if that patient has an open ticket in the checkout queue,
   // its checkout items as text for "Checkout Notes" (retail, samples, follow-up), plus
-  // the matching eVisionCare quick recall ('1y' / '18m' / '2y') if there is one.
+  // the follow-up's when + reasons so the extension can add the matching recall.
   if (parts[1] === 'extension' && parts[2] === 'checkout-notes' && req.method === 'GET') {
     res.setHeader('Access-Control-Allow-Origin', '*');
     if (!tokenMatches(req.headers['x-extension-token'])) return sendJson(res, 401, { error: 'Bad extension token.' });

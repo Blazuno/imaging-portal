@@ -323,9 +323,28 @@
   // when the doctor sends a patient to Checkout: name at the top (".heading-patname"),
   // "Checkout Notes:" box, and quick recall buttons (1 Year / 18 Months / 2 Years) that add
   // a "Routine Exam" recall. Nothing is saved until the doctor presses Ready For Checkout.
-  const RECALL_BUTTON = { '1y': '1 Year', '18m': '18 Months', '2y': '2 Years' };
+  // eVisionCare's recall choices ("Add New" window), as set up at the clinic.
+  const RECALL_TYPES = ['Routine Exam', 'Follow Up', 'IOP Check', 'RX Check', 'Missed Appointment', 'CL Recheck', 'Cyclo Exam',
+    'CL Fitting', 'Full CL Wearer', 'VF and IOP and OCT', '6 month follow up', 'Myopia Follow Up', '9 month follow up'];
+  const RECALL_IN = ['1 Days', '2 Days', '3 Days', '4 Days', '5 Days', '1 Weeks', '2 Weeks', '3 Weeks', '4 Weeks', '5 Weeks', '6 Weeks',
+    '1 Months', '2 Months', '3 Months', '4 Months', '6 Months', '9 Months', '12 Months', '18 Months', '24 Months'];
+  // Portal follow-up "when" -> eVisionCare "Recall In".
+  const WHEN_TO_RECALL = { '1w': '1 Weeks', '3m': '3 Months', '6m': '6 Months', '1y': '12 Months', '18m': '18 Months', '2y': '24 Months' };
+  // Quick buttons in the Ready For Checkout window (they add a Routine Exam recall).
+  const QUICK = { '12 Months': '1 Year', '18 Months': '18 Months', '24 Months': '2 Years' };
+  /** Best-guess recall type from the portal's follow-up reasons (the doctor can change it on the card). */
+  function recallTypeFor(reasons) {
+    const r = new Set(reasons || []);
+    if (r.has('myopia-management')) return 'Myopia Follow Up';
+    if (r.has('cyclo')) return 'Cyclo Exam';
+    if (r.has('cl1')) return 'CL Fitting';
+    if (r.has('cl2') || r.has('cl3')) return 'CL Recheck';
+    if (r.has('full-exam') || !r.size) return 'Routine Exam';
+    return 'Follow Up';
+  }
   const offeredNotes = new Set(); // patients already offered while this page is open
   let notesCard = null;
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   /** The open window's "Checkout Notes:" box, its patient's name and the window itself. */
   function doctorCheckout() {
     const label = [...document.querySelectorAll('label')].find((l) => /^checkout notes:?$/i.test(clean(l.textContent))
@@ -337,11 +356,44 @@
     const name = clean(head && (head.getAttribute('title') || head.textContent));
     return name && box && box.offsetParent !== null ? { modal, box, name } : null;
   }
-  function recallButton(modal, when) {
-    const label = RECALL_BUTTON[when];
-    return label ? [...modal.querySelectorAll('.recall button, button')].find((b) => clean(b.textContent) === label) || null : null;
+  const buttonIn = (root, text) => [...root.querySelectorAll('button, .btn')].find((b) => clean(b.textContent) === text) || null;
+  /** eVisionCare's "Select Values" (Add New recall) window, once it's open. */
+  function selectValuesWindow() {
+    const t = [...document.querySelectorAll('h4.modal-title, .modal-title h4')].find((h) => clean(h.textContent) === 'Select Values');
+    const w = t && t.closest('.modal, .modal-dialog, clr-modal');
+    return w && w.offsetParent !== null ? w : null;
   }
-  function fillCheckout(r, opts) {
+  /** Adds the recall: a quick button for a Routine Exam at 1 year / 18 months / 2 years, else Add New -> type -> time -> Ok. */
+  async function addRecall(modal, type, recallIn) {
+    const quick = type === 'Routine Exam' && QUICK[recallIn] && buttonIn(modal.querySelector('.recall') || modal, QUICK[recallIn]);
+    if (quick) {
+      if (quick.disabled) return `the ${type} (${recallIn}) recall was already added`;
+      quick.click();
+      return `recall added: ${type} in ${recallIn}`;
+    }
+    const addNew = buttonIn(modal.querySelector('.recall') || modal, 'Add New');
+    if (!addNew) return 'couldn\'t find "Add New" for the recall; add it yourself';
+    addNew.click();
+    let w = null;
+    for (let i = 0; i < 30 && !w; i++) { await sleep(100); w = selectValuesWindow(); }
+    if (!w) return 'the recall window didn\'t open; add the recall yourself';
+    let typeBtn = null; let inBtn = null;
+    for (let i = 0; i < 30 && !(typeBtn && inBtn); i++) { // the choices load from eVisionCare's server
+      typeBtn = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')].find((b) => clean(b.textContent) === type);
+      inBtn = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')].find((b) => clean(b.textContent) === recallIn);
+      if (!(typeBtn && inBtn)) await sleep(100);
+    }
+    if (!typeBtn || !inBtn) {
+      return `couldn't find "${!typeBtn ? type : recallIn}" in eVisionCare's recall choices; the recall window is open for you to pick`;
+    }
+    typeBtn.click(); await sleep(50);
+    inBtn.click(); await sleep(50);
+    const ok = buttonIn(w, 'Ok');
+    if (!ok) return 'the recall window is open with your choices; press Ok';
+    ok.click();
+    return `recall added: ${type} in ${recallIn}`;
+  }
+  async function fillCheckout(r, opts) {
     const cur = doctorCheckout();
     if (!cur) { toast('The Ready For Checkout window was closed. Open it again to fill it in.', false); return; }
     const done = [];
@@ -353,13 +405,9 @@
       cur.box.dispatchEvent(new Event('change', { bubbles: true }));
       done.push('Checkout Notes filled in');
     }
-    if (opts.recall) {
-      const b = recallButton(cur.modal, r.recall);
-      if (b && !b.disabled) { b.click(); done.push(`recall added (${RECALL_BUTTON[r.recall]})`); }
-      else if (b) done.push(`the ${RECALL_BUTTON[r.recall]} recall was already added`);
-      else done.push(`couldn't find the ${RECALL_BUTTON[r.recall]} recall button; add it yourself`);
-    }
-    toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, true);
+    if (opts.recall) done.push(await addRecall(cur.modal, opts.recall.type, opts.recall.in));
+    const ok = !done.some((d) => /couldn't|didn't|yourself|press Ok|open for you/.test(d));
+    toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, ok);
   }
   function showNotesCard(r) {
     if (notesCard) notesCard.remove();
@@ -375,16 +423,40 @@
       l.append(c, document.createTextNode(text)); return { l, c };
     };
     const notes = tick('Add to Checkout Notes', true);
-    const recall = r.recall ? tick(`Add recall: Routine Exam (${RECALL_BUTTON[r.recall]})`, true) : null;
+    // Recall: type + "Recall In", pre-chosen from the ticket's follow-up (both can be changed).
+    const sel = (opts, value, label) => {
+      const x = document.createElement('select'); x.setAttribute('aria-label', label);
+      x.style.cssText = 'font:12px system-ui,sans-serif;padding:2px;border:1px solid #c7cad6;border-radius:5px;max-width:140px';
+      for (const o of ['', ...opts]) { const op = document.createElement('option'); op.value = o; op.textContent = o || (label === 'Recall in' ? 'When?' : 'Type?'); x.append(op); }
+      x.value = value || ''; return x;
+    };
+    const fu = r.recall && r.recall.when !== 'none' ? r.recall : null;
+    let recall = null;
+    if (fu) {
+      const inValue = WHEN_TO_RECALL[fu.when] || '';
+      recall = tick('Add recall:', !!inValue);
+      recall.type = sel(RECALL_TYPES, recallTypeFor(fu.reasons), 'Recall type');
+      recall.in = sel(RECALL_IN, inValue, 'Recall in');
+      const tickOn = () => { recall.c.checked = !!(recall.type.value && recall.in.value); };
+      recall.type.addEventListener('change', tickOn); recall.in.addEventListener('change', tickOn);
+      const row = document.createElement('div'); row.dataset.mecRecall = '1';
+      row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:3px 0';
+      recall.l.style.margin = '0';
+      row.append(recall.l, recall.type, document.createTextNode('in'), recall.in);
+      recall.row = row;
+    }
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:8px';
     const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
       b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #2e7d5b;${primary ? 'background:#2e7d5b;color:#fff' : 'background:#fff;color:#2e7d5b'}`; return b; };
     const no = mk('Dismiss', false); const yes = mk('Fill in', true);
     const close = () => { card.remove(); if (notesCard === card) notesCard = null; };
     no.addEventListener('click', close);
-    yes.addEventListener('click', () => { close(); fillCheckout(r, { notes: notes.c.checked, recall: !!(recall && recall.c.checked) }); });
+    yes.addEventListener('click', () => {
+      const rc = recall && recall.c.checked && recall.type.value && recall.in.value ? { type: recall.type.value, in: recall.in.value } : null;
+      close(); fillCheckout(r, { notes: notes.c.checked, recall: rc });
+    });
     row.append(no, yes);
-    card.append(h, pre, notes.l, ...(recall ? [recall.l] : []), row);
+    card.append(h, pre, notes.l, ...(recall ? [recall.row] : []), row);
     document.body.appendChild(card);
     notesCard = card;
   }

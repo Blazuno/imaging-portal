@@ -55,6 +55,34 @@
         m.querySelector('#new-recalls').insertAdjacentHTML('beforeend', `<div>Routine Exam (${b.textContent})</div>`);
       }));
       m.querySelector('#rfc-cancel').onclick = () => m.remove();
+      // "Add New": the Select Values window (type + Recall In, then Ok). Choices appear after a moment, like eVisionCare loading them.
+      m.querySelector('.card.recall button.pull-right').addEventListener('click', () => {
+        const w = document.createElement('clr-modal'); w.id = 'fake-select-values';
+        w.innerHTML = `<div class="modal"><div class="modal-dialog"><div class="modal-content">
+          <div class="modal-title row"><div class="col-xl-12"><h4 class="modal-title">Select Values</h4></div></div>
+          <div class="modal-body"><div class="ver-grid"><h4>Type of Recall</h4><div class="row recall-grid" id="sv-types"></div></div>
+            <div class="ver-grid"><h4>Recall In...</h4><div class="row recall-grid" id="sv-in"></div></div></div>
+          <div class="modal-footer"><div class="row-footer"><button class="btn btn-danger pull-left" id="sv-cancel">Cancel</button><button class="btn btn-success pull-right" id="sv-ok">Ok</button></div></div>
+        </div></div></div>`;
+        document.body.appendChild(w);
+        const pick = { type: '', in: '' };
+        setTimeout(() => {
+          for (const [box, list, key] of [['#sv-types', window.fakeRecallTypes || ['IOP Check', 'Routine Exam', 'Follow Up', 'Myopia Follow Up', 'CL Recheck'], 'type'],
+            ['#sv-in', ['1 Weeks', '3 Months', '6 Months', '12 Months', '18 Months', '24 Months'], 'in']]) {
+            for (const t of list) {
+              const d = document.createElement('div'); d.className = 'btn btn-primary btn-sm col-rel-5'; d.textContent = t;
+              d.onclick = () => { pick[key] = t; };
+              w.querySelector(box).append(d);
+            }
+          }
+        }, 300);
+        w.querySelector('#sv-cancel').onclick = () => w.remove();
+        w.querySelector('#sv-ok').onclick = () => {
+          if (!pick.type || !pick.in) return;
+          m.querySelector('#new-recalls').insertAdjacentHTML('beforeend', `<div>${pick.type} (${pick.in})</div>`);
+          w.remove();
+        };
+      });
     };
     window.setPage = function (rows, first, total) {
       document.getElementById('rows').innerHTML = rows.map((r) => `
