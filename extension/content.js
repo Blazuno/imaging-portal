@@ -332,15 +332,18 @@
   const WHEN_TO_RECALL = { '1w': '1 Weeks', '3m': '3 Months', '6m': '6 Months', '1y': '12 Months', '18m': '18 Months', '2y': '24 Months' };
   // Quick buttons in the Ready For Checkout window (they add a Routine Exam recall).
   const QUICK = { '12 Months': '1 Year', '18 Months': '18 Months', '24 Months': '2 Years' };
-  /** Best-guess recall type from the portal's follow-up reasons (the doctor can change it on the card). */
+  /**
+   * Recall type from the portal's follow-up reasons, only where it's a direct match.
+   * CL visits and anything custom ("Other") aren't matched: they're in the Checkout
+   * Notes text, and the doctor can still pick a recall on the card.
+   */
   function recallTypeFor(reasons) {
     const r = new Set(reasons || []);
+    if (['cl1', 'cl2', 'cl3', 'other'].some((x) => r.has(x))) return '';
     if (r.has('myopia-management')) return 'Myopia Follow Up';
     if (r.has('cyclo')) return 'Cyclo Exam';
-    if (r.has('cl1')) return 'CL Fitting';
-    if (r.has('cl2') || r.has('cl3')) return 'CL Recheck';
     if (r.has('full-exam') || !r.size) return 'Routine Exam';
-    return 'Follow Up';
+    return '';
   }
   const offeredNotes = new Set(); // patients already offered while this page is open
   let notesCard = null;
@@ -434,8 +437,9 @@
     let recall = null;
     if (fu) {
       const inValue = WHEN_TO_RECALL[fu.when] || '';
-      recall = tick('Add recall:', !!inValue);
-      recall.type = sel(RECALL_TYPES, recallTypeFor(fu.reasons), 'Recall type');
+      const typeValue = recallTypeFor(fu.reasons);
+      recall = tick('Add recall:', !!(inValue && typeValue));
+      recall.type = sel(RECALL_TYPES, typeValue, 'Recall type');
       recall.in = sel(RECALL_IN, inValue, 'Recall in');
       const tickOn = () => { recall.c.checked = !!(recall.type.value && recall.in.value); };
       recall.type.addEventListener('change', tickOn); recall.in.addEventListener('change', tickOn);

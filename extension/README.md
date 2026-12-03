@@ -51,13 +51,12 @@ How names are handled:
 - **Add to Checkout Notes** (ticked) adds that text to the Checkout Notes box, after anything already typed there.
 - **Add recall: [type] in [time]** appears when the ticket has a follow-up (other than "None"). Both dropdowns use eVisionCare's own recall choices and can be changed on the card before filling in. They start as a best guess from the ticket:
   - **Time:** 1 week, 3 months, 6 months, 1 year, 18 months and 2 years map to eVisionCare's 1 Weeks, 3 Months, 6 Months, 12 Months, 18 Months and 24 Months. "Next available" and "Other" have no match, so the box starts unticked until a time is picked.
-  - **Type:**
+  - **Type:** only direct matches are pre-chosen:
     - Myopia Management → Myopia Follow Up
     - Cyclo → Cyclo Exam
-    - CL1 → CL Fitting
-    - CL2 / CL3 → CL Recheck
     - Full exam (or no reason) → Routine Exam
-    - anything else → Follow Up
+
+    Contact lens visits (CL1/CL2/CL3), "Other" and other custom follow-ups aren't matched to a recall. They're written in the Checkout Notes, and the recall box starts unticked; the doctor can still pick a type and time on the card. The box only ticks itself once both a type and a time are chosen.
   - **How it's added:** a Routine Exam at 12, 18 or 24 months uses eVisionCare's quick 1 Year / 18 Months / 2 Years button. Everything else goes through **Add New**: the extension picks the type and time and presses **Ok**.
   - **If a choice isn't in eVisionCare's list** (the clinic can change it), the Add New window is left open for the doctor to pick, and a message says so.
 - **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
