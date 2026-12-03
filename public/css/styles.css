@@ -452,6 +452,11 @@ h2 { font-size: 1.1rem; margin-bottom: 0.75rem; color: var(--mec-navy); }
   margin-top: 1rem;
 }
 .destination legend { font-weight: 800; padding: 0 0.4rem; color: var(--mec-navy); }
+.see-again { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; color: var(--mec-navy); cursor: pointer; }
+.see-again input { width: 1.1rem; height: 1.1rem; }
+.see-again-options { margin-top: 0.6rem; padding-left: 1.6rem; }
+.followup-when-pills .none-pill span { border-style: dashed; }
+.followup-when .followup-other { flex: none; width: 100%; max-width: 320px; }
 
 .form-error { color: var(--danger); min-height: 1.4em; margin-top: 0.75rem; }
 

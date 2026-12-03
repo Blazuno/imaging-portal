@@ -320,7 +320,7 @@ A few details:
   - **Sending:** once a doctor sends a patient to any queue, they leave this list. They come back when all their requests are finished, e.g. for a "see after".
   - **Show sent patients (n):** lists those patients in a **Sent to a queue** section underneath, with their badges. They can still be opened to change or cancel a request. Each computer remembers the setting. Patients added by hand go by the time they were added.
 - **Right:** requests for the selected patient.
-  - **Exam room or waiting room (required):** the patient's location must be chosen before sending to either queue. It shows on every card and alert as **Exam room** / **Waiting room**. If a request is already open, changing it saves straight away.
+  - **Exam room or waiting room (required with imaging):** the patient's location must be chosen when the ticket includes imaging; for optical or checkout only it's optional. It shows on every card and alert as **Exam room** / **Waiting room**. If a request is already open, changing it saves straight away.
   - The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions
@@ -333,7 +333,7 @@ A few details:
 
   - **Retail product** and **Samples:** each has a dropdown, in alphabetical order, of names the owner adds on the Owner page, plus an "Additional notes here" box. **+ Add another product / sample** adds more dropdowns, so one ticket can include several; the × removes one. The same product picked twice is only listed once. A note can be used instead of a dropdown choice.
   - **Follow-up:**
-    - **When:** Next available, 1 week, 3 months, 6 months, 1 year, 18 months or 2 years. Above the dropdown, a **None (no follow-up)** button marks that no follow-up is needed. It greys out the dropdown and the reasons, while paperwork can still be ticked, and the checkout card says "No follow-up". Press it again to undo.
+    - **When:** a row of buttons: **None (no follow-up)**, Next available, 1 week, 3 months, 6 months, 1 year, 18 months, 2 years or Other. Pick one, or click the chosen one again to clear it. **None** greys out the reasons, while paperwork can still be ticked, and the checkout card says "No follow-up".
     - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2, CL3 or Myopia Management. Tick any that apply.
     - **Paperwork:** Release Rx, Release TPA prescription (pharmacy), Patient consent release form, Email retinal imaging or Email myopia management info. Tick any that apply.
     - **Notes:** an "Additional notes here" box.
@@ -350,7 +350,7 @@ A few details:
 
   - **Queues:** every part goes to its own queue **right away**, so each department sees only its own part. Imaging, the optician and checkout can take the patient in whatever order works. The order can change as needed.
   - **"Not finished yet" note:** each card says where else the patient still has something open, e.g. "Not finished yet: waiting for imaging · waiting for checkout". If they're with another department at that moment, it turns orange: "Busy elsewhere: in imaging now" or "with Kennedy". It's only a heads-up; nobody is stopped from starting or completing.
-  - **After imaging, send patient to (optional):** Waiting room or See after. Click the chosen one again to clear it. With no choice, the imaging room just sees **Complete**, and the patient's imaging is simply done.
+  - **After imaging (optional):** tick **Do you want to see this patient again?**, then choose **See right after imaging** or **Wait in the waiting room**. If it's left unticked, the imaging room just sees **Complete**, and the patient's imaging is simply done. Cards show the choice as "See after" / "Waiting room".
     - **Ticket also has Optician / Checkout:** those are already in their queues. Their cards show a yellow **Doctor: See after** / **Doctor: Waiting room** tag, so they know what the doctor wants.
     - **Imaging only:** the patient comes back to you and **the ticket stays open**. They return to your main list marked **Back · See after** (or **Back · Waiting room**). Add Imaging, Optical or Checkout and press **Send on**, or press **Close ticket** if nothing else is needed.
     - **Waiting room** also sets the patient's location to the waiting room once imaging is done.

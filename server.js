@@ -1426,17 +1426,19 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 400, { error: e.message });
     }
     if (!Object.keys(parts3).length) return sendJson(res, 400, { error: 'Choose something in Imaging, Optical / Dispensary or Checkout / Retail.' });
-    if (!LOCATIONS.includes(body.location)) {
+    // Where the patient is: required when the ticket has imaging (the imaging room needs it).
+    const location = LOCATIONS.includes(body.location) ? body.location : null;
+    if (parts3.order && !location) {
       return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
     }
     // "After imaging": waiting room / see after. With an Optician / Checkout
     // step the patient goes on to it (and they're told); otherwise back to the doctor.
     const after = DESTINATIONS.includes(body.after) ? body.after : null;
     // (optional: with no choice, imaging is simply completed)
-    if (patient.location !== body.location) {
-      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+    if (location && patient.location !== location) {
+      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location } });
+      patient.location = location;
     }
-    patient.location = body.location;
     patient.after = parts3.order ? after : null;
     const isNew = !hasRequest(patient) && !patient.hold;
     const released = !!patient.hold;

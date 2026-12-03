@@ -90,7 +90,7 @@
                 </div>
 
                 <fieldset class="location-pick" id="location-pick">
-                    <legend>Patient is in the <span class="required">(required)</span></legend>
+                    <legend>Patient is in the <span class="required" id="location-req">(required for imaging)</span></legend>
                     <div id="locations" class="pill-row"></div>
                     <span id="location-saved" class="location-saved" role="status"></span>
                 </fieldset>
@@ -129,8 +129,10 @@
                     <p class="ticket-flow" id="ticket-summary"></p>
 
                     <fieldset class="destination" id="after-pick" hidden>
-                        <legend>After imaging, send patient to <span class="required">(optional)</span></legend>
-                        <div id="destinations" class="pill-row"></div>
+                        <legend>After imaging</legend>
+                        <label class="see-again"><input type="checkbox" id="see-again">
+                            <span>Do you want to see this patient again?</span></label>
+                        <div id="destinations" class="pill-row see-again-options" hidden></div>
                     </fieldset>
 
                     <p id="ticket-error" class="form-error" role="alert"></p>

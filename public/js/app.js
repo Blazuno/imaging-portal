@@ -64,7 +64,7 @@
     for (const d of CATALOGUE.destinations) {
       destWrap.append(el('label', { class: 'pill' },
         el('input', { type: 'radio', name: 'destination', value: d.id }),
-        el('span', { textContent: d.label })));
+        el('span', { textContent: d.formLabel || d.label })));
     }
   }
 
@@ -182,6 +182,7 @@
     const later = TABS.filter((t) => t.field !== 'order' && inc[t.field]).map((t) => t.label);
     // "After imaging" only matters when imaging is on the ticket.
     $('after-pick').hidden = !inc.order;
+    $('location-req').textContent = inc.order ? '(required for imaging)' : '(optional)';
 
     const steps = [];
     const after = inc.order ? CATALOGUE.destinations.find((d) => d.id === afterChoice()) : null;
@@ -190,7 +191,7 @@
     let text = 'Fill in any of the tabs and send them together as one ticket. Each part goes to its queue right away, so departments can see the patient in any order.';
     if (steps.length) {
       text = `This ticket: ${steps.join(' + ')}${steps.length > 1 ? ' (each in its own queue right away)' : ''}`;
-      if (after) text += later.length ? `. After imaging: ${after.label} (the other departments see this too).` : `. After imaging: ${after.label} (back to you).`;
+      if (after) text += `. After imaging: ${after.formLabel.toLowerCase()}${later.length ? ' (the other departments see this too)' : ''}.`;
     }
     $('ticket-summary').textContent = text;
     $('ticket-summary').classList.toggle('filled', steps.length > 0);
@@ -204,7 +205,9 @@
     const open = isOpen(patient);
     // Once imaging is done the choice is used up; a new imaging step asks again.
     const after = patient?.order ? patient.after || patient.order.destination || '' : '';
-    document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; r.dataset.was = r.checked ? 'on' : ''; });
+    document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = r.value === after; });
+    $('see-again').checked = !!after;
+    $('destinations').hidden = !after;
     $('ticket-error').textContent = '';
     const held = !!patient?.hold;
     const waiting = TABS.filter((t) => patient?.[t.field]).map((t) => t.label);
@@ -229,7 +232,11 @@
       $('ticket-error').textContent = 'Choose something in Imaging, Optical / Dispensary or Checkout / Retail.';
       return;
     }
-    if (!requireLocation()) return;
+    if (inc.order && !requireLocation()) return; // only needed when there's imaging
+    if (inc.order && $('see-again').checked && !afterChoice()) {
+      $('ticket-error').textContent = 'You ticked "see this patient again": choose see right after imaging, or wait in the waiting room.';
+      return;
+    }
     // "Other" boxes etc. are required: show the tab with the problem.
     for (const t of TABS) {
       if (inc[t.field] && !$(t.form).checkValidity()) {
@@ -275,12 +282,12 @@
     $(t.form).addEventListener('input', updateTicketSummary);
   }
   $('destinations').addEventListener('change', () => { $('ticket-error').textContent = ''; updateTicketSummary(); });
-  // Optional: clicking the chosen one again clears it.
-  $('destinations').addEventListener('click', (e) => {
-    const radio = e.target.closest('label')?.querySelector('input');
-    if (!radio) return;
-    if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; updateTicketSummary(); }
-    $('destinations').querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
+  // "Do you want to see this patient again?" -> then: see right after imaging / wait in the waiting room.
+  $('see-again').addEventListener('change', () => {
+    $('destinations').hidden = !$('see-again').checked;
+    if (!$('see-again').checked) document.querySelectorAll('input[name="destination"]').forEach((r) => { r.checked = false; });
+    $('ticket-error').textContent = '';
+    updateTicketSummary();
   });
 
   // ---------------------------------------------------------------------
@@ -353,23 +360,21 @@
       type: 'text', class: 'followup-other', name: `checkout:${item.id}:other:${key}`,
       maxLength: F.otherMax, placeholder, disabled: true, hidden: true,
     });
-    // "None (no follow-up)" is a button above the dropdown; it's stored as when: 'none'
-    // (a hidden option), and greys out the dropdown and the reasons.
-    const buttons = F.when.filter((w) => w.button);
-    const when = el('select', { name: `checkout:${item.id}:when`, class: 'checkout-select', disabled: true },
-      el('option', { value: '', textContent: 'When…' }),
-      ...F.when.map((w) => el('option', { value: w.id, textContent: w.label, hidden: !!w.button })));
+    // "When" is a row of buttons (one choice; click the chosen one again to
+    // clear it). "None (no follow-up)" comes first and greys out the reasons.
     const whenOther = otherBox('when', 'Describe when');
-    when.addEventListener('change', updateFollowupOther);
-    const whenButtons = buttons.map((w) => {
-      const b = el('button', { type: 'button', class: 'followup-none', dataset: { value: w.id }, textContent: w.label, disabled: true });
-      b.setAttribute('aria-pressed', 'false');
-      b.addEventListener('click', () => {
-        when.value = when.value === w.id ? '' : w.id;
-        updateFollowupOther();
-      });
-      return b;
+    const ordered = [...F.when.filter((w) => w.button), ...F.when.filter((w) => !w.button)];
+    const whenRow = el('div', { class: 'pill-row small followup-when-pills' }, ...ordered.map((w) => el('label', { class: `pill${w.button ? ' none-pill' : ''}` },
+      el('input', { type: 'radio', name: `checkout:${item.id}:when`, value: w.id, disabled: true }),
+      el('span', { textContent: w.label }))));
+    whenRow.addEventListener('click', (e) => {
+      const radio = e.target.closest('label')?.querySelector('input');
+      if (!radio || radio.disabled) return;
+      if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; }
+      whenRow.querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
+      updateFollowupOther();
     });
+    whenRow.addEventListener('change', updateFollowupOther);
     const group = (title, key, opts, placeholder) => el('div', { class: 'followup-group' },
       el('span', { class: 'followup-title', textContent: title }),
       el('div', { class: 'pill-row small' }, ...opts.map((o) => {
@@ -380,32 +385,28 @@
       otherBox(key, placeholder));
     return el('div', { class: 'followup' },
       el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }),
-        el('div', { class: 'followup-when' }, ...whenButtons, el('div', { class: 'followup-when-row' }, when, whenOther))),
+        el('div', { class: 'followup-when' }, whenRow, whenOther)),
       group('Reason', 'reasons', F.reasons, 'Describe the reason'),
       group('Paperwork', 'paperwork', F.paperwork, 'Describe the paperwork'));
   }
+
+  /** The chosen "When" button's value ('' if none). */
+  const getWhen = (form, id) => form.querySelector(`input[name="checkout:${id}:when"]:checked`)?.value || '';
 
   /** Shows each "Other" text box only while Other is chosen in its group. */
   function updateFollowupOther() {
     const form = $('checkout-form');
     const on = form['checkout:followup'].checked;
-    // "None (no follow-up)": the button shows pressed; the dropdown and the
-    // reasons don't apply (paperwork still can, e.g. Release Rx).
-    const select = form['checkout:followup:when'];
-    const none = F.when.some((w) => w.button && w.id === select.value);
-    form.querySelectorAll('.followup-none').forEach((b) => {
-      const pressed = b.dataset.value === select.value;
-      b.disabled = !on;
-      b.classList.toggle('pressed', pressed);
-      b.setAttribute('aria-pressed', String(pressed));
-    });
-    select.disabled = !on || none;
+    // "None (no follow-up)": the reasons don't apply (paperwork still can, e.g. Release Rx).
+    const when = getWhen(form, 'followup');
+    const none = F.when.some((w) => w.button && w.id === when);
+    form.querySelectorAll('input[name="checkout:followup:when"]').forEach((r) => { r.disabled = !on; });
     form.querySelectorAll('input[name="checkout:followup:reasons"]').forEach((r) => {
       if (none) r.checked = false;
       r.disabled = !on || none;
     });
     const chosen = {
-      when: form['checkout:followup:when'].value === 'other',
+      when: when === 'other',
       reasons: !!form.querySelector('input[name="checkout:followup:reasons"][value="other"]:checked'),
       paperwork: !!form.querySelector('input[name="checkout:followup:paperwork"][value="other"]:checked'),
     };
@@ -518,7 +519,7 @@
       if (item.type === 'followup') {
         items[item.id] = {
           ...base,
-          when: form[`checkout:${item.id}:when`].value,
+          when: getWhen(form, item.id),
           reasons: followupBoxes(item, 'reasons').filter((b) => b.checked).map((b) => b.value),
           paperwork: followupBoxes(item, 'paperwork').filter((b) => b.checked).map((b) => b.value),
           other: Object.fromEntries(['when', 'reasons', 'paperwork'].map((k) => [k, form[`checkout:${item.id}:other:${k}`].value])),
@@ -538,7 +539,10 @@
       const cb = form[`checkout:${item.id}`];
       cb.checked = !!saved;
       if (item.type === 'followup') {
-        form[`checkout:${item.id}:when`].value = saved?.when || '';
+        form.querySelectorAll(`input[name="checkout:${item.id}:when"]`).forEach((r) => {
+          r.checked = r.value === (saved?.when || '');
+          r.dataset.was = r.checked ? 'on' : '';
+        });
         for (const key of ['reasons', 'paperwork']) {
           followupBoxes(item, key).forEach((b) => { b.checked = !!saved?.[key]?.includes(b.value); });
         }

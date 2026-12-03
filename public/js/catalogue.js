@@ -139,9 +139,11 @@
       { id: 'exam-room', label: 'Exam room' },
       { id: 'waiting-room', label: 'Waiting room' },
     ],
+    // After imaging (optional, on the doctor's ticket). `label`: on cards;
+    // `formLabel`: the doctor's choice, under "Do you want to see this patient again?".
     destinations: [
-      { id: 'waiting-room', label: 'Waiting room' },
-      { id: 'see-after', label: 'See after' },
+      { id: 'see-after', label: 'See after', formLabel: 'See right after imaging' },
+      { id: 'waiting-room', label: 'Waiting room', formLabel: 'Wait in the waiting room' },
     ],
     // Optical / dispensary requests (doctor's "Optical / Dispensary" tab).
     // Each item has a box for details; there's also a notes box.
