@@ -811,7 +811,8 @@ function checkoutNoteLines(checkout) {
       const paperwork = (it.paperwork || []).map((id) => label(F.paperwork, id, 'paperwork')).join(', ');
       const text = [when, reasons, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
       if (text) lines.push(`Follow-up: ${text}`);
-      recall = { when: it.when || '', reasons: it.reasons || [] };
+      // reasonLabels: "CL2", or the doctor's own words for "Other" (for a custom recall name)
+      recall = { when: it.when || '', reasons: it.reasons || [], reasonLabels: (it.reasons || []).map((id) => label(F.reasons, id, 'reasons')) };
     }
   }
   return { lines, recall };

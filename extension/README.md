@@ -51,13 +51,13 @@ How names are handled:
 - **Add to Checkout Notes** (ticked) adds that text to the Checkout Notes box, after anything already typed there.
 - **Add recall: [type] in [time]** appears when the ticket has a follow-up (other than "None"). Both dropdowns use eVisionCare's own recall choices and can be changed on the card before filling in. They start as a best guess from the ticket:
   - **Time:** 1 week, 3 months, 6 months, 1 year, 18 months and 2 years map to eVisionCare's 1 Weeks, 3 Months, 6 Months, 12 Months, 18 Months and 24 Months. "Next available" and "Other" have no match, so the box starts unticked until a time is picked.
-  - **Type:** only direct matches are pre-chosen:
+  - **Type:** direct matches use eVisionCare's preset types:
     - Myopia Management → Myopia Follow Up
     - Cyclo → Cyclo Exam
     - Full exam (or no reason) → Routine Exam
-
-    Contact lens visits (CL1/CL2/CL3), "Other" and other custom follow-ups aren't matched to a recall. They're written in the Checkout Notes, and the recall box starts unticked; the doctor can still pick a type and time on the card. The box only ticks itself once both a type and a time are chosen.
-  - **How it's added:** a Routine Exam at 12, 18 or 24 months uses eVisionCare's quick 1 Year / 18 Months / 2 Years button. Everything else goes through **Add New**: the extension picks the type and time and presses **Ok**.
+  - **Custom reason (0.9.9+):** anything else uses **Custom reason…**, with a text box pre-filled with the ticket's reason. That covers contact lens visits (CL1/CL2/CL3), Partial, Dilation, and "Other" (the doctor's own words). The doctor can edit the text. The extension types it into the reason box under "Type of Recall" in eVisionCare's Add New window, so the pre-chosen time is still used. Picking a preset type from the dropdown switches back to that.
+  - **When it ticks itself:** the recall box ticks itself once there's both a type (or reason) and a time.
+  - **How it's added:** a Routine Exam at 12, 18 or 24 months uses eVisionCare's quick 1 Year / 18 Months / 2 Years button. Everything else goes through **Add New**: the extension picks the type (or types the custom reason) and the time, and presses **Ok**.
   - **If a choice isn't in eVisionCare's list** (the clinic can change it), the Add New window is left open for the doctor to pick, and a message says so.
 - **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
 - **Dismiss** hides the card. Until **Fill in** or **Dismiss** is pressed, the card keeps coming back while the window is open: if eVisionCare redraws the window, or the ticket is sent after the window was opened, the extension checks the portal again every few seconds (0.9.8+). After either button, that patient isn't offered again until the page is refreshed.

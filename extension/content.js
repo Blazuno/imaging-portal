@@ -328,14 +328,15 @@
     'CL Fitting', 'Full CL Wearer', 'VF and IOP and OCT', '6 month follow up', 'Myopia Follow Up', '9 month follow up'];
   const RECALL_IN = ['1 Days', '2 Days', '3 Days', '4 Days', '5 Days', '1 Weeks', '2 Weeks', '3 Weeks', '4 Weeks', '5 Weeks', '6 Weeks',
     '1 Months', '2 Months', '3 Months', '4 Months', '6 Months', '9 Months', '12 Months', '18 Months', '24 Months'];
+  const CUSTOM = 'Custom reason…'; // type the reason into eVisionCare's own box instead of a preset type
   // Portal follow-up "when" -> eVisionCare "Recall In".
   const WHEN_TO_RECALL = { '1w': '1 Weeks', '3m': '3 Months', '6m': '6 Months', '1y': '12 Months', '18m': '18 Months', '2y': '24 Months' };
   // Quick buttons in the Ready For Checkout window (they add a Routine Exam recall).
   const QUICK = { '12 Months': '1 Year', '18 Months': '18 Months', '24 Months': '2 Years' };
   /**
    * Recall type from the portal's follow-up reasons, only where it's a direct match.
-   * CL visits and anything custom ("Other") aren't matched: they're in the Checkout
-   * Notes text, and the doctor can still pick a recall on the card.
+   * CL visits and anything custom ("Other") aren't matched to a preset: the card
+   * uses a custom reason instead (typed into eVisionCare's reason box).
    */
   function recallTypeFor(reasons) {
     const r = new Set(reasons || []);
@@ -368,8 +369,8 @@
     return w && w.getClientRects().length ? w : null;
   }
   /** Adds the recall: a quick button for a Routine Exam at 1 year / 18 months / 2 years, else Add New -> type -> time -> Ok. */
-  async function addRecall(modal, type, recallIn) {
-    const quick = type === 'Routine Exam' && QUICK[recallIn] && buttonIn(modal.querySelector('.recall') || modal, QUICK[recallIn]);
+  async function addRecall(modal, type, recallIn, custom = '') {
+    const quick = !custom && type === 'Routine Exam' && QUICK[recallIn] && buttonIn(modal.querySelector('.recall') || modal, QUICK[recallIn]);
     if (quick) {
       if (quick.disabled) return `the ${type} (${recallIn}) recall was already added`;
       quick.click();
@@ -381,21 +382,32 @@
     let w = null;
     for (let i = 0; i < 30 && !w; i++) { await sleep(100); w = selectValuesWindow(); }
     if (!w) return 'the recall window didn\'t open; add the recall yourself';
+    // Custom reason: typed into the "Type of Recall" text box (eVisionCare uses it as the recall's name).
+    const nameBox = () => w.querySelector('input.input-tag');
     let typeBtn = null; let inBtn = null;
-    for (let i = 0; i < 30 && !(typeBtn && inBtn); i++) { // the choices load from eVisionCare's server
-      typeBtn = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')].find((b) => clean(b.textContent) === type);
-      inBtn = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')].find((b) => clean(b.textContent) === recallIn);
-      if (!(typeBtn && inBtn)) await sleep(100);
+    for (let i = 0; i < 30 && !((custom ? nameBox() : typeBtn) && inBtn); i++) { // the choices load from eVisionCare's server
+      const choices = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')];
+      if (!custom) typeBtn = choices.find((b) => clean(b.textContent) === type);
+      inBtn = choices.find((b) => clean(b.textContent) === recallIn);
+      if (!((custom ? nameBox() : typeBtn) && inBtn)) await sleep(100);
     }
-    if (!typeBtn || !inBtn) {
-      return `couldn't find "${!typeBtn ? type : recallIn}" in eVisionCare's recall choices; the recall window is open for you to pick`;
+    if (custom && !nameBox()) return 'couldn\'t find the recall reason box; the recall window is open for you to fill in';
+    if (!custom && !typeBtn) return `couldn't find "${type}" in eVisionCare's recall choices; the recall window is open for you to pick`;
+    if (!inBtn) return `couldn't find "${recallIn}" in eVisionCare's recall choices; the recall window is open for you to pick`;
+    if (custom) {
+      const box = nameBox();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, custom);
+      box.dispatchEvent(new Event('input', { bubbles: true })); // eVisionCare (Angular) picks it up
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      typeBtn.click();
     }
-    typeBtn.click(); await sleep(50);
+    await sleep(50);
     inBtn.click(); await sleep(50);
     const ok = buttonIn(w, 'Ok');
     if (!ok) return 'the recall window is open with your choices; press Ok';
     ok.click();
-    return `recall added: ${type} in ${recallIn}`;
+    return `recall added: ${custom || type} in ${recallIn}`;
   }
   async function fillCheckout(r, opts) {
     const cur = doctorCheckout();
@@ -409,7 +421,7 @@
       cur.box.dispatchEvent(new Event('change', { bubbles: true }));
       done.push('Checkout Notes filled in');
     }
-    if (opts.recall) done.push(await addRecall(cur.modal, opts.recall.type, opts.recall.in));
+    if (opts.recall) done.push(await addRecall(cur.modal, opts.recall.type, opts.recall.in, opts.recall.custom));
     const ok = !done.some((d) => /couldn't|didn't|yourself|press Ok|open for you/.test(d));
     toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, ok);
   }
@@ -440,15 +452,26 @@
     if (fu) {
       const inValue = WHEN_TO_RECALL[fu.when] || '';
       const typeValue = recallTypeFor(fu.reasons);
-      recall = tick('Add recall:', !!(inValue && typeValue));
-      recall.type = sel(RECALL_TYPES, typeValue, 'Recall type');
+      // No direct match (CL, Other, ...): the reason goes in eVisionCare's own reason box instead.
+      const customValue = typeValue ? '' : (fu.reasonLabels || []).join(', ').slice(0, 60);
+      recall = tick('Add recall:', !!(inValue && (typeValue || customValue)));
+      recall.type = sel([...RECALL_TYPES, CUSTOM], customValue ? CUSTOM : typeValue, 'Recall type');
+      recall.custom = document.createElement('input');
+      recall.custom.type = 'text'; recall.custom.maxLength = 60; recall.custom.placeholder = 'Reason';
+      recall.custom.setAttribute('aria-label', 'Recall reason');
+      recall.custom.value = customValue;
+      recall.custom.style.cssText = 'font:12px system-ui,sans-serif;padding:2px 4px;border:1px solid #c7cad6;border-radius:5px;width:120px';
       recall.in = sel(RECALL_IN, inValue, 'Recall in');
-      const tickOn = () => { recall.c.checked = !!(recall.type.value && recall.in.value); };
-      recall.type.addEventListener('change', tickOn); recall.in.addEventListener('change', tickOn);
+      const tickOn = () => {
+        recall.custom.hidden = recall.type.value !== CUSTOM;
+        recall.c.checked = !!((recall.type.value === CUSTOM ? recall.custom.value.trim() : recall.type.value) && recall.in.value);
+      };
+      recall.type.addEventListener('change', tickOn); recall.in.addEventListener('change', tickOn); recall.custom.addEventListener('input', tickOn);
+      recall.custom.hidden = recall.type.value !== CUSTOM;
       const row = document.createElement('div'); row.dataset.mecRecall = '1';
       row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:3px 0';
       recall.l.style.margin = '0';
-      row.append(recall.l, recall.type, document.createTextNode('in'), recall.in);
+      row.append(recall.l, recall.type, recall.custom, document.createTextNode('in'), recall.in);
       recall.row = row;
     }
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:8px';
@@ -458,7 +481,9 @@
     const close = () => { card.remove(); offeredNotes.add(key); if (notesCard === card) { notesCard = null; notesCardKey = ''; } };
     no.addEventListener('click', close);
     yes.addEventListener('click', () => {
-      const rc = recall && recall.c.checked && recall.type.value && recall.in.value ? { type: recall.type.value, in: recall.in.value } : null;
+      const custom = recall && recall.type.value === CUSTOM ? recall.custom.value.trim() : '';
+      const rc = recall && recall.c.checked && recall.in.value && (custom || (recall.type.value && recall.type.value !== CUSTOM))
+        ? { type: custom ? '' : recall.type.value, in: recall.in.value, custom } : null;
       close(); fillCheckout(r, { notes: notes.c.checked, recall: rc });
     });
     row.append(no, yes);
