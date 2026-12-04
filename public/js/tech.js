@@ -128,8 +128,9 @@
     minutes: $('repeat-min'),
     storageKey: 'mec-repeat-imaging',
     what: 'imaging',
+    // not patients booked for later: they're reminded about when their time comes
     getWaiting: () => patients
-      .filter((p) => p.order && p.order.status === 'queued' && relevant(p))
+      .filter((p) => p.order && p.order.status === 'queued' && relevant(p) && MEC.bookedLater(p, queueView.machine()) == null)
       .map((p) => ({ name: p.name, since: p.order.requestedAt })),
   });
   setInterval(checkDueTimes, 15000);

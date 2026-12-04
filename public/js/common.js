@@ -266,12 +266,33 @@
   // A step that's waiting for an earlier step of the ticket ('pending') isn't in its queue yet.
   const inQueue = (p, field) => p[field] && p[field].status !== 'pending';
 
-  function queueOrder(patients, field = 'order') {
-    return patients
-      .filter((p) => inQueue(p, field))
-      .sort((a, b) =>
-        (a[field].status === 'in-progress' ? 0 : 1) - (b[field].status === 'in-progress' ? 0 : 1) ||
-        a[field].position - b[field].position);
+  /**
+   * Imaging booked for later today: when every test on the ticket (for this
+   * machine tab, or all) has a requested time and the earliest hasn't come
+   * yet, that time as minutes after midnight; otherwise null.
+   */
+  function bookedLater(p, machine = 'all', now = new Date()) {
+    if (!p.order || p.order.status !== 'queued') return null;
+    const tests = p.order.sections.filter((sec) => machine === 'all' || sec.id === machine).flatMap((sec) => sec.tests);
+    if (!tests.length || tests.some((t) => !t.time)) return null;
+    const first = Math.min(...tests.map((t) => { const [h, m] = t.time.split(':').map(Number); return h * 60 + m; }));
+    return first > now.getHours() * 60 + now.getMinutes() ? first : null;
+  }
+
+  /**
+   * Queue order: in progress first, then everyone who can be seen now (in the
+   * order staff arranged), then imaging booked for later, by time. A booked
+   * patient moves up on their own when their time comes.
+   */
+  function queueOrder(patients, field = 'order', machine = 'all') {
+    const now = new Date();
+    const later = new Map();
+    const q = patients.filter((p) => inQueue(p, field));
+    if (field === 'order') for (const p of q) later.set(p.id, bookedLater(p, machine, now));
+    const rank = (p) => (p[field].status === 'in-progress' ? 0 : later.get(p.id) != null ? 2 : 1);
+    return q.sort((a, b) => rank(a) - rank(b)
+      || (later.get(a.id) ?? 0) - (later.get(b.id) ?? 0)
+      || a[field].position - b[field].position);
   }
 
   function queueCounts(patients, field = 'order') {
@@ -921,7 +942,7 @@
 
     // ---- Reordering
     function waitingIds() {
-      return [...listEl.querySelectorAll('.queue-card.status-queued')].map((c) => c.dataset.id);
+      return [...listEl.querySelectorAll('.queue-card.status-queued:not(.booked-later)')].map((c) => c.dataset.id);
     }
 
     async function saveOrder(ids) {
@@ -969,9 +990,12 @@
         tab.querySelector('.tab-count').textContent = fullQueue.filter((p) => hasMachine(p, id)).length;
       }
 
-      const queue = fullQueue.filter((p) => hasMachine(p, machine));
+      // re-sorted for this machine tab: a patient booked later for this machine waits at the back here
+      const queue = queueOrder(fullQueue.filter((p) => hasMachine(p, machine)), field, machine);
       const waiting = queue.filter((p) => p[field].status === 'queued');
       const pos = new Map(waiting.map((p, i) => [p.id, i + 1]));
+      const later = new Map(field === 'order' ? queue.map((p) => [p.id, bookedLater(p, machine)]) : []);
+      const nowCount = waiting.filter((p) => later.get(p.id) == null).length;
 
       listEl.replaceChildren();
       emptyEl.hidden = queue.length > 0;
@@ -986,8 +1010,10 @@
       const selectedId = opts.getSelectedId ? opts.getSelectedId() : null;
       for (const p of queue) {
         const status = p[field].status;
+        const bookedAt = later.get(p.id);
+        const isLater = bookedAt != null;
         const card = el('li', {
-          class: `queue-card status-${status}${p.id === selectedId ? ' active' : ''}`,
+          class: `queue-card status-${status}${p.id === selectedId ? ' active' : ''}${isLater ? ' booked-later' : ''}`,
           dataset: { id: p.id },
         });
         if (!firstRender && !seen.has(p.id)) card.classList.add('is-new');
@@ -996,7 +1022,8 @@
 
         // Waiting patients can be dragged, or nudged with the arrow buttons.
         let mover = null;
-        if (status === 'queued' && !opts.readOnly) {
+        // Booked for later: kept in time order at the back, so no moving them by hand.
+        if (status === 'queued' && !opts.readOnly && !isLater) {
           card.draggable = true;
           card.addEventListener('dragstart', (e) => {
             dragId = p.id;
@@ -1014,7 +1041,7 @@
           back.title = 'Move up the queue';
           fwd.title = 'Move down the queue';
           back.disabled = n === 1;
-          fwd.disabled = n === waiting.length;
+          fwd.disabled = n === nowCount;
           mover = el('span', { class: 'mover', title: 'Drag to reorder' }, back, fwd);
         }
 
@@ -1022,10 +1049,13 @@
           el('span', { class: 'queue-pos', textContent: status === 'in-progress' ? 'NOW' : `#${pos.get(p.id)}` }),
           el('strong', { textContent: p.name },
             opts.isMine && opts.isMine(p) ? el('span', { class: 'mine-badge', textContent: 'Yours' }) : null),
-          el('span', { class: 'queue-wait', title: 'Time since requested',
-            textContent: status === 'in-progress'
-              ? (typeof opts.labels.inProgress === 'function' ? opts.labels.inProgress(p) : opts.labels.inProgress || 'In imaging')
-              : minutesSince(p[field].requestedAt) }),
+          isLater
+            ? el('span', { class: 'queue-wait booked-at', title: 'Booked for this time: moves up the queue when it comes',
+              textContent: `at ${formatTime(`${String(Math.floor(bookedAt / 60)).padStart(2, '0')}:${String(bookedAt % 60).padStart(2, '0')}`)}` })
+            : el('span', { class: 'queue-wait', title: 'Time since requested',
+              textContent: status === 'in-progress'
+                ? (typeof opts.labels.inProgress === 'function' ? opts.labels.inProgress(p) : opts.labels.inProgress || 'In imaging')
+                : minutesSince(p[field].requestedAt) }),
           mover));
 
         const body = { order: () => imagingBody(p, machine), optical: () => opticalBody(p), checkout: () => checkoutBody(p) }[field]();
@@ -1083,7 +1113,7 @@
 
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
-    testLabel, formatTime, minutesSince, queueOrder, createQueue, queueCounts,
+    testLabel, formatTime, minutesSince, queueOrder, bookedLater, createQueue, queueCounts,
     chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, setAlertsFor, QUEUE_PAGES,
     THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };

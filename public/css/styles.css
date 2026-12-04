@@ -994,3 +994,7 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 @keyframes saved-flash { 0% { box-shadow: 0 0 0 4px rgba(46, 125, 91, 0.45); } 100% { box-shadow: 0 0 0 0 rgba(46, 125, 91, 0); } }
 #send-ticket.just-sent { background: #2e7d5b; border-color: #2e7d5b; }
 #send-ticket:disabled { opacity: 0.75; cursor: progress; }
+
+/* Imaging booked for later today: at the back of the queue until its time */
+.queue-card.booked-later { opacity: 0.8; border-style: dashed; }
+.queue-wait.booked-at { color: var(--mec-navy); font-weight: 700; background: #e8ecfb; border-radius: 999px; padding: 0.05rem 0.5rem; }

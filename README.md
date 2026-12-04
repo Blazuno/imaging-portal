@@ -294,6 +294,13 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 
 **Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane Doe (12 min), Sam Kim (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
 
+**Imaging booked for later:** a patient counts as booked for later when every imaging test on their ticket has a requested time and the earliest hasn't come yet. On a machine tab, only that machine's tests count.
+- **Queue position:** booked patients sit at the back of the imaging queue, in time order, with their time shown ("at 2:30 PM") instead of the waiting time. They have no move arrows and can't be dragged, because their place follows the clock.
+- **When their time comes:** they move up on their own, back to the place they'd have had from when they were sent. The usual "is due" alert fires.
+- **Repeat reminders** leave them out until their time comes.
+- **Everyone else** can still be reordered as before.
+
+
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Next to it, the **Volume** slider sets how loud it is: 80% to start, and letting go plays a sample. **Test** plays the chime at that volume any time, even when the chime is switched off, to check the speakers. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
 
 A few details:
