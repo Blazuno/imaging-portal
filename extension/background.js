@@ -71,7 +71,10 @@ async function sha256(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.token) ensureIds(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.token) ensureIds();
+  if (area === 'local' && changes.showAddPatient) setupMenu();
+});
 ensureIds();
 
 chrome.runtime.onStartup.addListener(setupMenu);
@@ -142,7 +145,9 @@ const addedText = (r) => (r.ok
   : `Not added: ${r.error}`);
 
 function setupMenu() {
-  chrome.contextMenus.removeAll(() => {
+  chrome.contextMenus.removeAll(async () => {
+    const { showAddPatient } = await chrome.storage.local.get('showAddPatient');
+    if (showAddPatient === false) return; // hidden in Options
     chrome.contextMenus.create({
       id: 'mec-add-patient', title: 'Add "%s" to the Milton Eye Care Portal', contexts: ['selection'],
       documentUrlPatterns: ['https://miltoneyecare.2on-myevc.com/*'],

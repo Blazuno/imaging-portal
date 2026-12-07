@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  portalUrl: 'https://localhost:3000', token: '', nameOrder: 'first-last', excludedStatuses: 'Closed', excludedDoctors: 'Rep',
+  portalUrl: 'https://localhost:3000', token: '', nameOrder: 'first-last', excludedStatuses: 'Closed', excludedDoctors: 'Rep', showAddPatient: true,
 };
 const form = document.getElementById('form');
 const msg = document.getElementById('msg');
@@ -9,7 +9,9 @@ const toHttps = (url) => String(url || '').replace(/^http:\/\//i, 'https://');
 chrome.storage.local.get(Object.keys(DEFAULTS), (data) => {
   const values = { ...DEFAULTS, ...data };
   values.portalUrl = toHttps(values.portalUrl); // the portal is https:// only
-  for (const [k, v] of Object.entries(values)) form[k].value = v;
+  for (const [k, v] of Object.entries(values)) {
+    if (form[k].type === 'checkbox') form[k].checked = v !== false; else form[k].value = v;
+  }
 });
 
 form.addEventListener('submit', async (e) => {
@@ -37,6 +39,7 @@ form.addEventListener('submit', async (e) => {
     nameOrder: form.nameOrder.value,
     excludedStatuses: form.excludedStatuses.value,
     excludedDoctors: form.excludedDoctors.value,
+    showAddPatient: form.showAddPatient.checked,
   });
   msg.textContent = 'Saved. The patient list will be sent within a few seconds while eVisionCare is open.';
 });

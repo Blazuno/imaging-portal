@@ -36,6 +36,7 @@ The extension only sends data while an eVisionCare dashboard tab is open. Nothin
 - **Floating button:** when a patient's profile is open on the right of eVisionCare, a **+ Add [name] to the portal** button appears in the bottom-right corner. It isn't shown for patients already on today's list, who are added automatically. It adds them with no doctor; co-op or a doctor can assign one in the portal.
 - **Popup:** with a profile open, a row selected, or a name highlighted, click the extension's icon. **Add a patient** is filled in with the name. Optionally pick a **doctor** (default: none), then click **Add to portal**. You can also type a name.
 - **Right-click:** highlight a name, right-click it, then choose **Add "…" to the Milton Eye Care Portal**.
+- **Hiding it (0.9.10+):** in **Options**, untick **Show “Add to portal”** and save. The popup's Add a patient box and the right-click menu item both disappear; tick it again to bring them back. It's on by default.
 
 How names are handled:
 - The title ("Mr.", "Ms.", "Dr.") is removed, and names are tidied the same way as the list.

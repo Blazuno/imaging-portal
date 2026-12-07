@@ -18,3 +18,5 @@ a { color: #3387c5; font-weight: 600; text-decoration: none; }
 .add-box { border-top: 1px solid #d9dbe3; margin-top: .75rem; padding-top: .6rem; display: flex; flex-direction: column; gap: .4rem; }
 .add-box h2 { font-size: .9rem; margin: 0; color: #393c7f; }
 .msg.small { font-size: .8rem; color: #676a85; margin: 0; }
+label.check span { display: flex; align-items: center; gap: .4rem; }
+label.check input { margin: 0; }

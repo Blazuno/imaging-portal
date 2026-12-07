@@ -12,6 +12,10 @@ const ago = (t) => {
   return s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
 };
 
+chrome.storage.local.get('showAddPatient', ({ showAddPatient }) => {
+  document.getElementById('add-box').hidden = showAddPatient === false;
+});
+
 const keys = ['lastSync', 'lastFound', 'lastNotFound', 'portalUrl', 'token', 'cachedList'];
 chrome.storage.local.get(keys, ({ lastSync, lastFound, lastNotFound, portalUrl, token, cachedList }) => {
   document.getElementById('open-portal').href = portalUrl || 'https://localhost:3000';
