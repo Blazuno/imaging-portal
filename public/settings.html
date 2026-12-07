@@ -64,8 +64,10 @@
 
         <form id="alerts-form" hidden>
             <h2>Alerts</h2>
-            <p class="settings-help">Which queues give you a notification and the chime. This is saved with your account, so it applies on any computer.</p>
+            <p class="settings-help">Pick which queues give you a notification and the chime when a new patient arrives. Your own queue is on unless you turn it off; other queues you can see are off until you tick them. Alerts come on any portal page you have open. This is saved with your account, so it applies on any computer.</p>
             <div id="alert-boxes" class="alert-boxes"></div>
+            <p class="settings-help">Windows notifications also need this browser's permission, once per computer:</p>
+            <button type="button" id="alerts-notify" class="secondary"></button>
             <p id="alerts-ok" class="form-ok" role="status"></p>
         </form>
 

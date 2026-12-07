@@ -96,8 +96,22 @@
    * Settings and Log out controls. Elements are optional.
    */
   let currentUser = null;
+  // Which queue page belongs to which job, and which queues each account can see (and so be alerted about).
+  const OWN_QUEUE = { order: 'tech', optical: 'optician', checkout: 'checkout' };
+  /** The queues this account can choose alerts for (the ones its pages show). */
+  function alertKinds(user = currentUser) {
+    if (!user) return [];
+    const r = user.roles || [];
+    if (r.includes('doctor')) return ['order', 'optical', 'checkout']; // the doctor page shows every queue
+    return ['order', 'optical', 'checkout'].filter((k) => r.includes(OWN_QUEUE[k]) || (k === 'optical' && r.includes('tech'))); // co-op views optical
+  }
+  /** Default when the person hasn't chosen: on for their own job's queue, off for others. */
+  const alertDefault = (kind, user = currentUser) => !!user && (user.roles || []).includes(OWN_QUEUE[kind]);
   /** Does this person want alerts (notification + chime) for this queue? ('order', 'optical', 'checkout') */
-  const alertsOn = (kind) => !(currentUser && currentUser.alerts && currentUser.alerts[kind] === false);
+  const alertsOn = (kind, user = currentUser) => {
+    const v = user && user.alerts && user.alerts[kind];
+    return typeof v === 'boolean' ? v : alertDefault(kind, user);
+  };
 
   /** Turns one queue's alerts on/off for this account (saved, follows them to any computer). */
   async function setAlertsFor(kind, on) {
@@ -203,14 +217,42 @@
         if (before.has(key)) continue;
         const p = patients.find((x) => key.includes(x.id));
         if (!p) continue;
-        b.a.classList.remove('qs-new'); void b.a.offsetWidth; b.a.classList.add('qs-new');
-        const what = key.startsWith('desk:') ? 'Checkout desk message' : `New patient for ${q.label.toLowerCase()}`;
-        alertUser(`${what}: ${p.name}`, `Click to open the ${q.label} page.`, {
-          tag: `switch-${key}`, kind: q.field, onClick: () => { location.href = q.path; },
-        });
+        b.a.classList.remove('qs-new'); void b.a.offsetWidth; b.a.classList.add('qs-new'); // the alert itself: watchAlerts
       }
     }
     queueSwitch.first = false;
+  }
+
+  // ---- Alerts for queues other than this page's own (a doctor, co-op watching
+  // optical, someone with two queue pages...). The page of a queue alerts for
+  // it itself (new patients, requested times); this covers the rest, on any page.
+  const PAGE_OWN = { '/tech': 'order', '/optical': 'optical', '/checkout': 'checkout' };
+  const QUEUE_LABEL = { order: 'Imaging', optical: 'Optical', checkout: 'Checkout' };
+  let alertSeen = null; // kind -> Set of keys, null until the first snapshot
+  function watchAlerts(data) {
+    if (!currentUser) return;
+    const patients = data.patients || [];
+    const own = PAGE_OWN[location.pathname];
+    const first = !alertSeen;
+    if (first) alertSeen = {};
+    for (const kind of alertKinds()) {
+      const waiting = patients.filter((p) => p[kind] && p[kind].status === 'queued');
+      const keys = new Map(waiting.map((p) => [`${p.id}:${p[kind].requestedAt}`, { p, desk: false }]));
+      if (kind === 'checkout') for (const p of patients.filter((x) => x.desk)) keys.set(`desk:${p.id}:${p.desk.updatedAt}`, { p, desk: true });
+      const before = alertSeen[kind] || new Set();
+      alertSeen[kind] = new Set(keys.keys());
+      if (first || kind === own || !alertsOn(kind)) continue;
+      const page = QUEUE_PAGES.find((q) => q.field === kind);
+      const canOpen = currentUser.roles.includes('doctor') || currentUser.roles.includes(page.role);
+      for (const [key, { p, desk }] of keys) {
+        if (before.has(key)) continue;
+        const where = p.location && locationLabel[p.location] ? ` (${locationLabel[p.location]})` : '';
+        alertUser(`${desk ? 'Checkout desk message' : `New patient for ${QUEUE_LABEL[kind].toLowerCase()}`}: ${p.name}`,
+          `${p.doctorName ? `${p.doctorName}${where}. ` : where ? `${where.trim()}. ` : ''}${canOpen ? `Click to open the ${QUEUE_LABEL[kind]} page.` : ''}`, {
+            tag: `watch-${kind}-${key}`, kind, onClick: canOpen ? () => { location.href = page.path; } : null,
+          });
+      }
+    }
   }
 
   /** Opens the live update stream and calls onSnapshot with every new state. */
@@ -242,6 +284,7 @@
       showExtensionWarning(data.extensionWarning);
       onSnapshot(data);
       updateQueueSwitch(data);
+      watchAlerts(data);
     };
     source.onerror = () => {
       conn.textContent = 'Reconnecting…';
@@ -1114,7 +1157,7 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
     testLabel, formatTime, minutesSince, queueOrder, bookedLater, createQueue, queueCounts,
-    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, setAlertsFor, QUEUE_PAGES,
+    chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, alertKinds, setAlertsFor, QUEUE_PAGES,
     THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };
 })();

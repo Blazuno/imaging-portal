@@ -126,7 +126,7 @@ Starting accounts, created the first time the server starts:
   - **Highlight.**
 
   It's saved with your account and applies on every page and computer you log in to. **Back to default** restores the Milton Eye Care colours.
-- **Choose which queues alert you:** each switcher button has a 🔔 (on) / 🔕 (off) toggle for that queue's notification and chime. It covers new patients, requested times and repeat reminders; checkout-desk messages count as Checkout. The same choices are under **Settings → Alerts**. They're saved with the account, so they apply on any computer. Counts and the flashing button still update when a queue's alerts are off.
+- **Choose which queues alert you (everyone):** **Settings → Alerts** lists every queue the account can see (doctors see Imaging, Optical and Checkout; techs see Imaging and Optical) with a tick box for each. Ticked queues get a notification and chime for new patients and requested times wherever you are in the portal, and clicking it opens that queue. Your own queue starts ticked; other queues start unticked. Checkout-desk messages count as Checkout. The choices are saved with the account, so they apply on any computer. Multi-queue staff can also flip them with the 🔔 / 🔕 toggle on each switcher button. Counts and the flashing button still update when a queue's alerts are off.
 
 **Opticians:** the opticians share the `optician` login. Who's working, and who takes each patient, is picked by first name:
 

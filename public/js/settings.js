@@ -37,12 +37,16 @@
     }
   });
 
-  // Alerts per queue, for accounts with more than one queue page (e.g. Optician + Checkout).
+  // Alerts per queue: every queue this account can see (its own on by default, others off).
+  let notifyReady = false;
   function showAlerts(user) {
-    const pages = MEC.QUEUE_PAGES.filter((q) => user.roles.includes(q.role));
-    $('alerts-form').hidden = user.mustChangePassword || pages.length < 2 || user.roles.includes('doctor');
+    const kinds = MEC.alertKinds(user);
+    const pages = MEC.QUEUE_PAGES.filter((q) => kinds.includes(q.field));
+    $('alerts-form').hidden = user.mustChangePassword || !pages.length;
+    if (!notifyReady && !$('alerts-form').hidden) { MEC.setupNotifyButton($('alerts-notify'), 'You\'ll be alerted about the queues ticked above.'); notifyReady = true; }
     $('alert-boxes').replaceChildren(...pages.map((q) => {
-      const box = MEC.el('input', { type: 'checkbox', checked: !(user.alerts && user.alerts[q.field] === false) });
+      const own = user.roles.includes(q.role);
+      const box = MEC.el('input', { type: 'checkbox', checked: MEC.alertsOn(q.field, user), dataset: { kind: q.field } });
       box.addEventListener('change', async () => {
         $('alerts-ok').textContent = '';
         try {
@@ -50,7 +54,9 @@
           $('alerts-ok').textContent = `${q.label} alerts ${box.checked ? 'on' : 'off'}.`;
         } catch (err) { box.checked = !box.checked; $('alerts-ok').textContent = err.message; }
       });
-      return MEC.el('label', { class: 'alert-box' }, box, MEC.el('span', { textContent: `${q.label} queue` }));
+      const extra = q.field === 'checkout' ? ' (and checkout-desk messages)' : '';
+      return MEC.el('label', { class: 'alert-box' }, box, MEC.el('span', { textContent: `${q.label} queue${extra}` }),
+        own ? null : MEC.el('span', { class: 'alert-note', textContent: 'not your queue: off unless ticked' }));
     }));
   }
 

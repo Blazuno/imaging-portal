@@ -300,16 +300,17 @@ function setLook(username, { theme, color } = {}) {
 }
 
 // Which queues alert this person (notification + chime): { order, optical,
-// checkout } -> false = off. Missing = on. Saved with the account, so it
-// follows them to any computer.
+// checkout } -> true / false. Missing = the default: on for the queues of
+// their own job, off for any other queue they can see. Saved with the
+// account, so it follows them to any computer.
 const ALERT_KINDS = ['order', 'optical', 'checkout'];
 function setAlerts(username, changes) {
   const u = users.get(username);
   if (!u) return null;
   const next = { ...(u.alerts || {}) };
   for (const k of ALERT_KINDS) {
-    if (typeof changes[k] !== 'boolean') continue;
-    if (changes[k]) delete next[k]; else next[k] = false;
+    if (typeof changes[k] === 'boolean') next[k] = changes[k];
+    else if (changes[k] === null) delete next[k]; // back to the default
   }
   u.alerts = next;
   saveUsers();
