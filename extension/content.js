@@ -37,7 +37,7 @@
   // secret. Every computer uses the same secret (made by the extension from
   // the clinic's extension token), so a patient has the same id on every
   // computer and the portal can merge their lists. Without a token: no id yet.
-  const SETTING_KEYS = ['nameOrder', 'excludedStatuses', 'excludedDoctors', 'refSecret'];
+  const SETTING_KEYS = ['nameOrder', 'excludedStatuses', 'excludedDoctors', 'refSecret', 'showAddPatient'];
   function loadSettings() {
     chrome.storage.local.get(SETTING_KEYS, (data) => {
       settings = { ...DEFAULTS, ...data };
@@ -286,7 +286,8 @@
   const addedHere = new Set(); // names added (or found already there) from this page
   function updateAddButton() {
     if (window !== window.top && !document.querySelector('.patient-detail-info')) return;
-    const heading = document.querySelector('.patient-detail-info .px-name');
+    const hidden = settings && settings.showAddPatient === false; // turned off in Options
+    const heading = !hidden && document.querySelector('.patient-detail-info .px-name');
     const p = heading ? selectedPatientFromProfile() : null;
     const onList = p && (addedHere.has(p.name.toLowerCase()) || Object.values(held.rows).some((r) => r.name.toLowerCase() === p.name.toLowerCase()));
     if (!p || onList) { if (addBtn) { addBtn.remove(); addBtn = null; addBtnFor = ''; } return; }
