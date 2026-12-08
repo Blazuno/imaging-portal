@@ -251,6 +251,10 @@ Content-Type: application/json
 
 - **Doctor view:** https://localhost:3000/ — request imaging and see the queue.
 - **Checkout / Retail view:** https://localhost:3000/checkout, for checkout. It works like the optical view: a queue of patients whose ticket includes checkout, with the "Not finished yet" note when they still have imaging or optical open. It shows the retail products and samples requested, with notes, plus **Complete** (there's no Start step at checkout), notifications, chime and repeat reminders.
+  - **Copy retail:** a ticket with retail products or samples has a **Copy retail** button. It copies them as plain text, one line each, ready to paste into eVisionCare or anywhere else, for example:
+    `Retail: Artificial tears, Omega-3 capsules - 2 bottles`
+    `Samples: Contact lens trial pair`
+    The button shows **Copied ✓** for a moment. It's also in the read-only view of a finished ticket under **Show sent today**.
 - **Optical view:** https://localhost:3000/optical — for the optician. Works like the imaging room, but shows the optical queue: what each patient needs (POF lens update, à la carte, package deal, adjustments, warranties, notes), with **Start** and **Complete**. Across the top, **Working today** has a tick box per optician, and Start asks who is handling the patient (see *Opticians*). Two extras:
   - **Not finished yet:** a patient whose ticket also has imaging or checkout open is still in the optical queue, with a note on the card saying where they're waiting or busy.
 - **Imaging room view:** https://localhost:3000/tech — for technicians. It's laid out like the doctor page: the imaging queue and the **optical queue** side by side across the top. The optical queue is view-only for co-op (no buttons); clicking a card opens that patient. Each optician is shown as **free**, **with [patient]** or **offline**. the patient list on the left, and the selected patient on the right. The list scrolls on its own, so a long day never pushes the queue off the screen.

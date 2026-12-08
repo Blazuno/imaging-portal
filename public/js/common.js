@@ -812,6 +812,43 @@
     return [main, item.detail].filter(Boolean).join(' · ');
   }
 
+  /**
+   * The retail product / samples part of a checkout request as plain text,
+   * one line each: "Retail: Artificial tears, Omega-3 - 2 bottles". '' if none.
+   */
+  function retailText(c) {
+    return ((c && c.items) || []).filter((it) => it.id === 'retail' || it.id === 'samples')
+      .map((it) => {
+        const text = [productNames(it), it.detail].filter(Boolean).join(' - ');
+        return text ? `${it.id === 'retail' ? 'Retail' : 'Samples'}: ${text}` : '';
+      }).filter(Boolean).join('\n');
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
+    const area = el('textarea', { value: text, style: 'position:fixed;opacity:0' });
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
+
+  /** "Copy retail" button for a checkout ticket, or null when it has no retail / samples. */
+  function copyRetailButton(c) {
+    if (!retailText(c)) return null;
+    const b = el('button', { type: 'button', class: 'small secondary copy-retail', textContent: 'Copy retail', title: 'Copy the retail products and samples to paste elsewhere' });
+    b.addEventListener('mousedown', (e) => e.stopPropagation());
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const ok = await copyText(retailText(c));
+      b.textContent = ok ? 'Copied ✓' : 'Copy failed';
+      clearTimeout(b.resetTimer);
+      b.resetTimer = setTimeout(() => { b.textContent = 'Copy retail'; }, 1500);
+    });
+    return b;
+  }
+
   /** Card contents for a checkout request (retail product / samples with notes). */
   function checkoutBody(p) {
     const c = p.checkout;
@@ -848,7 +885,7 @@
       el('h2', { textContent: `${d.name}: ${STEP_TITLE[field]} ticket` }),
       el('p', { class: 'closed-status', textContent: `Finished ${at}${d.by ? ` by ${d.by}` : ''} · went to ${d.next}` }),
       el('div', { class: 'queue-card closed-card' }, ...body.filter(Boolean)),
-      el('div', { class: 'actions' }, close));
+      el('div', { class: 'actions' }, field === 'checkout' ? copyRetailButton(t) : null, close));
     document.body.append(dialog);
     dialog.showModal();
     close.focus();
@@ -1125,7 +1162,7 @@
           listEl.append(card);
           continue;
         }
-        const actions = el('div', { class: 'patient-actions' }, removeBtn);
+        const actions = el('div', { class: 'patient-actions' }, removeBtn, field === 'checkout' && !opts.compact ? copyRetailButton(p.checkout) : null);
         // labels.start: null = no Start step (checkout: just Complete)
         if (status === 'queued' && opts.labels.start) actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
         if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued', field), 'secondary'));
@@ -1155,7 +1192,7 @@
   }
 
   window.MEC = {
-    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, byName,
+    $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, retailText, byName,
     testLabel, formatTime, minutesSince, queueOrder, bookedLater, createQueue, queueCounts,
     chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, alertKinds, setAlertsFor, QUEUE_PAGES,
     THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
