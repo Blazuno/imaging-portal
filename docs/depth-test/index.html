@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone depth test</title>
+<meta name="claude:search" content="A test page that runs the Depth Anything V2 Small depth-estimation model on a phone, in the browser, and measures how fast it is. Point the camera or take a photo, see a colour depth map beside the image, and run a benchmark that reports inference time and frames per second. Works like a device benchmark or diagnostic tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical instrument, terse, numbers first
+   IDEA: an optician's bench instrument readout: image in, depth map out, timing panel
+   PICTURE: the live camera beside its depth map, large, near = warm, far = cool
+   COLOUR and TYPE: control room card: steel panel, black, white, alarm red for the key figure; Inter Tight + Inter
+   LAYOUT: view pair on top, one dominant ms readout, then thin control strips */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#20252a);--ink:light-dark(#0c0e10,#eef1f3);--mute:light-dark(#4b5560,#9aa5af);--line:light-dark(#b9c2ca,#323940);--red:#e8251a;--well:#000}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(16px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,5vw,40px)/1.05 'Inter Tight',Inter,sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 18px;max-width:64ch}
+.views{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.view{position:relative;background:var(--well);border-radius:10px;overflow:hidden;aspect-ratio:3/4}
+.view video,.view canvas,.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.tag{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-size:13px;padding:2px 8px;border-radius:6px}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#9aa5af;font-size:14px;text-align:center;padding:16px}
+.scale{position:absolute;left:8px;right:8px;bottom:8px;height:8px;border-radius:4px}
+.scale+span,.scale~b{position:absolute;bottom:18px;color:#fff;font-size:13px}
+.read{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr);gap:10px;margin-top:10px}
+.big{background:var(--panel);border-radius:10px;padding:16px}
+.big .n{font:700 clamp(40px,9vw,64px)/1 'Inter Tight',sans-serif;color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
+.big .l{color:var(--mute);font-size:14px}
+.stats{background:var(--panel);border-radius:10px;padding:8px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 16px}
+.stats div{padding:8px 0;border-bottom:1px solid var(--line)}
+.stats dt{color:var(--mute);font-size:13px}.stats dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:end}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+select,button,.file{font:500 16px Inter,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px}
+button,.file{cursor:pointer;display:inline-flex;align-items:center}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.file input{position:absolute;width:1px;height:1px;opacity:0}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+#msg{margin:10px 0 0;font-size:14px;color:var(--mute);min-height:1.5em}
+#msg.err{color:var(--red)}
+.note{font-size:13px;color:var(--mute);margin-top:18px;max-width:70ch}
+@media(max-width:600px){.read{grid-template-columns:1fr}.ctl>*{flex:1 1 auto}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Can this phone see depth?</h1>
+  <p class="sub">Runs Depth Anything V2 Small on this device, in the browser, with nothing sent to a server. Warm colours are near, cool colours are far.</p>
+
+  <section class="views" aria-label="Camera and depth map">
+    <div class="view"><video id="vid" playsinline muted hidden></video><canvas id="still" hidden></canvas>
+      <div class="empty" id="e1">Start the camera or take a photo</div><span class="tag">Camera</span></div>
+    <div class="view"><canvas id="depth" hidden></canvas><div class="empty" id="e2">Depth map appears here</div><span class="tag">Depth</span>
+      <div class="scale" style="background:linear-gradient(90deg,#30123b,#4686fb,#1ae4b6,#a2fc3c,#fabb39,#e4460a,#7a0403)"></div><span style="left:8px">far</span><b style="right:8px;font-weight:400">near</b></div>
+  </section>
+
+  <section class="read">
+    <div class="big"><div class="n" id="ms">–</div><div class="l" id="msl">ms per depth frame (median)</div></div>
+    <dl class="stats" id="stats"></dl>
+  </section>
+
+  <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+  <p id="msg" role="status">Loading…</p>
+
+  <div class="ctl">
+    <button class="go" id="cam">Start live camera</button>
+    <label class="file" id="fileL">Take a photo<input type="file" id="file" accept="image/*" capture="environment"></label>
+    <button id="bench" disabled>Benchmark 20 runs</button>
+  </div>
+  <div class="ctl">
+    <label class="f">Backend<select id="be"><option value="auto">Auto</option><option value="webgpu">WebGPU (graphics chip)</option><option value="wasm">WASM (CPU)</option></select></label>
+    <label class="f">Model<select id="mdl"><option value="auto">Auto</option><option value="q4f16">q4f16, 19 MB (best on WebGPU)</option><option value="int8">int8, 27 MB (best on CPU)</option></select></label>
+    <label class="f">Input size<select id="res"><option>196</option><option selected>252</option><option>308</option><option>364</option><option>518</option></select></label>
+  </div>
+
+  <p class="note">Live camera is blocked inside the Claude viewer, so there the page uses a photo and runs the model on it repeatedly. Timing doesn't depend on what's in the picture, so the benchmark still measures this phone's real speed. Hosted on its own HTTPS site, the live camera button works too. For a lens simulator, about 8 depth frames a second is plenty: depth changes slowly and the camera picture itself stays at full speed.</p>
+</main>
+
+<script>
+{
+const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
+const load = (base, fail) => { const t = document.createElement('script'); t.src = base + 'ort.webgpu.min.js'; t.onload = () => main(base); t.onerror = fail; document.head.append(t); };
+load('ort/', () => load(CDN, () => { const m = document.getElementById('msg'); m.textContent = 'The runtime failed to load'; m.className = 'err'; }));
+}
+function main(ORT_BASE) {
+const $ = id => document.getElementById(id);
+const HF = 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/';
+const MODELS = { q4f16: { base: 'models/model_q4f16.b64.', parts: 3, mb: 19.1, hf: HF + 'model_q4f16.onnx' }, int8: { base: 'models/model_quantized.b64.', parts: 4, mb: 27.3, hf: HF + 'model_quantized.onnx' } };
+// Models are stored as base64 text chunks so the artifact host can serve them
+const b64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s); const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
+const S = { sess: null, key: '', backend: '', model: '', loadMs: 0, adapter: null, f16: false, busy: false, live: false, stream: null, times: [], src: null };
+const msg = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+
+// Turbo-like colour map, 256 entries
+const LUT = (() => {
+  const stops = [[48,18,59],[70,134,251],[26,228,182],[162,252,60],[250,187,57],[228,70,10],[122,4,3]];
+  const out = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255 * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(t)), f = t - k;
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = stops[k][c] + (stops[k + 1][c] - stops[k][c]) * f;
+  }
+  return out;
+})();
+
+ort.env.wasm.wasmPaths = new URL(ORT_BASE, location.href).href;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+
+function renderStats() {
+  const ua = navigator.userAgent;
+  const dev = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : 'Desktop';
+  const fps = S.times.length ? (1000 / median(S.times)).toFixed(1) : '–';
+  const rows = [
+    ['Depth FPS', fps],
+    ['Backend in use', S.backend || '–'],
+    ['Model', S.model || '–'],
+    ['Model load', S.loadMs ? (S.loadMs / 1000).toFixed(1) + ' s' : '–'],
+    ['WebGPU', S.adapter ? (S.f16 ? 'yes, with fp16' : 'yes, no fp16') : 'not available'],
+    ['CPU threads', ort.env.wasm.numThreads + ' of ' + (navigator.hardwareConcurrency || '?')],
+    ['Device', dev],
+    ['Samples', String(S.times.length)],
+  ];
+  const dl = $('stats'); dl.textContent = '';
+  for (const [k, v] of rows) { const d = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; d.append(dt, dd); dl.append(d); }
+  $('ms').textContent = S.times.length ? Math.round(median(S.times)) : '–';
+}
+
+async function readAll(res, total, scale, mb) {
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); got += value.length;
+    $('prog').style.width = Math.min(100, got / total * 100) + '%';
+    msg('Downloading model: ' + (got * scale / 1e6).toFixed(1) + ' of ' + mb + ' MB');
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+async function fetchModel(m) {
+  const probe = await fetch(m.base + '0.txt', { method: 'HEAD' }).catch(() => null);
+  if (!probe || !probe.ok) {
+    const res = await fetch(m.hf);
+    if (!res.ok) throw new Error('Model download failed (' + res.status + ')');
+    return readAll(res, +res.headers.get('Content-Length') || m.mb * 1e6, 1, m.mb);
+  }
+  const total = m.mb * 1e6 * 4 / 3; let got = 0; const parts = [];
+  for (let i = 0; i < m.parts; i++) {
+    const res = await fetch(m.base + i + '.txt');
+    if (!res.ok) throw new Error('Model download failed (' + res.status + ')');
+    const reader = res.body.getReader(), chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      $('prog').style.width = Math.min(100, got / total * 100) + '%';
+      msg('Downloading model: ' + (got * 3 / 4e6).toFixed(1) + ' of ' + m.mb + ' MB');
+    }
+    parts.push(b64(new TextDecoder().decode(new Uint8Array(await new Blob(chunks).arrayBuffer())).trim()));
+  }
+  const n = parts.reduce((a, p) => a + p.length, 0), buf = new Uint8Array(n); let o = 0;
+  for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf;
+}
+
+async function ensureSession() {
+  let be = $('be').value, md = $('mdl').value;
+  if (be === 'auto') be = S.adapter ? 'webgpu' : 'wasm';
+  if (md === 'auto') md = be === 'webgpu' && S.f16 ? 'q4f16' : 'int8';
+  if (be === 'wasm' && md === 'q4f16') { md = 'int8'; msg('q4f16 needs WebGPU, using int8 on CPU'); }
+  const key = be + '/' + md;
+  if (S.sess && S.key === key) return;
+  S.sess && S.sess.release && S.sess.release();
+  S.sess = null; S.times = []; renderStats();
+  const t0 = performance.now();
+  const buf = await fetchModel(MODELS[md]);
+  msg('Preparing model on ' + (be === 'webgpu' ? 'WebGPU' : 'CPU') + '…');
+  try {
+    S.sess = await ort.InferenceSession.create(buf, { executionProviders: [be], graphOptimizationLevel: md === 'q4f16' ? 'basic' : 'all' });
+  } catch (e) {
+    if (be === 'webgpu') { msg('WebGPU failed (' + String(e.message || e).slice(0, 80) + '), trying CPU'); $('be').value = 'wasm'; $('mdl').value = 'int8'; return ensureSession(); }
+    throw e;
+  }
+  S.key = key; S.backend = be === 'webgpu' ? 'WebGPU' : 'WASM (CPU)'; S.model = md; S.loadMs = performance.now() - t0;
+  $('prog').style.width = '100%'; renderStats();
+}
+
+const work = document.createElement('canvas'); const wctx = work.getContext('2d', { willReadFrequently: true });
+function prep(src, sw, sh) {
+  const N = +$('res').value, sc = N / Math.max(sw, sh);
+  const w = Math.max(14, Math.round(sw * sc / 14) * 14), h = Math.max(14, Math.round(sh * sc / 14) * 14);
+  work.width = w; work.height = h; wctx.drawImage(src, 0, 0, w, h);
+  const px = wctx.getImageData(0, 0, w, h).data, n = w * h, f = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) f[c * n + i] = (px[i * 4 + c] / 255 - MEAN[c]) / STD[c];
+  return { t: new ort.Tensor('float32', f, [1, 3, h, w]), w, h };
+}
+
+function draw(d, w, h) {
+  let lo = Infinity, hi = -Infinity; for (const v of d) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const cv = $('depth'); cv.width = w; cv.height = h; const ctx = cv.getContext('2d'), img = ctx.createImageData(w, h), k = 255 / (hi - lo || 1);
+  for (let i = 0; i < d.length; i++) { const j = ((d[i] - lo) * k | 0) * 3; img.data[i * 4] = LUT[j]; img.data[i * 4 + 1] = LUT[j + 1]; img.data[i * 4 + 2] = LUT[j + 2]; img.data[i * 4 + 3] = 255; }
+  ctx.putImageData(img, 0, 0); cv.hidden = false; $('e2').hidden = true;
+}
+
+async function runOnce(src, sw, sh) {
+  const { t, w, h } = prep(src, sw, sh);
+  const t0 = performance.now(); const out = await S.sess.run({ pixel_values: t }); const dt = performance.now() - t0;
+  S.times.push(dt); if (S.times.length > 60) S.times.shift();
+  draw(out.predicted_depth.data, w, h); return dt;
+}
+
+async function startCam() {
+  if (S.live) { stopCam(); return; }
+  try {
+    S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+  } catch (e) {
+    msg('Camera blocked here (' + (e.name || 'error') + '). Use Take a photo instead: the benchmark still measures real speed.', true); return;
+  }
+  const v = $('vid'); v.srcObject = S.stream; await v.play();
+  v.hidden = false; $('still').hidden = true; $('e1').hidden = true;
+  S.live = true; $('cam').textContent = 'Stop camera';
+  try { await ensureSession(); } catch (e) { msg('Could not load model: ' + e.message, true); stopCam(); return; }
+  S.times = []; msg('Live: depth updates as fast as this phone allows');
+  while (S.live) {
+    if (v.videoWidth) { try { await runOnce(v, v.videoWidth, v.videoHeight); renderStats(); } catch (e) { msg('Inference error: ' + e.message, true); break; } }
+    await new Promise(r => requestAnimationFrame(r));
+  }
+}
+function stopCam() { S.live = false; S.stream && S.stream.getTracks().forEach(t => t.stop()); S.stream = null; $('cam').textContent = 'Start live camera'; msg('Camera stopped'); }
+
+async function usePhoto(file) {
+  if (!file) return;
+  stopCam(); $('vid').hidden = true;
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  if (!bmp) { msg('Could not read that image', true); return; }
+  const c = $('still'); const sc = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  c.hidden = false; $('e1').hidden = true; S.src = c;
+  try { await ensureSession(); S.times = []; await runOnce(c, c.width, c.height); S.times = []; await bench(); } catch (e) { msg('Error: ' + e.message, true); }
+}
+
+async function bench() {
+  if (!S.src || S.busy) return;
+  S.busy = true; $('bench').disabled = true;
+  try {
+    await ensureSession(); S.times = [];
+    msg('Warming up…'); for (let i = 0; i < 2; i++) await runOnce(S.src, S.src.width, S.src.height); S.times = [];
+    for (let i = 0; i < 20; i++) { msg('Benchmark run ' + (i + 1) + ' of 20'); await runOnce(S.src, S.src.width, S.src.height); renderStats(); }
+    const s = [...S.times].sort((a, b) => a - b);
+    msg('Done. Median ' + Math.round(median(s)) + ' ms, fastest ' + Math.round(s[0]) + ' ms, slowest ' + Math.round(s[s.length - 1]) + ' ms at ' + $('res').value + ' px on ' + S.backend + '.');
+  } catch (e) { msg('Error: ' + e.message, true); }
+  S.busy = false; $('bench').disabled = false;
+}
+
+const onSetting = () => { S.times = []; renderStats(); if (S.src && !S.live) bench(); };
+$('cam').addEventListener('click', startCam);
+$('file').addEventListener('change', e => usePhoto(e.target.files[0]));
+$('bench').addEventListener('click', bench);
+$('be').addEventListener('change', onSetting); $('mdl').addEventListener('change', onSetting); $('res').addEventListener('change', onSetting);
+
+(async () => {
+  if (typeof ort === 'undefined') { msg('The runtime failed to load', true); return; }
+  try { S.adapter = navigator.gpu ? await navigator.gpu.requestAdapter() : null; S.f16 = !!(S.adapter && S.adapter.features.has('shader-f16')); } catch (e) { S.adapter = null; }
+  renderStats();
+  msg('Ready. ' + (S.adapter ? 'WebGPU found.' : 'No WebGPU, will use the CPU.') + ' Start the camera or take a photo.');
+})();
+}
+</script>
+</body>
+</html>
