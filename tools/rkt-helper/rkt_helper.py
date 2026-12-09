@@ -164,21 +164,29 @@ def _runs(eye_el, list_path):
     return sorted(runs, key=lambda r: int(r.get("No", "0").strip() or 0))
 
 
+def _dpt(v):
+    """'1.5' -> '+1.50', '-2.25' -> '-2.25' (same width for the grid); other text as is."""
+    try:
+        return f"{float(v):+.2f}"
+    except (TypeError, ValueError):
+        return v or ""
+
+
 def ar_run_text(run):
-    """'+1.25 -2.25 x021 CI9'"""
+    """'+1.25  -2.25  x021  CI9'"""
     sph, cyl, axis, ci = (_txt(run, k) for k in ("Sphere", "Cylinder", "Axis", "ConfidenceIndex"))
-    parts = [sph, cyl, f"x{_axis(axis)}" if axis else "", f"CI{ci}" if ci else ""]
-    return " ".join(p for p in parts if p)
+    parts = [_dpt(sph), _dpt(cyl), f"x{_axis(axis)}" if axis else "", f"CI{ci}" if ci else ""]
+    return "  ".join(p for p in parts if p)
 
 
 def km_run_text(run):
-    """'K1 42.00@018 (8.03) K2 44.25@108 (7.61)'"""
+    """'K1 42.00@018 (8.03)  K2 44.25@108 (7.61)'"""
     out = []
     for k in ("R1", "R2"):
         power, axis, radius = _txt(run, f"{k}/Power"), _txt(run, f"{k}/Axis"), _txt(run, f"{k}/Radius")
         if power or radius:
             out.append(f"K{k[1]} {power}@{_axis(axis)}" + (f" ({radius})" if radius else ""))
-    return " ".join(out)
+    return "  ".join(out)
 
 
 def rkt_extras(root):
@@ -186,15 +194,22 @@ def rkt_extras(root):
     From one RKT file: the individual AR and KM runs (for the note box next to
     keratometry) and the pupil sizes (for the note box next to PD). Trial lens,
     contact lens and AR peripheral values are left out on purpose.
+    The runs are laid out as a grid, one run per line:
+        AR OD #1  +1.25  -2.25  x021  CI9
+        AR OD #2  ...
+        (blank line)
+        KM OD #1  K1 42.00@018 (8.03)  K2 44.25@108 (7.61)
       { "date", "time", "patientNo", "kmNote", "pdNote" }
     """
-    lines = []
+    groups = []
     for label, list_path, fmt in (("AR", "AR/ARList", ar_run_text), ("KM", "KM/KMList", km_run_text)):
+        lines = []
         for xml_eye, eye in EYES:
             runs = [fmt(r) for r in _runs(root.find(xml_eye), list_path)]
-            runs = [f"#{i} {t}" for i, t in enumerate(runs, 1) if t]
-            if runs:
-                lines.append(f"{label} {eye}: " + " | ".join(runs))
+            lines += [f"{label} {eye} #{i}  {t}" for i, t in enumerate(runs, 1) if t]
+        if lines:
+            groups.append("\n".join(lines))
+    lines = ["\n\n".join(groups)] if groups else []
     pupils = []
     for xml_eye, eye in EYES:
         size = _txt(root.find(xml_eye), "PS/PSList/Size")

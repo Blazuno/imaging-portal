@@ -76,7 +76,7 @@ eVisionCare's own XML import from the Nidek ARK-1 already fills in the **medians
 
 - **Finding the right file:** after the import, the extension compares the boxes eVisionCare filled in with the helper's 5 newest RKT files. It picks the newest file whose values match every filled box: K values as power or radius, the K axis, the Auto 1 values, and the PD. At least 3 boxes must match. If nothing matches, no card appears.
 - **The card** (bottom right) shows what will be added, with a tick box for each part:
-  - **Note next to Keratometry:** every AR run (sphere, cylinder, axis, confidence index) and every KM run (K1 and K2 power@axis, radius), one line per test and eye. The medians aren't repeated.
+  - **Note next to Keratometry:** every AR run (sphere, cylinder, axis, confidence index) and every KM run (K1 and K2 power@axis, radius), one run per line in a grid (`AR OD #1  +1.25  -2.25  x021  CI9`, then a blank line and `KM OD #1  K1 42.00@018 (8.03)  K2 44.25@108 (7.61)`). The medians aren't repeated.
   - **Note next to Pupillary Distance:** `Pupil size: OD … mm, OS … mm`.
   - Trial lens, contact lens and AR peripheral values are left out.
 - **Fill in** adds the ticked parts on new lines after whatever is already in the note; nothing already there is changed. **Dismiss** hides the card. Either way, that file isn't offered again until the page is refreshed, and a file already in the note isn't offered again.

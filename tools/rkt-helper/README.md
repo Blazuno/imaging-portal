@@ -13,12 +13,16 @@ A small Windows window that reads the newest files from the RKT export folder, `
 
 eVisionCare's built-in XML import fills in the medians (AR and K) and the PD, but misses the rest of what the RKT records. For the selected file, the helper shows what the extension will add, in the box above the XML tree:
 
-- **Note next to Keratometry:** every individual run, one line per test and eye:
+- **Note next to Keratometry:** every individual run, one per line, laid out as a grid (AR runs, a blank line, then KM runs):
   ```
-  AR OD: #1 +1.25 -2.25 x021 CI9 | #2 +1.25 -2.25 x020 CI9 | #3 +1.50 -2.50 x020 CI9
-  AR OS: ...
-  KM OD: #1 K1 42.00@018 (8.03) K2 44.25@108 (7.61) | #2 ...
-  KM OS: ...
+  AR OD #1  +1.25  -2.25  x021  CI9
+  AR OD #2  +1.25  -2.25  x020  CI9
+  AR OS #1  +1.00  -2.25  x170  CI9
+  ...
+
+  KM OD #1  K1 42.00@018 (8.03)  K2 44.25@108 (7.61)
+  KM OS #1  K1 42.00@172 (8.05)  K2 44.50@082 (7.59)
+  ...
   ```
   - **AR:** sphere, cylinder, axis and confidence index.
   - **KM:** K1 and K2 power@axis, with the radius in mm in brackets.
