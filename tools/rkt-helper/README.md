@@ -9,7 +9,23 @@ A small Windows window that reads the newest files from the RKT export folder, `
 - **New files:** the folder is checked every 3 seconds. A new file goes to the top of the list by itself, with a beep and "New file: …" at the top.
 - **Text encodings:** UTF-16 (what the Nidek ARK-1 writes) and UTF-8 are recognised from the start of the file. Otherwise the encoding named in the XML is used, e.g. Shift_JIS; without one, it tries UTF-8, then Windows-1252. A file that isn't valid XML is marked "(!)" with the reason.
 
-What to pull out of the XML comes next; for now it shows everything.
+## What eVisionCare's own import leaves out
+
+eVisionCare's built-in XML import misses part of what the RKT records. For the selected file, the helper shows what the extension will add, in the box above the XML tree:
+
+- **Note next to Keratometry:** every individual run, one line per test and eye:
+  ```
+  AR OD: #1 +1.25 -2.25 x021 CI9 | #2 +1.25 -2.25 x020 CI9 | #3 +1.50 -2.50 x020 CI9
+  AR OS: ...
+  KM OD: #1 K1 42.00@018 (8.03) K2 44.25@108 (7.61) | #2 ...
+  KM OS: ...
+  ```
+  - **AR:** sphere, cylinder, axis and confidence index.
+  - **KM:** K1 and K2 power@axis, with the radius in mm in brackets.
+- **Note next to PD:** `Pupil size: OD 6.2 mm, OS 5.5 mm`.
+- **Left out on purpose:** trial lens, contact lens and AR peripheral values.
+
+**Link to the extension:** while the helper is open, it answers `http://127.0.0.1:47321/rkt/latest` with the newest readable file's notes. It's reachable from this computer only, and ordinary web pages can't read it. If the status line says the port is in use, another copy of the helper is already open.
 
 ## Run it with Python (to test)
 

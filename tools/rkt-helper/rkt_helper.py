@@ -21,6 +21,7 @@ import datetime as dt
 import os
 import re
 import sys
+import threading
 import xml.etree.ElementTree as ET
 
 APP_NAME = "RKT Helper"
@@ -142,6 +143,122 @@ def as_text(info):
 
 
 # ---------------------------------------------------------------------------
+# What eVisionCare's own XML import leaves out, as text for its note boxes
+# ---------------------------------------------------------------------------
+EYES = (("R", "OD"), ("L", "OS"))
+
+
+def _txt(el, path):
+    found = el.find(path) if el is not None else None
+    return (found.text or "").strip() if found is not None else ""
+
+
+def _axis(a):
+    """'21' -> '021' (axes are written with 3 digits); '' stays ''."""
+    return a.zfill(3) if a.isdigit() else a
+
+
+def _runs(eye_el, list_path):
+    """The numbered runs (ARList / KMList), in order of their No."""
+    runs = eye_el.findall(list_path) if eye_el is not None else []
+    return sorted(runs, key=lambda r: int(r.get("No", "0").strip() or 0))
+
+
+def ar_run_text(run):
+    """'+1.25 -2.25 x021 CI9'"""
+    sph, cyl, axis, ci = (_txt(run, k) for k in ("Sphere", "Cylinder", "Axis", "ConfidenceIndex"))
+    parts = [sph, cyl, f"x{_axis(axis)}" if axis else "", f"CI{ci}" if ci else ""]
+    return " ".join(p for p in parts if p)
+
+
+def km_run_text(run):
+    """'K1 42.00@018 (8.03) K2 44.25@108 (7.61)'"""
+    out = []
+    for k in ("R1", "R2"):
+        power, axis, radius = _txt(run, f"{k}/Power"), _txt(run, f"{k}/Axis"), _txt(run, f"{k}/Radius")
+        if power or radius:
+            out.append(f"K{k[1]} {power}@{_axis(axis)}" + (f" ({radius})" if radius else ""))
+    return " ".join(out)
+
+
+def rkt_extras(root):
+    """
+    From one RKT file: the individual AR and KM runs (for the note box next to
+    keratometry) and the pupil sizes (for the note box next to PD). Trial lens,
+    contact lens and AR peripheral values are left out on purpose.
+      { "date", "time", "patientNo", "kmNote", "pdNote" }
+    """
+    lines = []
+    for label, list_path, fmt in (("AR", "AR/ARList", ar_run_text), ("KM", "KM/KMList", km_run_text)):
+        for xml_eye, eye in EYES:
+            runs = [fmt(r) for r in _runs(root.find(xml_eye), list_path)]
+            runs = [f"#{i} {t}" for i, t in enumerate(runs, 1) if t]
+            if runs:
+                lines.append(f"{label} {eye}: " + " | ".join(runs))
+    pupils = []
+    for xml_eye, eye in EYES:
+        size = _txt(root.find(xml_eye), "PS/PSList/Size")
+        if size:
+            pupils.append(f"{eye} {size} mm")
+    return {
+        "date": _txt(root, "Date"),
+        "time": _txt(root, "Time"),
+        "patientNo": _txt(root, "Patient/No."),
+        "kmNote": "\n".join(lines),
+        "pdNote": f"Pupil size: {', '.join(pupils)}" if pupils else "",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Local server for the browser extension (this computer only)
+# ---------------------------------------------------------------------------
+SERVER_PORT = 47321  # the extension asks http://127.0.0.1:47321/rkt/latest
+
+
+def latest_extras(folder):
+    """The newest file in the folder that can be read, with its extras (or None)."""
+    for path in latest_files(folder, DEFAULT_COUNT):
+        info = parse_file(path)
+        if not info["error"]:
+            return {"file": info["name"], "modified": info["modified"].isoformat(timespec="seconds"), **rkt_extras(info["root"])}
+    return None
+
+
+def start_server(folder, port=SERVER_PORT):
+    """
+    GET /rkt/latest -> JSON for the newest RKT file. Listens on 127.0.0.1
+    only, so nothing outside this computer can reach it. It sends no CORS
+    header, so ordinary web pages can't read it (the extension can).
+    """
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.split("?")[0] != "/rkt/latest":
+                self.send_error(404)
+                return
+            try:
+                data = latest_extras(folder)
+                body, code = json.dumps({"ok": bool(data), "data": data}).encode("utf-8"), 200
+            except Exception as e:  # folder missing etc.
+                body, code = json.dumps({"ok": False, "error": str(e)}).encode("utf-8"), 200
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):  # quiet (a windowed exe has no console)
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+# ---------------------------------------------------------------------------
 # Window (tkinter)
 # ---------------------------------------------------------------------------
 
@@ -183,6 +300,10 @@ class App:
         body.add(left, weight=1)
 
         right = ttk.Frame(body)
+        # What the extension will add in eVisionCare (the parts its own import leaves out).
+        ttk.Label(right, text="For eVisionCare: note next to Keratometry, then note next to PD").pack(anchor="w")
+        self.preview = tk.Text(right, height=7, wrap="word", font=("Consolas", 9))
+        self.preview.pack(fill="x", pady=(0, 6))
         self.tree = ttk.Treeview(right, columns=("value",), show="tree headings")
         self.tree.heading("#0", text="Element")
         self.tree.heading("value", text="Value")
@@ -218,9 +339,13 @@ class App:
 
     def show_selected(self):
         self.tree.delete(*self.tree.get_children())
+        self.preview.delete("1.0", "end")
         info = self.selected()
         if not info:
             return
+        if not info["error"]:
+            e = rkt_extras(info["root"])
+            self.preview.insert("1.0", f"{e['kmNote']}\n\n{e['pdNote']}")
         if info["error"]:
             self.tree.insert("", "end", text="Error", values=(info["error"],))
             return
@@ -266,6 +391,12 @@ class App:
 
     def run(self):
         self.refresh()
+        try:
+            start_server(self.folder)
+            self.server_note = f"Extension link on port {SERVER_PORT}"
+        except OSError:  # already running (another copy open?)
+            self.server_note = f"Port {SERVER_PORT} is in use: is another RKT Helper open?"
+        self.status.config(text=f"{self.status.cget('text')}  ·  {self.server_note}")
         self.root.after(CHECK_EVERY_MS, self.check_folder)
         self.root.mainloop()
 
@@ -279,7 +410,11 @@ def main():
 
     if args.dump:
         for path in latest_files(args.folder, args.count):
-            print(as_text(parse_file(path)))
+            info = parse_file(path)
+            print(as_text(info))
+            if not info["error"]:
+                e = rkt_extras(info["root"])
+                print(f"  --- for eVisionCare (Keratometry note) ---\n{e['kmNote']}\n  --- (PD note) ---\n{e['pdNote']}")
             print()
         return
 
