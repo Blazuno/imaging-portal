@@ -1,25 +1,23 @@
 """
 RKT Helper (test version)
 
-Sits in the Windows tray and keeps an eye on the RKT export folder
-(C:/DATA/RKT/TXT). It reads the newest 5 files there (they're XML) and shows
-what's inside each one. What to pull out of the XML will be added next; for
-now it shows the whole XML tree so we can see the layout.
+A small window that keeps an eye on the RKT export folder (C:/DATA/RKT/TXT).
+It reads the newest 5 files there (they're XML) and shows what's inside each
+one. What to pull out of the XML will be added next; for now it shows the
+whole XML tree so we can see the layout. (The tray icon comes back at the end.)
 
-Tray icon:
-  - double-click (or "Show latest files"): opens the window
-  - "Refresh", "Open folder", "Quit"
-  - a Windows notification pops up when a new file arrives
+The folder is checked every few seconds; a new file shows up at the top of
+the list by itself.
 
 Run:     python rkt_helper.py
 Options: python rkt_helper.py --folder "D:/somewhere/else" --count 5
 Build:   see README.md (auto-py-to-exe, one file, window based)
+Needs:   Python 3 only (no extra packages)
 """
 
 import argparse
 import datetime as dt
 import os
-import queue
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -129,23 +127,8 @@ def as_text(info):
 
 
 # ---------------------------------------------------------------------------
-# Window (tkinter) + tray icon (pystray)
+# Window (tkinter)
 # ---------------------------------------------------------------------------
-
-def make_icon_image():
-    """A simple round 'R' icon, drawn in code so no image file is needed."""
-    from PIL import Image, ImageDraw, ImageFont
-    size = 64
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse((2, 2, size - 2, size - 2), fill=(57, 60, 127, 255))
-    try:
-        font = ImageFont.truetype("arialbd.ttf", 38)
-    except OSError:
-        font = ImageFont.load_default()
-    d.text((size / 2, size / 2), "R", fill="white", font=font, anchor="mm")
-    return img
-
 
 class App:
     def __init__(self, folder, count):
@@ -157,15 +140,11 @@ class App:
         self.count = count
         self.files = []          # parsed infos, newest first
         self.seen_newest = None  # (path, mtime) of the newest file last time we looked
-        self.jobs = queue.Queue()  # tray thread -> tk thread
-        self.icon = None
 
         self.root = tk.Tk()
         self.root.title(f"{APP_NAME} - {folder}")
         self.root.geometry("980x560")
-        self.root.protocol("WM_DELETE_WINDOW", self.hide)  # X hides to the tray
         self.build_window()
-        self.root.withdraw()  # start in the tray
 
     # ---- window -----------------------------------------------------------
     def build_window(self):
@@ -199,15 +178,6 @@ class App:
         self.tree.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
         body.add(right, weight=3)
-
-    def show(self):
-        self.refresh()
-        self.root.deiconify()
-        self.root.lift()
-        self.root.focus_force()
-
-    def hide(self):
-        self.root.withdraw()
 
     def refresh(self):
         try:
@@ -272,43 +242,16 @@ class App:
         except Exception:
             newest = None
         if newest and self.seen_newest is not None and newest != self.seen_newest:
-            if self.icon:
-                self.icon.notify(f"New file: {os.path.basename(newest[0])}", APP_NAME)
-            if self.root.state() != "withdrawn":
-                self.refresh()
+            self.refresh()  # the new file goes to the top of the list
+            self.status.config(text=f"New file: {os.path.basename(newest[0])} ({dt.datetime.now():%H:%M:%S})")
+            self.root.bell()
         if newest:
             self.seen_newest = newest
         self.root.after(CHECK_EVERY_MS, self.check_folder)
 
-    # ---- tray ---------------------------------------------------------------
-    def pump(self):
-        """Runs what the tray menu asked for, on the window's own thread."""
-        try:
-            while True:
-                self.jobs.get_nowait()()
-        except queue.Empty:
-            pass
-        self.root.after(150, self.pump)
-
-    def quit(self):
-        if self.icon:
-            self.icon.stop()
-        self.root.destroy()
-
     def run(self):
-        import pystray
-        ask = lambda fn: (lambda icon, item: self.jobs.put(fn))  # noqa: E731
-        menu = pystray.Menu(
-            pystray.MenuItem("Show latest files", ask(self.show), default=True),
-            pystray.MenuItem("Refresh", ask(self.refresh)),
-            pystray.MenuItem("Open folder", ask(self.open_folder)),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit", ask(self.quit)),
-        )
-        self.icon = pystray.Icon("rkt_helper", make_icon_image(), APP_NAME, menu)
-        self.icon.run_detached()  # tray on its own thread; tkinter keeps the main thread
-        self.root.after(150, self.pump)
-        self.root.after(500, self.check_folder)
+        self.refresh()
+        self.root.after(CHECK_EVERY_MS, self.check_folder)
         self.root.mainloop()
 
 
@@ -316,7 +259,7 @@ def main():
     p = argparse.ArgumentParser(description=APP_NAME)
     p.add_argument("--folder", default=DEFAULT_FOLDER, help=f"folder to read (default {DEFAULT_FOLDER})")
     p.add_argument("--count", type=int, default=DEFAULT_COUNT, help="how many of the newest files to read")
-    p.add_argument("--dump", action="store_true", help="print the newest files as text and exit (no tray)")
+    p.add_argument("--dump", action="store_true", help="print the newest files as text and exit (no window)")
     args = p.parse_args()
 
     if args.dump:
