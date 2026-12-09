@@ -318,7 +318,8 @@ function elsewhereOf(p) {
 function sentFor(user) {
   const kinds = hasRole(user, 'doctor') ? FLOW
     : FLOW.filter((f) => hasRole(user, KINDS[f].staff) || (f === 'optical' && hasRole(user, 'tech'))); // co-op views optical too
-  return Object.fromEntries(kinds.map((k) => [k, doneLog.filter((d) => d.kind === k)]));
+  // (`removed` is the server's own copy for Undo; pages don't need it.)
+  return Object.fromEntries(kinds.map((k) => [k, doneLog.filter((d) => d.kind === k).map(({ removed, ...d }) => d)]));
 }
 
 function snapshotFor(user) {
@@ -1371,6 +1372,33 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, id: patient.id, name, doctor: doctor ? doctor.displayName : null });
   }
 
+  // POST /api/sent/undo { kind, id, at }  -> undo a "Complete": the ticket part goes back
+  // to its queue, in its old place, and leaves "Sent today".
+  if (parts[1] === 'sent' && parts[2] === 'undo' && parts.length === 3 && req.method === 'POST') {
+    const body = await readJson(req);
+    const i = doneLog.findIndex((d) => d.kind === body.kind && d.id === body.id && d.at === body.at);
+    if (i < 0) return sendJson(res, 404, { error: 'That ticket isn\'t in "Sent today" any more.' });
+    const d = doneLog[i];
+    if (!canWork(user, d.kind)) return sendJson(res, 403, { error: 'Not allowed.' });
+    if (!d.ticket) return sendJson(res, 400, { error: 'This one was finished before Undo existed, so it can\'t be brought back.' });
+    const { field, audit: what } = KINDS[d.kind];
+    const p = patients.get(d.id) || d.removed; // d.removed: they left the list when it was completed
+    if (!p) return sendJson(res, 400, { error: `${d.name} is no longer on today's list, so the ticket can't be brought back.` });
+    if (p[field]) return sendJson(res, 409, { error: `${p.name} already has a new ${STEP_LABEL[d.kind].toLowerCase()} request in the queue.` });
+    patients.set(p.id, p);
+    const { next, afterImaging, ...step } = d.ticket;
+    delete step.ackBy; delete step.ackName;
+    p[field] = { ...step, status: 'queued', updatedAt: Date.now() }; // same place and wait time as before
+    if (d.kind === 'order') {
+      if (afterImaging && !p.after) p.after = afterImaging;
+      p.hold = null; // back in imaging, not back with the doctor
+    }
+    doneLog.splice(i, 1);
+    audit.log(`${what}.reopened`, { user: user.username, ip: clientIp(req), patient: p.id });
+    broadcast();
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (parts[1] !== 'patients') return sendJson(res, 404, { error: 'Not found.' });
 
   const patient = patients.get(parts[2]);
@@ -1465,7 +1493,11 @@ async function handleApi(req, res, pathname) {
     // Next step of the ticket (imaging -> optician -> checkout) joins its queue.
     normalizeFlow(patient);
     // If EVisionCare no longer lists them (or it was an optical-only new patient), they can go now.
-    if (removable(patient)) patients.delete(patient.id);
+    // A copy is kept with the "sent today" entry so Undo can bring them back.
+    if (removable(patient)) {
+      doneLog[0].removed = JSON.parse(JSON.stringify(patient));
+      patients.delete(patient.id);
+    }
     broadcast();
     return sendJson(res, 200, { ok: true });
   }

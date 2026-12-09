@@ -640,6 +640,10 @@
     try { await api('DELETE', `/api/patients/${p.id}/${KIND[field].path}`); } catch (err) { alert(err.message); }
   }
 
+  /** Undo a Complete: the doctor, or the staff who work that queue (not view-only, e.g. co-op on optical). */
+  const STAFF = { order: 'tech', optical: 'optician', checkout: 'checkout' };
+  const canUndo = (field) => !!currentUser && ['doctor', STAFF[field]].some((r) => (currentUser.roles || []).includes(r));
+
   async function completePatient(p, field = 'order') {
     const step = p[field];
     const question = step.next
@@ -728,15 +732,20 @@
   }
 
   function imagingBody(p, machine) {
-    const tests = el('ul', { class: 'patient-tests' });
+    // Each test on its own boxed, numbered line ("1/3", "2/3"...) so a long ticket's later tests aren't missed.
+    const tests = el('ul', { class: 'patient-tests imaging-tests' });
     const sections = [...p.order.sections].sort((a, b) => (b.id === machine) - (a.id === machine));
+    const total = sections.reduce((n, sec) => n + sec.tests.length, 0);
+    let n = 0;
     for (const sec of sections) {
       const other = machine !== 'all' && sec.id !== machine ? 'other-machine' : '';
       for (const t of sec.tests) {
-        tests.append(el('li', { class: other },
+        n += 1;
+        tests.append(el('li', { class: `test-line ${other}` },
+          total > 1 ? el('span', { class: 'test-num', textContent: `${n}/${total}` }) : null,
           el('span', { class: 'tag', textContent: sectionById[sec.id].title }),
-          ` ${testLabel(sec.id, t)}`,
-          t.time ? el('span', { class: 'time-tag', textContent: ` @ ${formatTime(t.time)}` }) : null));
+          el('span', { class: 'test-name', textContent: testLabel(sec.id, t) }),
+          t.time ? el('span', { class: 'time-tag', textContent: `@ ${formatTime(t.time)}` }) : null));
       }
       if (sec.trialLens) {
         tests.append(el('li', { class: `trial ${other}` },
@@ -998,6 +1007,15 @@
           open.addEventListener('click', () => showClosedTicket(d, field));
           li.append(open);
         }
+        if (d.ticket && canUndo(field)) {
+          const undo = el('button', { type: 'button', class: 'sent-undo secondary', textContent: 'Undo', title: `Bring ${d.name} back to the ${KIND[field].name.toLowerCase()} queue` });
+          undo.addEventListener('click', async () => {
+            if (!confirm(`Bring ${d.name} back to the ${KIND[field].name.toLowerCase()} queue?`)) return;
+            undo.disabled = true;
+            try { await api('POST', '/api/sent/undo', { kind: field, id: d.id, at: d.at }); } catch (err) { alert(err.message); undo.disabled = false; }
+          });
+          li.append(undo);
+        }
         return li;
       }));
       if (sentToggle.checked && !all.length) sentList.append(el('li', { class: 'sent-none', textContent: 'No one yet today.' }));
@@ -1147,7 +1165,10 @@
           card.classList.add('compact');
           const list = card.querySelector('.patient-tests');
           if (list && list.children.length) {
-            const text = [...list.children].map((li) => li.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+            // Each part of a line with a space between (imaging lines are separate pieces); no "1/3" numbering here.
+            const lineText = (li) => [...li.childNodes].filter((x) => !(x.classList && x.classList.contains('test-num')))
+              .map((x) => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+            const text = [...list.children].map(lineText).filter(Boolean).join(' · ');
             list.replaceChildren(el('li', { class: 'summary', textContent: text, title: text }));
           }
           const note = card.querySelector('.elsewhere-note');

@@ -101,6 +101,7 @@ input:disabled, select:disabled { opacity: 0.45; }
 .sent-none { color: var(--mec-sky); font-style: italic; font-size: 0.85rem; }
 /* Reopen a finished ticket (read-only) */
 .sent-item .sent-open { align-self: center; padding: 0.1rem 0.5rem; font-size: 0.75rem; border-radius: 5px; }
+.sent-item .sent-undo { align-self: center; padding: 0.1rem 0.5rem; font-size: 0.75rem; border-radius: 5px; }
 .closed-ticket { width: min(520px, 94vw); }
 .closed-ticket .closed-status { color: var(--muted); font-size: 0.85rem; margin: -0.5rem 0 0.75rem; }
 .closed-ticket .closed-card { width: auto; max-width: none; margin-bottom: 1rem; cursor: default; }
@@ -1008,3 +1009,15 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 .more-recall-head { display: flex; align-items: center; justify-content: space-between; }
 .more-recall-title { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .add-recall { align-self: flex-start; }
+
+/* Imaging tickets: each test on its own boxed, numbered line, so the later ones aren't missed */
+.patient-tests.imaging-tests { display: flex; flex-direction: column; gap: 0.3rem; }
+.imaging-tests li.test-line {
+  display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.5rem;
+  background: var(--queued-soft); border-left: 4px solid var(--accent); border-radius: 6px;
+}
+.imaging-tests .test-num { flex: none; font-size: 0.72rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 1.9rem; }
+.imaging-tests .test-name { font-weight: 700; }
+.imaging-tests .time-tag { margin-left: auto; white-space: nowrap; }
+.imaging-tests li.trial, .imaging-tests li.note { padding: 0 0.5rem; }
+.patient-tests .other-machine.test-line { background: transparent; border-left-color: var(--border); }
