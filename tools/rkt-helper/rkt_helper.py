@@ -16,6 +16,7 @@ Needs:   Python 3 only (no extra packages)
 """
 
 import argparse
+import codecs
 import datetime as dt
 import os
 import re
@@ -47,12 +48,22 @@ _DECL_ENCODING = re.compile(rb'^\s*<\?xml[^>]*encoding\s*=\s*["\']([A-Za-z0-9._-
 
 def read_xml_text(path):
     """
-    The file as text. Uses the encoding named in the XML declaration (RKT
-    machines may write e.g. Shift_JIS, which Python's XML parser can't read by
-    itself), else UTF-8 (with or without BOM), else Windows-1252.
+    The file as text. UTF-16 and UTF-8 are recognised from the start of the
+    file (the Nidek ARK-1 writes UTF-16). Otherwise uses the encoding named in
+    the XML declaration (e.g. Shift_JIS, which Python's XML parser can't read
+    by itself), else UTF-8, else Windows-1252.
     """
     with open(path, "rb") as f:
         raw = f.read()
+    # UTF-16 (what the Nidek ARK-1 writes) or UTF-8 with a byte-order mark.
+    for bom, enc in ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16")):
+        if raw.startswith(bom):
+            return raw.decode(enc)
+    # UTF-16 without a byte-order mark: every other byte of "<?xml" is zero.
+    if raw[:2] == b"<\x00":
+        return raw.decode("utf-16-le")
+    if raw[:2] == b"\x00<":
+        return raw.decode("utf-16-be")
     m = _DECL_ENCODING.match(raw)
     tried = [m.group(1).decode("ascii")] if m else []
     tried += ["utf-8-sig", "cp1252"]
@@ -98,13 +109,17 @@ def local(tag):
 def flatten(root):
     """
     Every element with text or attributes, as (path, value) pairs, e.g.
-    ('Data/R/Sphere', '-1.25') or ('Data/R/Sphere@unit', 'D').
+    ('Data/R/AR/ARList[2]/Sphere', '+1.25') or ('Data/R/Sphere@unit', 'D').
     """
     out = []
 
     def walk(el, path):
-        here = f"{path}/{local(el.tag)}" if path else local(el.tag)
-        for k, v in el.attrib.items():
+        name = local(el.tag)
+        attrs = dict(el.attrib)
+        if "No" in attrs:  # repeated readings: ARList No="2" -> ARList[2]
+            name += f"[{attrs.pop('No').strip()}]"
+        here = f"{path}/{name}" if path else name
+        for k, v in attrs.items():
             out.append((f"{here}@{local(k)}", v))
         text = (el.text or "").strip()
         if text:

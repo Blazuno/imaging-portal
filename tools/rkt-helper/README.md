@@ -7,7 +7,7 @@ A small Windows window that reads the newest files from the RKT export folder, `
   - **Refresh** and **Open folder** do what they say.
   - Closing the window quits.
 - **New files:** the folder is checked every 3 seconds. A new file goes to the top of the list by itself, with a beep and "New file: …" at the top.
-- **Text encodings:** the encoding named in the XML is used, e.g. Shift_JIS from Japanese-made machines. Without one, it tries UTF-8, then Windows-1252. A file that isn't valid XML is marked "(!)" with the reason.
+- **Text encodings:** UTF-16 (what the Nidek ARK-1 writes) and UTF-8 are recognised from the start of the file. Otherwise the encoding named in the XML is used, e.g. Shift_JIS; without one, it tries UTF-8, then Windows-1252. A file that isn't valid XML is marked "(!)" with the reason.
 
 What to pull out of the XML comes next; for now it shows everything.
 
