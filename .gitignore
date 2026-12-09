@@ -2,3 +2,4 @@ node_modules/
 .DS_Store
 # Accounts and password hashes - never commit
 data/
+__pycache__/

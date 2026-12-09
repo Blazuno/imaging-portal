@@ -70,6 +70,18 @@ How names are handled:
 
   **Check again** re-asks the portal and shows the card again.
 
+## RKT extras on the exam screen (0.9.14+)
+
+eVisionCare's own XML import from the Nidek ARK-1 already fills in the **medians** (Auto 1 sphere / cylinder / axis, Keratometry K1 / K2 @ axis) and the **PD**. It leaves out the individual runs and the pupil sizes. With the **RKT Helper** running on the same computer (see `tools/rkt-helper`), the extension adds them:
+
+- **Finding the right file:** after the import, the extension compares the boxes eVisionCare filled in with the helper's 5 newest RKT files. It picks the newest file whose values match every filled box: K values as power or radius, the K axis, the Auto 1 values, and the PD. At least 3 boxes must match. If nothing matches, no card appears.
+- **The card** (bottom right) shows what will be added, with a tick box for each part:
+  - **Note next to Keratometry:** every AR run (sphere, cylinder, axis, confidence index) and every KM run (K1 and K2 power@axis, radius), one line per test and eye. The medians aren't repeated.
+  - **Note next to Pupillary Distance:** `Pupil size: OD … mm, OS … mm`.
+  - Trial lens, contact lens and AR peripheral values are left out.
+- **Fill in** adds the ticked parts on new lines after whatever is already in the note; nothing already there is changed. **Dismiss** hides the card. Either way, that file isn't offered again until the page is refreshed, and a file already in the note isn't offered again.
+- Nothing is saved until the exam is saved in eVisionCare as usual.
+
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 

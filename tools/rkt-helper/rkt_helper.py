@@ -453,7 +453,14 @@ def main():
     p.add_argument("--folder", default=DEFAULT_FOLDER, help=f"folder to read (default {DEFAULT_FOLDER})")
     p.add_argument("--count", type=int, default=DEFAULT_COUNT, help="how many of the newest files to read")
     p.add_argument("--dump", action="store_true", help="print the newest files as text and exit (no window)")
+    p.add_argument("--serve", action="store_true", help="only the link for the extension, no window (for testing)")
     args = p.parse_args()
+
+    if args.serve:
+        start_server(args.folder)
+        print(f"Serving {args.folder} on http://127.0.0.1:{SERVER_PORT}/rkt/recent (Ctrl+C to stop)")
+        threading.Event().wait()
+        return
 
     if args.dump:
         for path in latest_files(args.folder, args.count):

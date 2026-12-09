@@ -11,7 +11,7 @@ A small Windows window that reads the newest files from the RKT export folder, `
 
 ## What eVisionCare's own import leaves out
 
-eVisionCare's built-in XML import misses part of what the RKT records. For the selected file, the helper shows what the extension will add, in the box above the XML tree:
+eVisionCare's built-in XML import fills in the medians (AR and K) and the PD, but misses the rest of what the RKT records. For the selected file, the helper shows what the extension will add, in the box above the XML tree:
 
 - **Note next to Keratometry:** every individual run, one line per test and eye:
   ```
@@ -39,6 +39,7 @@ Options:
 - `--folder "D:/other/folder"`: read another folder, e.g. a copy of some files.
 - `--count 10`: read more files.
 - `--dump`: print the newest files as text in the console and exit, without the window.
+- `--serve`: only answer the extension (no window), until Ctrl+C. Handy for testing.
 
 ## Make the .exe (auto-py-to-exe)
 

@@ -1,0 +1,65 @@
+<!--
+  Test fixture: the parts of eVisionCare's exam (Pretest) screen the RKT feature uses,
+  copied from a saved page: Keratometry (K1 / K2 @ axis, Auto 1, "Note here" box) and
+  Pupillary Distance (Distance / Near, OD OS OU, "Note here" box).
+  window.importXml(values) fills the boxes like eVisionCare's XML import would.
+-->
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>eVisionCare Exam (test)</title></head>
+<body>
+  <app-keratometry><div class="card-block card enabledComp"><div class="roww">
+    <div class="pull-left padding-right-zero"><div class="card-title text-primary"> Keratometry </div>
+      <div class="form-group"><label for="formFields_1" id="formFields">OD/</label>
+        <app-k1-input><span class="main-div"><input type="text" id="k-od-1" size="5"></span></app-k1-input><b>/</b>
+        <app-k2-input><span class="main-div"><input type="text" id="k-od-2" size="5"></span></app-k2-input><b>@</b>
+        <app-axis-input><span class="main-div"><input type="text" id="k-od-x" size="5"></span></app-axis-input></div>
+      <div class="form-group"><label for="formFields_1" id="formFields">OS/</label>
+        <app-k1-input><span class="main-div"><input type="text" id="k-os-1" size="5"></span></app-k1-input><b>/</b>
+        <app-k2-input><span class="main-div"><input type="text" id="k-os-2" size="5"></span></app-k2-input><b>@</b>
+        <app-axis-input><span class="main-div"><input type="text" id="k-os-x" size="5"></span></app-axis-input></div>
+    </div>
+    <div class="pull-right textarea-div padding-left-zero"><textarea rows="2" cols="20" placeholder="Note here" class="keratometry-text pull-left"></textarea></div>
+  </div>
+  <div class="auto-grp"><div class="row"><div class="col-xl-6"><div class="div-auto1"><label class="text-primary">Auto 1 </label>
+    <div class="row"><div class="col-md-12"><section class="form-block">
+      <div class="form-group"><label for="formFields_1" id="formFields">OD</label>
+        <app-sphere-input><span class="main-div"><input type="text" id="a-od-s" size="5"></span></app-sphere-input>
+        <app-cylinder-input><span class="main-div"><input type="text" id="a-od-c" size="5"></span></app-cylinder-input>
+        <app-axis-input><span class="main-div"><input type="text" id="a-od-x" size="5"></span></app-axis-input></div>
+      <div class="form-group"><label for="formFields_1" id="formFields">OS</label>
+        <app-sphere-input><span class="main-div"><input type="text" id="a-os-s" size="5"></span></app-sphere-input>
+        <app-cylinder-input><span class="main-div"><input type="text" id="a-os-c" size="5"></span></app-cylinder-input>
+        <app-axis-input><span class="main-div"><input type="text" id="a-os-x" size="5"></span></app-axis-input></div>
+    </section></div></div></div></div>
+    <div class="col-xl-6"><label class="text-primary"> Auto 2 </label><button class="btn btn-primary btn-sm btnexam">Import Auto 1</button>
+      <div class="row top-auto-row"><div class="col-md-12"><section class="form-block">
+        <div class="form-group"><label for="formFields_1" id="formFields">OD</label>
+          <app-sphere-input><span class="main-div"><input type="text" size="5"></span></app-sphere-input>
+          <app-cylinder-input><span class="main-div"><input type="text" size="5"></span></app-cylinder-input>
+          <app-axis-input><span class="main-div"><input type="text" size="5"></span></app-axis-input></div>
+      </section></div></div></div>
+  </div></div></div></app-keratometry>
+
+  <app-pupillary-distance><div class="card-block card enabledComp"><div class="row">
+    <div class="col-md-5 padding-right-zero"><div class="card-title text-primary"> Pupillary Distance </div>
+      <div class="form-group"><label class="distancePupillaryGroup"><b>Distance</b></label>
+        <app-distance-near-od-os-input><span class="main-div"><input type="text" id="pd-d-od" size="5"></span></app-distance-near-od-os-input>
+        <app-distance-near-od-os-input><span class="main-div"><input type="text" id="pd-d-os" size="5"></span></app-distance-near-od-os-input>
+        <app-distance-near-ou-input><span class="main-div"><input type="text" id="pd-d-ou" size="5"></span></app-distance-near-ou-input></div>
+      <div class="form-group"><label class="distancePupillaryGroup"><b>Near</b></label>
+        <app-distance-near-od-os-input><span class="main-div"><input type="text" id="pd-n-od" size="5"></span></app-distance-near-od-os-input>
+        <app-distance-near-od-os-input><span class="main-div"><input type="text" id="pd-n-os" size="5"></span></app-distance-near-od-os-input>
+        <app-distance-near-ou-input><span class="main-div"><input type="text" id="pd-n-ou" size="5"></span></app-distance-near-ou-input></div>
+    </div>
+    <div class="col-md-7 padding-left-zero"><textarea rows="2" placeholder="Note here" class="pupillary-text pull-left"></textarea></div>
+  </div></div></app-pupillary-distance>
+
+  <script>
+    // Fill the boxes like eVisionCare's XML import (ids above -> values).
+    window.importXml = function (values) {
+      for (const [id, v] of Object.entries(values)) document.getElementById(id).value = v;
+    };
+  </script>
+</body>
+</html>

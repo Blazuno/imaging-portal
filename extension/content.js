@@ -534,6 +534,136 @@
   }
   setInterval(watchDoctorCheckout, 1200);
 
+  // ---- RKT (Nidek ARK-1) extras. eVisionCare's own XML import fills the Keratometry,
+  // Auto 1 and PD boxes but leaves out the individual AR / KM runs and the pupil sizes.
+  // The RKT Helper app (on this computer) serves the 5 newest RKT files; the file whose
+  // values match what eVisionCare shows is the one that was imported. A card then offers
+  // to add the runs to the note next to Keratometry, and the pupil sizes to the note next to PD.
+  const RKT_CHECK_MS = 2500;
+  const rktOffered = new Set(); // file names filled in or dismissed on this page
+  let rktCard = null; let rktBusy = false; let rktLastAt = 0; let rktLast = null; // rktLast: for the popup's check
+  /** '+1.25' -> 1.25, '020' -> 20, 'Pl' -> 0, '' -> null */
+  function num(v) {
+    const t = String(v || '').trim();
+    if (!t) return null;
+    if (/^pl(ano)?$/i.test(t)) return 0;
+    const m = t.replace(',', '.').match(/[-+]?\d*\.?\d+/);
+    return m ? parseFloat(m[0]) : null;
+  }
+  const inputIn = (root, sel) => { const x = root && root.querySelector(`${sel} input`); return x ? x.value : ''; };
+  /** The values on the exam screen that eVisionCare's import fills in (only those with something in them). */
+  function examValues() {
+    const kera = document.querySelector('app-keratometry');
+    const pd = document.querySelector('app-pupillary-distance');
+    if (!kera || !kera.getClientRects().length) return null;
+    const rowFor = (root, re) => [...root.querySelectorAll('.form-group')].find((g) => re.test(clean(g.querySelector('label')?.textContent)));
+    const v = { OD: {}, OS: {}, pd: [] };
+    for (const eye of ['OD', 'OS']) {
+      const k = rowFor(kera.querySelector('.pull-left') || kera, new RegExp(`^${eye}\\s*/?$`));
+      if (k) Object.assign(v[eye], { k1: num(inputIn(k, 'app-k1-input')), k2: num(inputIn(k, 'app-k2-input')), kAxis: num(inputIn(k, 'app-axis-input')) });
+      const a = rowFor(kera.querySelector('.div-auto1') || document.createElement('div'), new RegExp(`^${eye}$`));
+      if (a) Object.assign(v[eye], { sph: num(inputIn(a, 'app-sphere-input')), cyl: num(inputIn(a, 'app-cylinder-input')), axis: num(inputIn(a, 'app-axis-input')) });
+    }
+    if (pd) v.pd = [...pd.querySelectorAll('input')].map((x) => num(x.value)).filter((x) => x != null);
+    return v;
+  }
+  /** How well one RKT file matches the screen: { hits, misses } (each filled box is one check). */
+  function rktScore(v, m) {
+    let hits = 0; let misses = 0;
+    const same = (a, b) => a != null && b != null && Math.abs(a - b) < 0.011;
+    const check = (val, options) => { if (val == null) return; if (options.some((o) => same(val, o))) hits++; else misses++; };
+    for (const eye of ['OD', 'OS']) {
+      const s = v[eye]; const f = m[eye] || {};
+      check(s.sph, [f.arSphere]); check(s.cyl, [f.arCylinder]); check(s.axis, [f.arAxis]);
+      // K boxes may hold the power or the radius; the one axis box either K's axis.
+      check(s.k1, [f.k1Power, f.k1Radius, f.k2Power, f.k2Radius]); check(s.k2, [f.k2Power, f.k2Radius, f.k1Power, f.k1Radius]);
+      check(s.kAxis, [f.k1Axis, f.k2Axis]);
+    }
+    for (const x of v.pd) check(x, [m.farPD, m.nearPD]);
+    return { hits, misses };
+  }
+  /** The newest file that agrees with every filled box (at least 3 of them), or null. */
+  function rktPick(v, files) {
+    for (const f of files) { // newest first
+      const { hits, misses } = rktScore(v, f.match || {});
+      if (hits >= 3 && !misses) return f;
+    }
+    return null;
+  }
+  function setBox(box, text) {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
+    box.dispatchEvent(new Event('input', { bubbles: true })); // eVisionCare (Angular) picks it up
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  /** Adds text to a note box on its own line(s); not again if it's already there. */
+  function addToBox(box, text) {
+    if (!box || !text) return false;
+    const before = (box.value || '').trim();
+    if (before.includes(text.split('\n')[0])) return false;
+    setBox(box, before ? `${before}\n${text}` : text);
+    return true;
+  }
+  function showRktCard(f) {
+    if (rktCard) rktCard.remove();
+    const card = document.createElement('div');
+    card.dataset.mecRkt = f.file;
+    card.style.cssText = `position:fixed;z-index:2147483647;right:16px;bottom:16px;width:460px;padding:10px 12px;border-radius:10px;
+      font:13px system-ui,sans-serif;color:#22244a;background:#fff;border:1px solid #d9dbe3;border-top:4px solid #3387c5;box-shadow:0 8px 28px rgba(0,0,0,.3)`;
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:6px';
+    h.textContent = `RKT runs not imported by eVisionCare (${f.date || ''} ${f.time || ''})`.replace(/\s+\)/, ')');
+    const part = (label, text) => {
+      const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:6px;align-items:flex-start;margin:4px 0;cursor:pointer';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!text; c.disabled = !text; c.style.marginTop = '3px';
+      const body = document.createElement('div');
+      const t = document.createElement('div'); t.style.fontWeight = '600'; t.textContent = label;
+      const pre = document.createElement('div'); pre.style.cssText = 'white-space:pre-wrap;font:11px ui-monospace,Consolas,monospace;background:#f2f4f8;border-radius:6px;padding:4px 6px;margin-top:2px';
+      pre.textContent = text || '(nothing in this file)';
+      body.append(t, pre); l.append(c, body); return { l, c };
+    };
+    const km = part('Add to the note next to Keratometry', f.kmNote);
+    const pd = part('Add to the note next to Pupillary Distance', f.pdNote);
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:8px';
+    const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #3387c5;${primary ? 'background:#3387c5;color:#fff' : 'background:#fff;color:#3387c5'}`; return b; };
+    const no = mk('Dismiss', false); const yes = mk('Fill in', true);
+    const close = () => { rktOffered.add(f.file); card.remove(); if (rktCard === card) rktCard = null; };
+    no.addEventListener('click', close);
+    yes.addEventListener('click', () => {
+      const done = [];
+      if (km.c.checked && addToBox(document.querySelector('app-keratometry textarea.keratometry-text'), f.kmNote)) done.push('Keratometry note');
+      if (pd.c.checked && addToBox(document.querySelector('app-pupillary-distance textarea.pupillary-text'), f.pdNote)) done.push('PD note');
+      close();
+      toast(done.length ? `RKT runs added: ${done.join(', ')}. Check them before saving.` : 'Nothing added (already there, or the note boxes weren\'t found).', !!done.length);
+    });
+    row.append(no, yes);
+    card.append(h, km.l, pd.l, row);
+    document.body.appendChild(card);
+    rktCard = card;
+  }
+  function watchRkt() {
+    if (!alive() || rktBusy) return;
+    const v = examValues();
+    const filled = v && ['OD', 'OS'].some((e) => Object.values(v[e]).some((x) => x != null));
+    if (!filled) { if (rktCard) { rktCard.remove(); rktCard = null; } rktLast = v ? { exam: true, filled: false } : null; return; }
+    if (Date.now() - rktLastAt < RKT_CHECK_MS) return;
+    rktLastAt = Date.now(); rktBusy = true;
+    chrome.runtime.sendMessage({ type: 'rkt-recent' }, (r) => {
+      void chrome.runtime.lastError;
+      rktBusy = false;
+      if (!r || !r.ok) { rktLast = { exam: true, filled: true, helper: false, error: r && r.error }; return; }
+      const now = examValues();
+      const f = now && rktPick(now, r.data || []);
+      rktLast = { exam: true, filled: true, helper: true, files: (r.data || []).length, match: f ? f.file : null };
+      if (!f || rktOffered.has(f.file)) { if (rktCard && (!f || rktCard.dataset.mecRkt !== f.file)) { rktCard.remove(); rktCard = null; } return; }
+      if (rktCard && rktCard.isConnected && rktCard.dataset.mecRkt === f.file) return;
+      // Already in the note (e.g. filled in before a page reload): don't offer again.
+      const box = document.querySelector('app-keratometry textarea.keratometry-text');
+      if (box && f.kmNote && box.value.includes(f.kmNote.split('\n')[0])) { rktOffered.add(f.file); return; }
+      showRktCard(f);
+    });
+  }
+  setInterval(watchRkt, 1000);
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!alive()) return false;
     if (msg && msg.type === 'get-selected') {
@@ -544,6 +674,13 @@
     }
     if (msg && msg.type === 'tidy-name') { reply({ name: fullName(String(msg.text || '')) }); return false; }
     if (msg && msg.type === 'toast') { toast(msg.text, msg.ok !== false); return false; }
+    if (msg && msg.type === 'rkt-check') {
+      if (msg.retry) { rktOffered.clear(); rktLastAt = 0; }
+      if (rktLast && rktLast.exam) { reply(rktLast); return false; }
+      if (window !== window.top) return false;
+      setTimeout(() => reply({ exam: false }), 200);
+      return true;
+    }
     if (msg && msg.type === 'checkout-name') { const c = doctorCheckout(); reply({ name: c ? c.name : '' }); return false; }
     // Popup's "Checkout Notes" check: is the Ready For Checkout window open here, and what did the portal say?
     if (msg && msg.type === 'checkout-check') {

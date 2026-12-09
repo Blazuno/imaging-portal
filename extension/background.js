@@ -166,7 +166,19 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   });
 });
 
+const RKT_HELPER_PORT = 47321; // RKT Helper (tools/rkt-helper) listens here, this computer only
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  // RKT Helper (a small app on this computer): the newest RKT files, for the exam screen.
+  if (msg && msg.type === 'rkt-recent') {
+    (async () => {
+      try {
+        const res = await fetch(`http://127.0.0.1:${RKT_HELPER_PORT}/rkt/recent`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+        const body = await res.json();
+        reply(body.ok ? { ok: true, data: body.data } : { ok: false, error: body.error || 'no files' });
+      } catch (e) { reply({ ok: false, error: 'RKT Helper isn\'t running on this computer' }); }
+    })();
+    return true;
+  }
   if (msg && msg.type === 'checkout-notes' && msg.name) {
     (async () => {
       const { portalUrl, token } = await settings();
