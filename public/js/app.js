@@ -453,13 +453,7 @@
     const whenRow = el('div', { class: 'pill-row small followup-when-pills' }, ...ordered.map((w) => el('label', { class: `pill${w.button ? ' none-pill' : ''}` },
       el('input', { type: 'radio', name: `checkout:${item.id}:when`, value: w.id, disabled: true }),
       el('span', { textContent: w.label }))));
-    whenRow.addEventListener('click', (e) => {
-      const radio = e.target.closest('label')?.querySelector('input');
-      if (!radio || radio.disabled) return;
-      if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; }
-      whenRow.querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
-      updateFollowupOther();
-    });
+    clearableRadios(whenRow);
     whenRow.addEventListener('change', updateFollowupOther);
     const group = (title, key, opts, placeholder) => el('div', { class: 'followup-group' },
       el('span', { class: 'followup-title', textContent: title }),
@@ -473,8 +467,70 @@
       el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }),
         el('div', { class: 'followup-when' }, whenRow, whenOther)),
       group('Reason', 'reasons', F.reasons, 'Describe the reason'),
+      el('div', { class: 'more-recalls' }),
+      moreRecallButton(),
       group('Paperwork', 'paperwork', F.paperwork, 'Describe the paperwork'));
   }
+
+  function moreRecallButton() {
+    const b = el('button', { type: 'button', class: 'link-button add-pick add-recall', disabled: true, textContent: '+ Add another recall' });
+    b.addEventListener('click', () => { const block = addMoreRecall(); if (block) block.querySelector('input').focus(); });
+    return b;
+  }
+
+  /** Clicking the chosen "When" button again clears it (radio buttons can't do that themselves). */
+  function clearableRadios(row) {
+    row.addEventListener('click', (e) => {
+      const radio = e.target.closest('label')?.querySelector('input');
+      if (!radio || radio.disabled) return;
+      if (radio.dataset.was === 'on') { e.preventDefault(); radio.checked = false; }
+      row.querySelectorAll('input').forEach((r) => { r.dataset.was = r === radio && radio.checked ? 'on' : ''; });
+      updateFollowupOther();
+    });
+  }
+
+  /**
+   * One more recall (when + reason) under the follow-up, like "+ Add another
+   * product". `saved`: { when, reasons, other } to fill it with. Paperwork stays once.
+   */
+  let moreSeq = 0;
+  function addMoreRecall(saved) {
+    const wrap = $('checkout-form').querySelector('.more-recalls');
+    if (wrap.children.length >= F.moreMax) return null;
+    const name = `checkout:followup:more${++moreSeq}`;
+    const otherBox = (key, placeholder) => el('input', {
+      type: 'text', class: 'followup-other more-other', dataset: { key }, maxLength: F.otherMax, placeholder, hidden: true, disabled: true,
+    });
+    const pill = (type, group, o) => el('label', { class: 'pill' },
+      el('input', { type, name: `${name}:${group}`, value: o.id }), el('span', { textContent: o.label }));
+    const whenRow = el('div', { class: 'pill-row small' }, ...F.when.filter((w) => !w.button).map((w) => pill('radio', 'when', w)));
+    clearableRadios(whenRow);
+    const reasonRow = el('div', { class: 'pill-row small' }, ...F.reasons.map((o) => pill('checkbox', 'reasons', o)));
+    const remove = el('button', { type: 'button', class: 'remove-pick', textContent: '×', title: 'Remove this recall' });
+    const block = el('div', { class: 'more-recall' },
+      el('div', { class: 'more-recall-head' }, el('span', { class: 'more-recall-title' }), remove),
+      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'When' }),
+        el('div', { class: 'followup-when' }, whenRow, otherBox('when', 'Describe when'))),
+      el('div', { class: 'followup-group' }, el('span', { class: 'followup-title', textContent: 'Reason' }),
+        reasonRow, otherBox('reasons', 'Describe the reason')));
+    remove.addEventListener('click', () => { block.remove(); updateFollowupOther(); updateTicketSummary(); });
+    block.addEventListener('change', updateFollowupOther);
+    if (saved) {
+      block.querySelectorAll('input[type="radio"]').forEach((r) => { r.checked = r.value === saved.when; r.dataset.was = r.checked ? 'on' : ''; });
+      block.querySelectorAll('input[type="checkbox"]').forEach((b) => { b.checked = (saved.reasons || []).includes(b.value); });
+      block.querySelectorAll('.more-other').forEach((b) => { b.value = (saved.other || {})[b.dataset.key] || ''; });
+    }
+    wrap.append(block);
+    updateFollowupOther();
+    return block;
+  }
+
+  /** The extra recalls as sent to the server. */
+  const readMoreRecalls = (form) => [...form.querySelectorAll('.more-recall')].map((b) => ({
+    when: b.querySelector('input[type="radio"]:checked')?.value || '',
+    reasons: [...b.querySelectorAll('input[type="checkbox"]:checked')].map((x) => x.value),
+    other: Object.fromEntries([...b.querySelectorAll('.more-other')].map((x) => [x.dataset.key, x.value])),
+  }));
 
   /** The chosen "When" button's value ('' if none). */
   const getWhen = (form, id) => form.querySelector(`input[name="checkout:${id}:when"]:checked`)?.value || '';
@@ -502,6 +558,21 @@
       box.disabled = !on || !isOther;
       box.required = on && isOther;
     }
+    // More recalls: not with "None (no follow-up)".
+    const more = form.querySelector('.more-recalls');
+    const blocks = [...more.querySelectorAll('.more-recall')];
+    more.hidden = none;
+    form.querySelector('.add-recall').disabled = !on || none || blocks.length >= F.moreMax;
+    blocks.forEach((b, i) => {
+      b.querySelector('.more-recall-title').textContent = `Recall ${i + 2}`;
+      b.querySelectorAll('input[type="radio"], input[type="checkbox"], .remove-pick').forEach((x) => { x.disabled = !on || none; });
+      for (const box of b.querySelectorAll('.more-other')) {
+        const isOther = !!b.querySelector(`input[type="${box.dataset.key === 'when' ? 'radio' : 'checkbox'}"][value="other"]:checked`);
+        box.hidden = !isOther;
+        box.disabled = !on || none || !isOther;
+        box.required = on && !none && isOther;
+      }
+    });
   }
 
   const followupBoxes = (item, key) => [...$('checkout-form').querySelectorAll(`input[name="checkout:${item.id}:${key}"]`)];
@@ -609,6 +680,7 @@
           reasons: followupBoxes(item, 'reasons').filter((b) => b.checked).map((b) => b.value),
           paperwork: followupBoxes(item, 'paperwork').filter((b) => b.checked).map((b) => b.value),
           other: Object.fromEntries(['when', 'reasons', 'paperwork'].map((k) => [k, form[`checkout:${item.id}:other:${k}`].value])),
+          more: readMoreRecalls(form),
         };
       } else {
         items[item.id] = { ...base, productIds: pickSelects(item).map((s) => s.value).filter(Boolean) };
@@ -633,6 +705,8 @@
           followupBoxes(item, key).forEach((b) => { b.checked = !!saved?.[key]?.includes(b.value); });
         }
         for (const key of ['when', 'reasons', 'paperwork']) form[`checkout:${item.id}:other:${key}`].value = saved?.other?.[key] || '';
+        form.querySelector('.more-recalls').replaceChildren();
+        (saved?.more || []).forEach((m) => addMoreRecall(m));
       } else {
         setPicks(item, (saved?.products || []).map((x) => x.id));
       }

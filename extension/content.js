@@ -422,7 +422,14 @@
       cur.box.dispatchEvent(new Event('change', { bubbles: true }));
       done.push('Checkout Notes filled in');
     }
-    if (opts.recall) done.push(await addRecall(cur.modal, opts.recall.type, opts.recall.in, opts.recall.custom));
+    // Recalls one at a time: each Add New window has to close before the next opens.
+    for (const rc of opts.recalls || []) {
+      const res = await addRecall(cur.modal, rc.type, rc.in, rc.custom);
+      done.push(res);
+      if (/couldn't|didn't|yourself|press Ok|open for you/.test(res)) break; // a window is left open for the doctor
+      for (let i = 0; i < 30 && selectValuesWindow(); i++) await sleep(100);
+      await sleep(150);
+    }
     const ok = !done.some((d) => /couldn't|didn't|yourself|press Ok|open for you/.test(d));
     toast(`${done.join('; ')}. Check it, then press Ready For Checkout.`, ok);
   }
@@ -448,14 +455,14 @@
       for (const o of ['', ...opts]) { const op = document.createElement('option'); op.value = o; op.textContent = o || (label === 'Recall in' ? 'When?' : 'Type?'); x.append(op); }
       x.value = value || ''; return x;
     };
-    const fu = r.recall && r.recall.when !== 'none' ? r.recall : null;
-    let recall = null;
-    if (fu) {
+    // One row per recall on the ticket (the doctor can add several); older portals send only `recall`.
+    const fus = (Array.isArray(r.recalls) ? r.recalls : r.recall ? [r.recall] : []).filter((x) => x && x.when !== 'none');
+    const recalls = fus.map((fu, i) => {
       const inValue = WHEN_TO_RECALL[fu.when] || '';
       const typeValue = recallTypeFor(fu.reasons);
       // No direct match (CL, Other, ...): the reason goes in eVisionCare's own reason box instead.
       const customValue = typeValue ? '' : (fu.reasonLabels || []).join(', ').slice(0, 60);
-      recall = tick('Add recall:', !!(inValue && (typeValue || customValue)));
+      const recall = tick(fus.length > 1 ? `Add recall ${i + 1}:` : 'Add recall:', !!(inValue && (typeValue || customValue)));
       recall.type = sel([...RECALL_TYPES, CUSTOM], customValue ? CUSTOM : typeValue, 'Recall type');
       recall.custom = document.createElement('input');
       recall.custom.type = 'text'; recall.custom.maxLength = 60; recall.custom.placeholder = 'Reason';
@@ -474,7 +481,8 @@
       recall.l.style.margin = '0';
       row.append(recall.l, recall.type, recall.custom, document.createTextNode('in'), recall.in);
       recall.row = row;
-    }
+      return recall;
+    });
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;margin-top:8px';
     const mk = (label, primary) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
       b.style.cssText = `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #2e7d5b;${primary ? 'background:#2e7d5b;color:#fff' : 'background:#fff;color:#2e7d5b'}`; return b; };
@@ -482,13 +490,15 @@
     const close = () => { card.remove(); offeredNotes.add(key); if (notesCard === card) { notesCard = null; notesCardKey = ''; } };
     no.addEventListener('click', close);
     yes.addEventListener('click', () => {
-      const custom = recall && recall.type.value === CUSTOM ? recall.custom.value.trim() : '';
-      const rc = recall && recall.c.checked && recall.in.value && (custom || (recall.type.value && recall.type.value !== CUSTOM))
-        ? { type: custom ? '' : recall.type.value, in: recall.in.value, custom } : null;
-      close(); fillCheckout(r, { notes: notes.c.checked, recall: rc });
+      const chosen = recalls.map((recall) => {
+        const custom = recall.type.value === CUSTOM ? recall.custom.value.trim() : '';
+        return recall.c.checked && recall.in.value && (custom || (recall.type.value && recall.type.value !== CUSTOM))
+          ? { type: custom ? '' : recall.type.value, in: recall.in.value, custom } : null;
+      }).filter(Boolean);
+      close(); fillCheckout(r, { notes: notes.c.checked, recalls: chosen });
     });
     row.append(no, yes);
-    card.append(h, pre, notes.l, ...(recall ? [recall.row] : []), row);
+    card.append(h, pre, notes.l, ...recalls.map((x) => x.row), row);
     document.body.appendChild(card);
     notesCard = card;
   }

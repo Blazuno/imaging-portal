@@ -1000,3 +1000,11 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 /* Imaging booked for later today: at the back of the queue until its time */
 .queue-card.booked-later { opacity: 0.8; border-style: dashed; }
 .queue-wait.booked-at { color: var(--mec-navy); font-weight: 700; background: #e8ecfb; border-radius: 999px; padding: 0.05rem 0.5rem; }
+
+/* Follow-up: "+ Add another recall" */
+.more-recalls { display: flex; flex-direction: column; gap: 0.45rem; }
+.more-recalls:empty { display: none; }
+.more-recall { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.45rem 0.6rem; border-left: 3px solid var(--border, #d9dbe3); background: rgba(0, 0, 0, 0.025); border-radius: 6px; }
+.more-recall-head { display: flex; align-items: center; justify-content: space-between; }
+.more-recall-title { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.add-recall { align-self: flex-start; }

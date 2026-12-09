@@ -514,7 +514,23 @@ function sanitizeCheckout(raw) {
         other[key] = cleanText(r.other && r.other[key], F.otherMax);
         if (!other[key]) throw new Error(`For Follow-up, describe the "Other" ${title.toLowerCase()}.`);
       }
-      items.push({ id: item.id, when, reasons, paperwork, other, detail });
+      // More recalls (when + reasons each), after the first. Not with "None (no follow-up)".
+      const more = [];
+      const noneChosen = F.when.some((w) => w.button && w.id === when);
+      for (const [n, m] of (noneChosen || !Array.isArray(r.more) ? [] : r.more.slice(0, F.moreMax)).entries()) {
+        if (!m || typeof m !== 'object') continue;
+        const mWhen = F.when.some((w) => w.id === m.when && !w.button) ? m.when : '';
+        const mReasons = pick(F.reasons, m.reasons);
+        if (!mWhen && !mReasons.length) continue; // left empty: ignored
+        const mOther = {};
+        for (const [key, title, chosen] of [['when', 'when', mWhen === 'other'], ['reasons', 'reason', mReasons.includes('other')]]) {
+          if (!chosen) continue;
+          mOther[key] = cleanText(m.other && m.other[key], F.otherMax);
+          if (!mOther[key]) throw new Error(`For Follow-up recall ${n + 2}, describe the "Other" ${title}.`);
+        }
+        more.push({ when: mWhen, reasons: mReasons, other: mOther });
+      }
+      items.push({ id: item.id, when, reasons, paperwork, other, ...(more.length ? { more } : {}), detail });
       continue;
     }
     // Several products / samples per item (each once), from the owner's list.
@@ -539,8 +555,8 @@ function checkoutSummary(c) {
   // Option names only (from the lists); typed notes are never copied.
   const text = (i) => {
     if (i.id === 'followup') {
-      const when = i.when ? F.when.find((w) => w.id === i.when).label : '';
-      return `Follow-up: ${[when, ...names(F.reasons, i.reasons), ...names(F.paperwork, i.paperwork)].filter(Boolean).join(', ')}`;
+      const recall = (x) => [x.when ? F.when.find((w) => w.id === x.when).label : '', ...names(F.reasons, x.reasons)];
+      return `Follow-up: ${[...recall(i), ...(i.more || []).flatMap(recall), ...names(F.paperwork, i.paperwork)].filter(Boolean).join(', ')}`;
     }
     const productList = (i.products || []).map((x) => x.name).join(', ');
     return `${label(i.id)}${productList ? `: ${productList}` : ''}`;
@@ -798,6 +814,7 @@ function checkoutNoteLines(checkout) {
   const F = CATALOGUE.checkout.followup;
   const lines = [];
   let recall = null;
+  let recalls = [];
   for (const it of checkout.items || []) {
     if (it.id === 'retail' || it.id === 'samples') {
       const names = (it.products || []).map((x) => x.name).concat(it.productName ? [it.productName] : []);
@@ -806,16 +823,27 @@ function checkoutNoteLines(checkout) {
     } else if (it.id === 'followup') {
       const other = it.other || {};
       const label = (opts, id, k) => (id === 'other' && other[k] ? other[k] : ((opts.find((o) => o.id === id) || { label: id }).text || (opts.find((o) => o.id === id) || { label: id }).label));
-      const when = it.when ? label(F.when, it.when, 'when') : '';
-      const reasons = (it.reasons || []).map((id) => label(F.reasons, id, 'reasons')).join(', ');
+      // Each recall: "1 year - Full exam, Dilation" ("Other" shows that recall's own words).
+      const recallText = (x) => {
+        const o = x.other || {};
+        const lab = (opts, id, k) => (id === 'other' && o[k] ? o[k] : label(opts, id, k));
+        return [x.when ? lab(F.when, x.when, 'when') : '', (x.reasons || []).map((id) => lab(F.reasons, id, 'reasons')).join(', ')].filter(Boolean).join(' - ');
+      };
+      const recallsText = [it, ...(it.more || [])].map(recallText).filter(Boolean).join('; ');
       const paperwork = (it.paperwork || []).map((id) => label(F.paperwork, id, 'paperwork')).join(', ');
-      const text = [when, reasons, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
+      const text = [recallsText, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
       if (text) lines.push(`Follow-up: ${text}`);
-      // reasonLabels: "CL2", or the doctor's own words for "Other" (for a custom recall name)
-      recall = { when: it.when || '', reasons: it.reasons || [], reasonLabels: (it.reasons || []).map((id) => label(F.reasons, id, 'reasons')) };
+      // For the extension: when + reasons of each recall. reasonLabels: "CL2", or the doctor's
+      // own words for "Other" (for a custom recall name). `recall` is the first (older extensions).
+      const forExt = (x) => {
+        const o = x.other || {};
+        return { when: x.when || '', reasons: x.reasons || [], reasonLabels: (x.reasons || []).map((id) => (id === 'other' && o.reasons ? o.reasons : label(F.reasons, id, 'reasons'))) };
+      };
+      recalls = [it, ...(it.more || [])].map(forExt);
+      recall = recalls[0];
     }
   }
-  return { lines, recall };
+  return { lines, recall, recalls };
 }
 
 /**
@@ -1017,10 +1045,10 @@ async function handleApi(req, res, pathname) {
     if (!matches.length) return sendJson(res, 200, { found: false, reason: 'no-checkout' });
     if (matches.length > 1) return sendJson(res, 200, { found: false, reason: 'ambiguous', ambiguous: true });
     const p = matches[0];
-    const { lines, recall } = checkoutNoteLines(p.checkout);
+    const { lines, recall, recalls } = checkoutNoteLines(p.checkout);
     if (!lines.length) return sendJson(res, 200, { found: false, reason: 'empty' });
-    audit.log('checkout.notes-offered', { user: 'evisioncare-extension', ip: clientIp(req), patient: p.id, details: { lines: lines.length, recall: !!recall } });
-    return sendJson(res, 200, { found: true, name: p.name, text: lines.join('\n'), recall });
+    audit.log('checkout.notes-offered', { user: 'evisioncare-extension', ip: clientIp(req), patient: p.id, details: { lines: lines.length, recall: !!recall, recalls: recalls.length } });
+    return sendJson(res, 200, { found: true, name: p.name, text: lines.join('\n'), recall, recalls });
   }
 
   // GET /api/extension/doctors  -> doctor names for the extension's optional "Doctor" choice

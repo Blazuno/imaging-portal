@@ -348,6 +348,7 @@ A few details:
   - **Follow-up:**
     - **When:** a row of buttons: **None (no follow-up)**, Next available, 1 week, 3 months, 6 months, 1 year, 18 months, 2 years or Other. Pick one, or click the chosen one again to clear it. **None** greys out the reasons, while paperwork can still be ticked, and the checkout card says "No follow-up".
     - **Reason:** Full exam, Partial, Dilation, Cyclo, CL1, CL2, CL3 or Myopia Management. Tick any that apply.
+    - **+ Add another recall:** adds another recall with its own **When** and **Reason**, like **+ Add another product**. For example, 6 months · Cyclo and 1 year · Full exam. It allows up to 5 recalls in all, and the × removes one. A recall left blank is ignored. Paperwork and notes stay once per ticket. Not available with **None**. The checkout card lists them in order, separated by ";", e.g. "1 year · Full exam; 6 months · Cyclo".
     - **Paperwork:** Release Rx, Release TPA prescription (pharmacy), Patient consent release form, Email retinal imaging or Email myopia management info. Tick any that apply.
     - **Notes:** an "Additional notes here" box.
     - **Other:** each list (When, Reason, Paperwork) also has **Other**. Choosing it opens a box for the custom request, e.g. "2 weeks", which must be filled in. The checkout card shows that text in its place; the audit log just records "Other".

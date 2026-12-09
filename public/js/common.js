@@ -788,18 +788,19 @@
   /** Follow-up as text: "6 months · Full exam, Dilation · Paperwork: Release Rx". */
   function followupText(item) {
     const F = CATALOGUE.checkout.followup;
-    const other = item.other || {};
-    // "Other" shows the custom text the doctor typed.
-    const name = (opts, id, key) => {
-      if (id === 'other' && other[key]) return other[key];
+    // "Other" shows the custom text the doctor typed (each recall has its own).
+    const name = (opts, id, key, other) => {
+      if (id === 'other' && other && other[key]) return other[key];
       const o = opts.find((x) => x.id === id) || { label: id };
       return o.text || o.label;
     };
-    const names = (opts, ids, key) => (ids || []).map((id) => name(opts, id, key));
-    const when = item.when ? name(F.when, item.when, 'when') : '';
-    const reasons = names(F.reasons, item.reasons, 'reasons').join(', ');
-    const paperwork = names(F.paperwork, item.paperwork, 'paperwork').join(', ');
-    return [when, reasons, paperwork ? `Paperwork: ${paperwork}` : ''].filter(Boolean).join(' · ');
+    const names = (opts, ids, key, other) => (ids || []).map((id) => name(opts, id, key, other));
+    // Each recall: "6 months · Full exam, Dilation"; several are joined with "; ".
+    const recall = (r) => [r.when ? name(F.when, r.when, 'when', r.other) : '', names(F.reasons, r.reasons, 'reasons', r.other).join(', ')]
+      .filter(Boolean).join(' · ');
+    const recalls = [item, ...(item.more || [])].map(recall).filter(Boolean).join('; ');
+    const paperwork = names(F.paperwork, item.paperwork, 'paperwork', item.other).join(', ');
+    return [recalls, paperwork ? `Paperwork: ${paperwork}` : ''].filter(Boolean).join(' · ');
   }
 
   /** "Artificial tears, Omega-3 capsules" (older requests had one productName). */

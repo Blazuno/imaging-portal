@@ -118,6 +118,8 @@
         ],
         // Choosing "Other" in a group needs a short description of the custom request.
         otherMax: 80,
+        // "+ Add another recall": up to this many more recalls (when + reason each).
+        moreMax: 4,
       },
     },
     // Co-op -> checkout desk: a message for the desk (not a step in the

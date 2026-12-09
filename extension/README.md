@@ -60,6 +60,7 @@ How names are handled:
   - **When it ticks itself:** the recall box ticks itself once there's both a type (or reason) and a time.
   - **How it's added:** a Routine Exam at 12, 18 or 24 months uses eVisionCare's quick 1 Year / 18 Months / 2 Years button. Everything else goes through **Add New**: the extension picks the type (or types the custom reason) and the time, and presses **Ok**.
   - **If a choice isn't in eVisionCare's list** (the clinic can change it), the Add New window is left open for the doctor to pick, and a message says so.
+  - **Several recalls (0.9.12+):** if the doctor added more than one recall on the ticket, the card has one **Add recall 1 / 2 / 3…** row for each, each with its own type and time and its own tick box. **Fill in** adds the ticked ones one after another, waiting for each Add New window to close before starting the next. If one can't be added automatically, its window is left open and the rest are skipped, so the doctor can finish by hand.
 - **Fill in** does the ticked parts. **Nothing is saved until the doctor presses Ready For Checkout**, so they can check or change it first.
 - **Dismiss** hides the card. Until **Fill in** or **Dismiss** is pressed, the card keeps coming back while the window is open: if eVisionCare redraws the window, or the ticket is sent after the window was opened, the extension checks the portal again every few seconds (0.9.8+). After either button, that patient isn't offered again until the page is refreshed.
 - **Records:** each offer is noted in the portal's audit log (no names or products).
