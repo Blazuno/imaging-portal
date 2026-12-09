@@ -215,6 +215,50 @@ def rkt_extras(root):
 SERVER_PORT = 47321  # the extension asks http://127.0.0.1:47321/rkt/latest
 
 
+def _num(v):
+    """'+1.25' -> 1.25, '021' -> 21.0, '' -> None (numbers compare the same however they're written)."""
+    try:
+        return float(str(v).replace("mm", "").replace("D", "").strip())
+    except ValueError:
+        return None
+
+
+def match_values(root):
+    """
+    The values eVisionCare's own XML import puts in its boxes (the medians and
+    PD), so the extension can tell which of the recent files was imported for
+    the patient on screen: compare these to what eVisionCare shows.
+    """
+    out = {}
+    for xml_eye, eye in EYES:
+        e = root.find(xml_eye)
+        out[eye] = {
+            "arSphere": _num(_txt(e, "AR/ARMedian/Sphere")),
+            "arCylinder": _num(_txt(e, "AR/ARMedian/Cylinder")),
+            "arAxis": _num(_txt(e, "AR/ARMedian/Axis")),
+            "k1Power": _num(_txt(e, "KM/KMMedian/R1/Power")),
+            "k1Axis": _num(_txt(e, "KM/KMMedian/R1/Axis")),
+            "k1Radius": _num(_txt(e, "KM/KMMedian/R1/Radius")),
+            "k2Power": _num(_txt(e, "KM/KMMedian/R2/Power")),
+            "k2Axis": _num(_txt(e, "KM/KMMedian/R2/Axis")),
+            "k2Radius": _num(_txt(e, "KM/KMMedian/R2/Radius")),
+        }
+    out["farPD"] = _num(_txt(root, "PD/PDList/FarPD"))
+    out["nearPD"] = _num(_txt(root, "PD/PDList/NearPD"))
+    return out
+
+
+def recent_extras(folder, count=DEFAULT_COUNT):
+    """The newest `count` readable files, newest first, each with its notes and the values to match on."""
+    out = []
+    for path in latest_files(folder, count):
+        info = parse_file(path)
+        if not info["error"]:
+            out.append({"file": info["name"], "modified": info["modified"].isoformat(timespec="seconds"),
+                        **rkt_extras(info["root"]), "match": match_values(info["root"])})
+    return out
+
+
 def latest_extras(folder):
     """The newest file in the folder that can be read, with its extras (or None)."""
     for path in latest_files(folder, DEFAULT_COUNT):
@@ -226,7 +270,9 @@ def latest_extras(folder):
 
 def start_server(folder, port=SERVER_PORT):
     """
-    GET /rkt/latest -> JSON for the newest RKT file. Listens on 127.0.0.1
+    GET /rkt/recent -> JSON for the newest 5 RKT files (notes + values to match
+    on); the extension picks the one matching what eVisionCare imported.
+    GET /rkt/latest -> just the newest one. Listens on 127.0.0.1
     only, so nothing outside this computer can reach it. It sends no CORS
     header, so ordinary web pages can't read it (the extension can).
     """
@@ -235,11 +281,12 @@ def start_server(folder, port=SERVER_PORT):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path.split("?")[0] != "/rkt/latest":
+            route = self.path.split("?")[0]
+            if route not in ("/rkt/latest", "/rkt/recent"):
                 self.send_error(404)
                 return
             try:
-                data = latest_extras(folder)
+                data = latest_extras(folder) if route == "/rkt/latest" else recent_extras(folder)
                 body, code = json.dumps({"ok": bool(data), "data": data}).encode("utf-8"), 200
             except Exception as e:  # folder missing etc.
                 body, code = json.dumps({"ok": False, "error": str(e)}).encode("utf-8"), 200

@@ -25,7 +25,9 @@ eVisionCare's built-in XML import misses part of what the RKT records. For the s
 - **Note next to PD:** `Pupil size: OD 6.2 mm, OS 5.5 mm`.
 - **Left out on purpose:** trial lens, contact lens and AR peripheral values.
 
-**Link to the extension:** while the helper is open, it answers `http://127.0.0.1:47321/rkt/latest` with the newest readable file's notes. It's reachable from this computer only, and ordinary web pages can't read it. If the status line says the port is in use, another copy of the helper is already open.
+**Link to the extension:** while the helper is open, it answers two addresses:
+- `http://127.0.0.1:47321/rkt/recent`: the 5 newest readable files. Each comes with its notes, plus the values eVisionCare's own import fills in (AR and K medians, PD). The extension compares those to what eVisionCare shows for the patient on screen, to pick the file that was actually imported.
+- `/rkt/latest`: just the newest file. It's reachable from this computer only, and ordinary web pages can't read it. If the status line says the port is in use, another copy of the helper is already open.
 
 ## Run it with Python (to test)
 
