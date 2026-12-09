@@ -20,3 +20,5 @@ a { color: #3387c5; font-weight: 600; text-decoration: none; }
 .msg.small { font-size: .8rem; color: #676a85; margin: 0; }
 label.check span { display: flex; align-items: center; gap: .4rem; }
 label.check input { margin: 0; }
+
+#rkt-detail { white-space: pre-wrap; word-break: break-word; font: 11px ui-monospace, Consolas, monospace; background: #f2f4f8; border-radius: 6px; padding: 4px 6px; margin: 4px 0; max-height: 160px; overflow: auto; }

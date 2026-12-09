@@ -555,7 +555,7 @@
   function examValues() {
     const kera = document.querySelector('app-keratometry');
     const pd = document.querySelector('app-pupillary-distance');
-    if (!kera || !kera.getClientRects().length) return null;
+    if (!kera || !kera.querySelector('input')) return null;
     const rowFor = (root, re) => [...root.querySelectorAll('.form-group')].find((g) => re.test(clean(g.querySelector('label')?.textContent)));
     const v = { OD: {}, OS: {}, pd: [] };
     for (const eye of ['OD', 'OS']) {
@@ -579,16 +579,25 @@
       check(s.k1, [f.k1Power, f.k1Radius, f.k2Power, f.k2Radius]); check(s.k2, [f.k2Power, f.k2Radius, f.k1Power, f.k1Radius]);
       check(s.kAxis, [f.k1Axis, f.k2Axis]);
     }
-    for (const x of v.pd) check(x, [m.farPD, m.nearPD]);
+    // PD boxes: the binocular PD, or half of it in the OD / OS boxes.
+    for (const x of v.pd) check(x, [m.farPD, m.nearPD, m.farPD / 2, m.nearPD / 2]);
     return { hits, misses };
   }
-  /** The newest file that agrees with every filled box (at least 3 of them), or null. */
+  /** The file that agrees best with the filled boxes: at least 3 matching, and at most 1 in 4 not
+   *  (eVisionCare may round or leave a box its own way). Ties go to the newest. Or null. */
   function rktPick(v, files) {
+    let best = null; let bestHits = 0;
     for (const f of files) { // newest first
       const { hits, misses } = rktScore(v, f.match || {});
-      if (hits >= 3 && !misses) return f;
+      if (hits >= 3 && misses * 3 <= hits && hits > bestHits) { best = f; bestHits = hits; }
     }
-    return null;
+    return best;
+  }
+  /** For the popup: what was read, and how each file compared. */
+  function rktDetail(v, files) {
+    const short = (e) => Object.entries(v[e]).filter(([, x]) => x != null).map(([k, x]) => `${k} ${x}`).join(', ') || 'nothing';
+    return { read: `OD: ${short('OD')}; OS: ${short('OS')}; PD: ${v.pd.join(', ') || 'nothing'}`,
+      scores: files.map((f) => ({ file: f.file, time: `${f.date || ''} ${f.time || ''}`.trim(), ...rktScore(v, f.match || {}) })) };
   }
   function setBox(box, text) {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
@@ -650,10 +659,10 @@
     chrome.runtime.sendMessage({ type: 'rkt-recent' }, (r) => {
       void chrome.runtime.lastError;
       rktBusy = false;
-      if (!r || !r.ok) { rktLast = { exam: true, filled: true, helper: false, error: r && r.error }; return; }
+      if (!r || !r.ok) { const now = examValues(); rktLast = { exam: true, filled: true, helper: false, error: r && r.error, ...(now ? { read: rktDetail(now, []).read } : {}) }; return; }
       const now = examValues();
       const f = now && rktPick(now, r.data || []);
-      rktLast = { exam: true, filled: true, helper: true, files: (r.data || []).length, match: f ? f.file : null };
+      rktLast = { exam: true, filled: true, helper: true, files: (r.data || []).length, match: f ? f.file : null, ...(now ? rktDetail(now, r.data || []) : {}) };
       if (!f || rktOffered.has(f.file)) { if (rktCard && (!f || rktCard.dataset.mecRkt !== f.file)) { rktCard.remove(); rktCard = null; } return; }
       if (rktCard && rktCard.isConnected && rktCard.dataset.mecRkt === f.file) return;
       // Already in the note (e.g. filled in before a page reload): don't offer again.

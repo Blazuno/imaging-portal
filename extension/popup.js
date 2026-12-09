@@ -135,3 +135,31 @@ function checkoutCheck(retry) {
 }
 coRetry.addEventListener('click', () => checkoutCheck(true));
 checkoutCheck(false);
+
+// RKT runs on the exam screen: does the extension see the exam boxes, the RKT Helper, a matching file?
+const rktBox = document.getElementById('rkt-box');
+const rktStatus = document.getElementById('rkt-status');
+const rktDetailEl = document.getElementById('rkt-detail');
+const rktRetry = document.getElementById('rkt-retry');
+function rktCheck(retry) {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    if (!tab || !/^https:\/\/miltoneyecare\.2on-myevc\.com\//.test(tab.url || '')) return;
+    chrome.tabs.sendMessage(tab.id, { type: 'rkt-check', retry: !!retry }, (r) => {
+      if (chrome.runtime.lastError || !r || !r.exam) return; // not on an exam screen: say nothing
+      rktBox.hidden = false; rktRetry.hidden = false;
+      const say = (t, cls) => { rktStatus.textContent = t; rktStatus.className = `msg small ${cls || ''}`; };
+      rktDetailEl.hidden = !r.read;
+      if (r.read) {
+        rktDetailEl.textContent = `Read on screen: ${r.read}`
+          + (r.scores ? `\n${r.scores.map((x) => `${x.file} (${x.time}): ${x.hits} match, ${x.misses} differ`).join('\n')}` : '');
+      }
+      if (!r.filled) return say('Exam screen found, but the Keratometry / Auto 1 boxes are empty. Import the XML first.');
+      if (!r.helper) return say(`${r.error || 'RKT Helper not reachable'}. Open the RKT Helper on this computer.`, 'error');
+      if (retry) { say('Checking again…'); setTimeout(() => rktCheck(false), 3000); return; }
+      if (r.match) return say(`Matched ${r.match}. The card was offered ("Check again" shows it again).`, 'ok');
+      say(`None of the ${r.files} newest RKT files matches the values on screen (a file needs 3+ matching boxes and few that differ).`, 'error');
+    });
+  });
+}
+rktRetry.addEventListener('click', () => rktCheck(true));
+rktCheck(false);

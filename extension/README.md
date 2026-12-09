@@ -81,6 +81,8 @@ eVisionCare's own XML import from the Nidek ARK-1 already fills in the **medians
   - Trial lens, contact lens and AR peripheral values are left out.
 - **Fill in** adds the ticked parts on new lines after whatever is already in the note; nothing already there is changed. **Dismiss** hides the card. Either way, that file isn't offered again until the page is refreshed, and a file already in the note isn't offered again.
 - Nothing is saved until the exam is saved in eVisionCare as usual.
+- **Matching (0.9.15+):** a file needs at least 3 matching boxes, and at most 1 in 4 may differ (eVisionCare can round a box its own way). The PD boxes may hold the full PD or half of it per eye. If several files qualify, the one with the most matches wins.
+- **No card?** On the exam screen, click the extension's icon. The **RKT runs** section says whether the RKT Helper answered, which values were read from the screen, and how many boxes matched or differed for each of the 5 files. **Check again** looks again and shows the card again.
 
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
