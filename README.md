@@ -303,7 +303,7 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 - **A requested time is reached** for a patient still waiting. Example: *"2:30 PM: Jane Doe is due"*. This one stays on screen until it's dismissed. If the time had already passed when the page was opened, it shows straight away.
 - **Optical page:** a patient joins the optical queue, either sent by a doctor or handed off after imaging.
 
-**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane Doe (12 min), Sam Kim (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting.
+**Repeat reminders:** tick **Repeat every [5] min** to get one reminder listing everyone still waiting to be started, e.g. *"Still waiting for imaging: 2 patients – Jane Doe (12 min), Sam Kim (7 min)"*. Set the number of minutes in the box. Each computer remembers its own setting. On the Imaging Room page, the reminders pause while someone's imaging is in progress (on the machine tab that's showing), because co-op is busy. A new ticket still alerts once as usual, and the reminders come back after the patient is completed or returned to the queue.
 
 **Imaging booked for later:** a patient counts as booked for later when every imaging test on their ticket has a requested time and the earliest hasn't come yet. On a machine tab, only that machine's tests count.
 - **Queue position:** booked patients sit at the back of the imaging queue, in time order, with their time shown ("at 2:30 PM") instead of the waiting time. They have no move arrows and can't be dragged, because their place follows the clock.
