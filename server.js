@@ -1453,6 +1453,37 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, waiting: patient.optical.status === 'pending' });
   }
 
+  // POST /api/patients/:id/send-imaging { location, imaging }  -> co-op makes an imaging ticket
+  // (same tests as the doctor's Imaging tab). Where the patient is is required; with
+  // "Not here yet", tests with no time get the appointment time. The doctor's ticket
+  // can still add optical / checkout later.
+  if (req.method === 'POST' && parts[3] === 'send-imaging' && parts.length === 4) {
+    if (!hasRole(user, 'tech') && !hasRole(user, 'doctor')) return sendJson(res, 403, { error: 'Not allowed.' });
+    if (patient.rep) return sendJson(res, 400, { error: 'Rep appointments can\'t have imaging.' });
+    if (patient.order) return sendJson(res, 400, { error: `${patient.name} already has an imaging request.` });
+    const body = await readJson(req);
+    let clean;
+    try {
+      clean = sanitizeOrder(body.imaging || {});
+    } catch (e) {
+      return sendJson(res, 400, { error: e.message });
+    }
+    if (!LOCATIONS.includes(body.location)) {
+      return sendJson(res, 400, { error: 'Choose where the patient is: exam room, waiting room or not here yet.' });
+    }
+    if (patient.location !== body.location) {
+      audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+      patient.location = body.location;
+    }
+    patient.order = { ...makeStep(clean, null, user), doctor: `Sent by ${user.displayName}`, sentByStaff: true };
+    patient.hold = null;
+    normalizeFlow(patient);
+    apptTimes(patient);
+    audit.log('order.requested', { user: user.username, ip, patient: patient.id, details: orderSummary(patient.order) });
+    broadcast();
+    return sendJson(res, 200, { ok: true });
+  }
+
   // PUT /api/patients/:id/desk { option, note }  -> co-op's message for the checkout desk
   // POST /api/patients/:id/desk/done            -> the desk has dealt with it
   if (parts[3] === 'desk') {

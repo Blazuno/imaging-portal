@@ -87,7 +87,7 @@
         <!-- RIGHT: what co-op can do for the selected patient -->
         <main class="right-side">
             <div id="no-selection" class="empty big">Select a patient on the left (or a card in the queue) to send them
-                to dispensary or leave a message for the checkout desk.</div>
+                to imaging or dispensary, or leave a message for the checkout desk.</div>
 
             <div id="patient-panel" hidden>
                 <div class="order-head">
@@ -102,11 +102,27 @@
                 </div>
 
                 <div class="form-tabs" role="tablist">
+                    <button type="button" class="form-tab" data-form="img-form" role="tab">
+                        Imaging <span id="tab-status-img" class="tab-status"></span></button>
                     <button type="button" class="form-tab active" data-form="disp-form" role="tab">
                         Dispensary <span id="tab-status-disp" class="tab-status"></span></button>
                     <button type="button" class="form-tab" data-form="desk-form" role="tab">
                         Checkout desk <span id="tab-status-desk" class="tab-status"></span></button>
                 </div>
+
+                <form id="img-form" class="order-form" autocomplete="off" hidden>
+                    <fieldset class="location-pick" id="img-location-pick">
+                        <legend>Where is the patient? <span class="required">(required)</span></legend>
+                        <div id="img-locations" class="pill-row"></div>
+                        <p id="img-appt-note" class="appt-note" hidden></p>
+                    </fieldset>
+                    <p class="quick-hint" id="img-hint"></p>
+                    <div id="img-sections" class="sections"></div>
+                    <p id="img-error" class="form-error" role="alert"></p>
+                    <div class="actions">
+                        <button type="submit" id="img-submit">Send to imaging</button>
+                    </div>
+                </form>
 
                 <form id="disp-form" class="order-form" autocomplete="off">
                     <fieldset class="section-card optical-card">

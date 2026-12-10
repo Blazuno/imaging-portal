@@ -914,6 +914,129 @@
    * @param {object} opts.labels         { start, back, complete(p) }
    * @param {string} opts.storageKey     where the chosen machine tab is remembered
    */
+  // ---- Imaging request form (doctor's Imaging tab, and co-op's on the Imaging Room page)
+  /** One card per machine: tests (with options and a time), trial lens, notes. Inputs are named "section:test[:...]". */
+  function buildImagingSections(container) {
+    for (const section of CATALOGUE.sections) {
+      const card = el('fieldset', { class: 'section-card', dataset: { section: section.id } },
+        el('legend', { textContent: section.title }));
+
+      for (const test of section.tests) {
+        const checkbox = el('input', { type: 'checkbox', name: `${section.id}:${test.id}` });
+        const time = el('input', {
+          type: 'time', class: 'time', name: `${section.id}:${test.id}:time`,
+          title: 'Optional: when should this be done?', disabled: true,
+        });
+        const row = el('div', { class: 'test-row' },
+          el('label', { class: 'test-check' }, checkbox, el('span', { textContent: test.label })));
+
+        const groupsWrap = el('div', { class: 'groups' });
+        const groupInputs = [];
+        for (const group of test.groups || []) {
+          const pillRow = el('div', { class: 'pill-row small' });
+          group.choices.forEach((choice, i) => {
+            const radio = el('input', {
+              type: 'radio', name: `${section.id}:${test.id}:${group.id}`, value: choice.id,
+              checked: i === 0, disabled: true,
+            });
+            groupInputs.push(radio);
+            pillRow.append(el('label', { class: 'pill' }, radio, el('span', { textContent: choice.label })));
+          });
+          groupsWrap.append(pillRow);
+        }
+        if (groupInputs.length) row.append(groupsWrap);
+
+        row.append(el('label', { class: 'time-label' }, el('span', { textContent: 'Time' }), time));
+
+        checkbox.addEventListener('change', () => {
+          row.classList.toggle('selected', checkbox.checked);
+          time.disabled = !checkbox.checked;
+          groupInputs.forEach((r) => { r.disabled = !checkbox.checked; });
+        });
+        card.append(row);
+      }
+
+      if (section.trialLens) {
+        // Trial lens: OD / OS rows of Sph / Cyl / Axis (all optional).
+        const grid = el('div', { class: 'trial-grid' },
+          el('span'), ...['Sph', 'Cyl', 'Axis'].map((h) => el('span', { class: 'trial-head', textContent: h })));
+        for (const eye of ['od', 'os']) {
+          grid.append(el('span', { class: 'trial-eye', textContent: eye.toUpperCase() }));
+          for (const f of ['sph', 'cyl', 'axis']) {
+            grid.append(el('input', {
+              type: 'text', name: `${section.id}:trial:${eye}:${f}`, class: 'trial-input',
+              inputMode: f === 'axis' ? 'numeric' : 'decimal', maxLength: f === 'axis' ? 3 : 6, autocomplete: 'off',
+              placeholder: f === 'axis' ? '1-180' : '0.00', 'aria-label': `${eye.toUpperCase()} ${f}`,
+            }));
+          }
+        }
+        card.append(el('div', { class: 'trial-lens' },
+          el('div', { class: 'trial-title' }, el('strong', { textContent: 'Trial lens' }), el('span', { class: 'muted', textContent: ' (optional)' })), grid));
+      }
+
+      if (section.notes) {
+        card.append(el('textarea', {
+          name: `${section.id}:notes`, class: 'notes', rows: 2, maxLength: 500,
+          placeholder: 'Additional notes here',
+        }));
+      }
+      container.append(card);
+    }
+
+  }
+
+  /** The imaging form in the shape the server expects: { sections: { id: { tests, notes?, trialLens? } } }. */
+  function readImagingSections(form) {
+    const order = { sections: {} };
+    for (const section of CATALOGUE.sections) {
+      const s = { tests: {} };
+      for (const test of section.tests) {
+        const selected = form[`${section.id}:${test.id}`].checked;
+        const options = {};
+        for (const g of test.groups || []) options[g.id] = form[`${section.id}:${test.id}:${g.id}`].value;
+        s.tests[test.id] = { selected, options, time: form[`${section.id}:${test.id}:time`].value };
+      }
+      if (section.notes) s.notes = form[`${section.id}:notes`].value;
+      if (section.trialLens) {
+        s.trialLens = Object.fromEntries(['od', 'os'].map((eye) => [eye,
+          Object.fromEntries(['sph', 'cyl', 'axis'].map((f) => [f, form[`${section.id}:trial:${eye}:${f}`].value]))]));
+      }
+      order.sections[section.id] = s;
+    }
+    return order;
+  }
+
+  /** Clears the imaging form (nothing ticked, no times, notes or trial lens). */
+  function resetImagingSections(form) {
+    for (const section of CATALOGUE.sections) {
+      for (const test of section.tests) {
+        const cb = form[`${section.id}:${test.id}`];
+        cb.checked = false;
+        cb.dispatchEvent(new Event('change'));
+        form[`${section.id}:${test.id}:time`].value = '';
+      }
+    }
+    form.querySelectorAll('textarea.notes, input.trial-input').forEach((x) => { x.value = ''; });
+  }
+
+  /** Ticked tests with no time get `time` ("HH:MM"). */
+  function fillImagingTimes(form, time) {
+    if (!time) return;
+    for (const section of CATALOGUE.sections) {
+      for (const test of section.tests) {
+        const box = form[`${section.id}:${test.id}:time`];
+        if (form[`${section.id}:${test.id}`].checked && !box.value) box.value = time;
+      }
+    }
+  }
+
+  /** The patient's eVisionCare appointment time ("HH:MM", from the extension's sort key), or ''. */
+  function apptTime(p) {
+    if (!p || typeof p.sortKey !== 'number') return '';
+    const min = Math.floor(p.sortKey / 1000);
+    return min >= 0 && min < 24 * 60 ? `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` : '';
+  }
+
   function createQueue(opts) {
     const field = opts.field || 'order'; // 'order' (imaging) or 'optical'
     const machineTabs = field === 'order';
@@ -1233,6 +1356,7 @@
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, retailText, byName,
     testLabel, formatTime, minutesSince, queueOrder, bookedLater, createQueue, queueCounts,
+    buildImagingSections, readImagingSections, resetImagingSections, fillImagingTimes, apptTime,
     chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, alertKinds, setAlertsFor, QUEUE_PAGES,
     THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,
   };

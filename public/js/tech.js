@@ -314,7 +314,7 @@
   // ---- Right panel for the selected patient
   function showFormTab(formId) {
     document.querySelectorAll('.form-tab').forEach((t) => t.classList.toggle('active', t.dataset.form === formId));
-    for (const id of ['disp-form', 'desk-form']) $(id).hidden = formId !== id;
+    for (const id of ['img-form', 'disp-form', 'desk-form']) $(id).hidden = formId !== id;
   }
   document.querySelectorAll('.form-tab').forEach((t) => t.addEventListener('click', () => showFormTab(t.dataset.form)));
 
@@ -327,6 +327,7 @@
     $('patient-panel').hidden = !p;
     if (!p) return;
     if (changed) {
+      resetImaging(p);
       resetOpticalChoices($('disp-form'), 'd');
       $('disp-error').textContent = '';
       fillDesk(p);
@@ -345,6 +346,14 @@
     const optical = p.steps && p.steps.optical;
     $('tab-status-disp').textContent = optical ? `· ${STEP_TEXT.optical[optical].replace('Optical: ', '').toLowerCase()}` : '';
     $('tab-status-desk').textContent = p.desk ? '· message sent' : '';
+    const imaging = p.steps && p.steps.imaging;
+    $('tab-status-img').textContent = imaging ? `· ${imaging === 'in-progress' ? 'in imaging' : 'waiting'}` : '';
+    $('img-submit').disabled = !!imaging || !!p.rep;
+    $('img-sections').classList.toggle('locked', !!imaging);
+    $('img-sections').querySelectorAll('.test-check input').forEach((x) => { x.disabled = !!imaging || !!p.rep; });
+    $('img-hint').textContent = p.rep ? 'Rep appointments can\'t have imaging.'
+      : imaging ? 'Already has an imaging request (it\'s in the queue; ask the doctor to change it).'
+        : 'Puts them in the imaging queue. The doctor can still add Optical or Checkout to their ticket.';
     $('disp-submit').disabled = !!optical;
     $('disp-items').classList.toggle('locked', !!optical);
     if (optical) $('disp-items').querySelectorAll('input').forEach((x) => { x.disabled = true; });
@@ -355,6 +364,59 @@
         ? 'Still in the imaging queue: they\'ll go to dispensary after imaging.'
         : 'Puts them in the optical queue now.';
   }
+
+  // ---- Send to imaging (same tests as the doctor's Imaging tab)
+  MEC.buildImagingSections($('img-sections'));
+  for (const l of CATALOGUE.locations) {
+    const radio = el('input', { type: 'radio', name: 'img-location', value: l.id });
+    $('img-locations').append(el('label', { class: 'pill' }, radio, el('span', { textContent: l.label })));
+  }
+  const imgLocation = () => ($('img-form').querySelector('input[name="img-location"]:checked') || {}).value || '';
+  /** "Not here yet": ticked tests with no time get the appointment time. */
+  function imgApptTimes() {
+    const notHere = imgLocation() === 'not-here';
+    const time = MEC.apptTime(selected());
+    $('img-appt-note').hidden = !notHere;
+    if (!notHere) return;
+    $('img-appt-note').textContent = time
+      ? `Imaging times are set to their appointment (${MEC.formatTime(time)}); the ticket waits until then.`
+      : 'No eVisionCare appointment time for this patient: set the imaging times yourself.';
+    MEC.fillImagingTimes($('img-form'), time);
+  }
+  function resetImaging(p) {
+    MEC.resetImagingSections($('img-form'));
+    $('img-form').querySelectorAll('input[name="img-location"]').forEach((r) => { r.checked = !!p && r.value === p.location; });
+    $('img-location-pick').classList.remove('missing');
+    $('img-error').textContent = '';
+    imgApptTimes();
+  }
+  $('img-form').addEventListener('change', (e) => {
+    $('img-error').textContent = '';
+    if (e.target.name === 'img-location') $('img-location-pick').classList.remove('missing');
+    if (e.target.name === 'img-location' || e.target.type === 'checkbox') imgApptTimes();
+  });
+  $('img-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p = selected();
+    if (!p) return;
+    const imaging = MEC.readImagingSections($('img-form'));
+    if (!Object.values(imaging.sections).some((sec) => Object.values(sec.tests).some((t) => t.selected))) {
+      $('img-error').textContent = 'Tick at least one test.';
+      return;
+    }
+    if (!imgLocation()) {
+      $('img-location-pick').classList.add('missing');
+      $('img-error').textContent = 'Choose where the patient is: exam room, waiting room or not here yet.';
+      return;
+    }
+    try {
+      await MEC.api('POST', `/api/patients/${p.id}/send-imaging`, { location: imgLocation(), imaging });
+      resetImaging(null);
+      done(`${p.name} sent to imaging.`);
+    } catch (err) {
+      $('img-error').textContent = err.message;
+    }
+  });
 
   // ---- Send to dispensary
   buildOpticalChoices($('disp-items'), 'd');
