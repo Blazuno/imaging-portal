@@ -884,6 +884,28 @@ function cleanTrialLens(raw) {
  * Turns an untrusted order from the browser into a clean order that only
  * contains tests/options present in the catalogue.
  */
+/**
+ * The eVisionCare appointment time as "HH:MM", from the extension's sort key
+ * (minutes after midnight x 1000 + row), or '' (added by hand, or no time).
+ */
+function apptTimeOf(patient) {
+  if (typeof patient.sortKey !== 'number') return '';
+  const min = Math.floor(patient.sortKey / 1000);
+  if (min < 0 || min >= 24 * 60) return '';
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+}
+
+/**
+ * "Not here yet": imaging tests without a time get the appointment time, so the
+ * ticket waits as booked for later and becomes a regular ticket at that time.
+ * Only while the imaging hasn't started. `order` defaults to the patient's.
+ */
+function apptTimes(patient, order = patient.order) {
+  const time = patient.location === 'not-here' ? apptTimeOf(patient) : '';
+  if (!time || !order || (order.status && order.status !== 'queued')) return;
+  for (const sec of order.sections || []) for (const t of sec.tests || []) if (!t.time) t.time = time;
+}
+
 function sanitizeOrder(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('Order is missing.');
 
@@ -1543,10 +1565,11 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'PATCH' && parts[3] === 'location' && parts.length === 4) {
     if (!canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor can change this.' });
     const body = await readJson(req);
-    if (!LOCATIONS.includes(body.location)) return sendJson(res, 400, { error: 'Choose exam room or waiting room.' });
+    if (!LOCATIONS.includes(body.location)) return sendJson(res, 400, { error: 'Choose where the patient is: exam room, waiting room or not here yet.' });
     if (patient.location !== body.location) {
       patient.location = body.location;
       audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
+      apptTimes(patient);
       broadcast();
     }
     return sendJson(res, 200, { ok: true });
@@ -1581,7 +1604,7 @@ async function handleApi(req, res, pathname) {
     // Where the patient is: required when the ticket has imaging (the imaging room needs it).
     const location = LOCATIONS.includes(body.location) ? body.location : null;
     if (parts3.order && !location) {
-      return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+      return sendJson(res, 400, { error: 'Choose where the patient is: exam room, waiting room or not here yet.' });
     }
     // "After imaging": waiting room / see after. With an Optician / Checkout
     // step the patient goes on to it (and they're told); otherwise back to the doctor.
@@ -1592,6 +1615,7 @@ async function handleApi(req, res, pathname) {
       patient.location = location;
     }
     patient.after = parts3.order ? after : null;
+    if (parts3.order) apptTimes(patient, parts3.order);
     const isNew = !hasRequest(patient) && !patient.hold;
     const released = !!patient.hold;
     patient.hold = null; // sending the ticket (again) sends the patient on
@@ -1635,7 +1659,7 @@ async function handleApi(req, res, pathname) {
     }
     // Required: is the patient in the exam room or the waiting room?
     if (!LOCATIONS.includes(body.location)) {
-      return sendJson(res, 400, { error: 'Choose whether the patient is in the exam room or the waiting room.' });
+      return sendJson(res, 400, { error: 'Choose where the patient is: exam room, waiting room or not here yet.' });
     }
     if (patient.location !== body.location) {
       audit.log('patient.location-changed', { user: user.username, ip, patient: patient.id, details: { location: body.location } });
@@ -1645,6 +1669,7 @@ async function handleApi(req, res, pathname) {
     patient[field] = makeStep(clean, previous, user);
     patient.hold = null;
     normalizeFlow(patient);
+    if (field === 'order') apptTimes(patient);
     audit.log(previous ? `${what}.request-changed` : `${what}.requested`, {
       user: user.username, ip, patient: patient.id,
       details: { order: orderSummary, optical: opticalSummary, checkout: checkoutSummary }[kind](patient[field]),

@@ -979,6 +979,17 @@
       }
     }
 
+    // ---- Imaging only: hide tickets booked for later (each comes back as a regular ticket when its time comes).
+    const laterKey = `${opts.storageKey}-hide-later`;
+    const laterToggle = el('input', { type: 'checkbox' });
+    laterToggle.checked = store(laterKey) === 'on';
+    const laterLabel = el('span', { textContent: 'Hide booked for later' });
+    if (field === 'order' && topEl) {
+      const wrap = el('label', { class: 'queue-filter later-toggle', title: 'Tickets with a requested time that hasn\'t come yet are hidden; each shows up as a regular ticket at its time' }, laterToggle, laterLabel);
+      (hintEl ? hintEl.before(wrap) : topEl.append(wrap));
+    }
+    laterToggle.addEventListener('change', () => { store(laterKey, laterToggle.checked ? 'on' : 'off'); render(); });
+
     // ---- Sent today: who has finished this step, when, and where they went next.
     const sentKey = `${opts.storageKey}-sent`;
     const sentToggle = el('input', { type: 'checkbox' });
@@ -1086,7 +1097,8 @@
         const id = tab.dataset.machine;
         tab.classList.toggle('active', id === machine);
         tab.setAttribute('aria-selected', String(id === machine));
-        tab.querySelector('.tab-count').textContent = fullQueue.filter((p) => hasMachine(p, id)).length;
+        tab.querySelector('.tab-count').textContent = fullQueue.filter((p) => hasMachine(p, id)
+          && !(field === 'order' && laterToggle.checked && bookedLater(p, id) != null)).length;
       }
 
       // re-sorted for this machine tab: a patient booked later for this machine waits at the back here
@@ -1095,19 +1107,24 @@
       const pos = new Map(waiting.map((p, i) => [p.id, i + 1]));
       const later = new Map(field === 'order' ? queue.map((p) => [p.id, bookedLater(p, machine)]) : []);
       const nowCount = waiting.filter((p) => later.get(p.id) == null).length;
+      const hideLater = field === 'order' && laterToggle.checked;
+      const hiddenCount = hideLater ? [...later.values()].filter((v) => v != null).length : 0;
+      laterLabel.textContent = hiddenCount ? `Hide booked for later (${hiddenCount} hidden)` : 'Hide booked for later';
+      const shown = hideLater ? queue.filter((p) => later.get(p.id) == null) : queue;
 
       listEl.replaceChildren();
-      emptyEl.hidden = queue.length > 0;
+      emptyEl.hidden = shown.length > 0;
       emptyEl.textContent = opts.emptyText || (machine === 'all'
         ? 'No one is waiting for imaging.'
         : `No one is waiting for ${sectionById[machine].title}.`);
       if (doctor !== 'all') {
         emptyEl.textContent = emptyEl.textContent.replace(/\.$/, '') + (doctor === NO_DOC ? ' (patients with no doctor).' : ` from ${doctor}.`);
       }
+      if (hiddenCount) emptyEl.textContent = `${emptyEl.textContent.replace(/\.$/, '')} right now (${hiddenCount} booked for later, hidden).`;
       renderSent();
 
       const selectedId = opts.getSelectedId ? opts.getSelectedId() : null;
-      for (const p of queue) {
+      for (const p of shown) {
         const status = p[field].status;
         const bookedAt = later.get(p.id);
         const isLater = bookedAt != null;

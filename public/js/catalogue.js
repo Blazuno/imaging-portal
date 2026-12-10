@@ -142,6 +142,8 @@
     locations: [
       { id: 'exam-room', label: 'Exam room' },
       { id: 'waiting-room', label: 'Waiting room' },
+      // Not arrived yet: imaging times default to their eVisionCare appointment time.
+      { id: 'not-here', label: 'Not here yet' },
     ],
     // After imaging (optional, on the doctor's ticket). `label`: on cards;
     // `formLabel`: the doctor's choice, under "Do you want to see this patient again?".

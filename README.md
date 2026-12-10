@@ -310,6 +310,7 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 - **When their time comes:** they move up on their own, back to the place they'd have had from when they were sent. The usual "is due" alert fires.
 - **Repeat reminders** leave them out until their time comes.
 - **Everyone else** can still be reordered as before.
+- **Hide booked for later:** tick it at the top of the imaging queue (next to the Doctor filter) to hide booked tickets. Each one shows up as a regular ticket when its time comes, within half a minute. The label shows how many are hidden, and the machine-tab counts leave them out. Each computer remembers the choice.
 
 
 **Chime:** the **🔊 Chime** button plays a short two-note sound with every alert, even when Windows notifications are off. Next to it, the **Volume** slider sets how loud it is: 80% to start, and letting go plays a sample. **Test** plays the chime at that volume any time, even when the chime is switched off, to check the speakers. Click it to turn it on or off; each computer remembers the choice. Browsers only allow sound once the page has been clicked, so click anywhere on the page once after opening it.
@@ -340,7 +341,8 @@ A few details:
   - **Sending:** once a doctor sends a patient to any queue, they leave this list. They come back when all their requests are finished, e.g. for a "see after".
   - **Show sent patients (n):** lists those patients in a **Sent to a queue** section underneath, with their badges. They can still be opened to change or cancel a request. Each computer remembers the setting. Patients added by hand go by the time they were added.
 - **Right:** requests for the selected patient.
-  - **Exam room or waiting room (required with imaging):** the patient's location must be chosen when the ticket includes imaging; for optical or checkout only it's optional. It shows on every card and alert as **Exam room** / **Waiting room**. If a request is already open, changing it saves straight away.
+  - **Where is the patient? (required with imaging):** **Exam room**, **Waiting room** or **Not here yet**. It must be chosen when the ticket includes imaging; for optical or checkout only it's optional. It shows on every card and alert. If a request is already open, changing it saves straight away.
+  - **Not here yet:** the patient hasn't arrived. Every ticked imaging test with no time gets their eVisionCare appointment time (it says which, e.g. "Imaging times are set to their appointment (2:30 PM)"), so the ticket waits as **booked for later** and becomes a regular ticket at that time. A time typed by the doctor is kept. Patients added by hand have no appointment time, so the doctor sets the times. Changing an open ticket to Not here yet fills its missing times the same way, while the imaging hasn't started.
   - The **Imaging** tab:
   - **CLARUS:** UWF, WF, written instructions
   - **OCT:** Wellness, Macula, Optic Disc, Anterior Radial, Anterior Line, written instructions

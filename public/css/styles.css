@@ -1021,3 +1021,8 @@ button.theme-preset.chosen { border-color: var(--mec-navy); box-shadow: 0 0 0 2p
 .imaging-tests .time-tag { margin-left: auto; white-space: nowrap; }
 .imaging-tests li.trial, .imaging-tests li.note { padding: 0 0.5rem; }
 .patient-tests .other-machine.test-line { background: transparent; border-left-color: var(--border); }
+
+/* "Not here yet" (patient hasn't arrived): imaging waits for their appointment time */
+.loc-chip.loc-not-here { background: #ece9f7; color: #4b3f8a; }
+.appt-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted, #5b6070); }
+.queue-filter.later-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

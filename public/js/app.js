@@ -148,8 +148,38 @@
     const wrap = $('locations');
     for (const l of CATALOGUE.locations) {
       const radio = el('input', { type: 'radio', name: 'patient-location', value: l.id });
-      radio.addEventListener('change', saveLocation);
+      radio.addEventListener('change', () => { fillApptTimes(); saveLocation(); });
       wrap.append(el('label', { class: 'pill' }, radio, el('span', { textContent: l.label })));
+    }
+  }
+
+  /** The patient's eVisionCare appointment time ("HH:MM", from the extension's sort key), or ''. */
+  function apptTime(p) {
+    if (!p || typeof p.sortKey !== 'number') return '';
+    const min = Math.floor(p.sortKey / 1000);
+    return min >= 0 && min < 24 * 60 ? `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` : '';
+  }
+
+  /**
+   * "Not here yet": ticked imaging tests with no time get the appointment time
+   * (the doctor can still change it). Shows what was used, or why not.
+   */
+  function fillApptTimes() {
+    const note = $('appt-note');
+    const notHere = currentLocation() === 'not-here';
+    const time = apptTime(selectedPatient());
+    note.hidden = !notHere;
+    if (!notHere) return;
+    note.textContent = time
+      ? `Imaging times are set to their appointment (${MEC.formatTime(time)}); the ticket waits until then.`
+      : 'No eVisionCare appointment time for this patient: set the imaging times yourself.';
+    if (!time) return;
+    const form = $('order-form');
+    for (const section of CATALOGUE.sections) {
+      for (const test of section.tests) {
+        const box = form[`${section.id}:${test.id}:time`];
+        if (form[`${section.id}:${test.id}`].checked && !box.value) box.value = time;
+      }
     }
   }
 
@@ -162,6 +192,7 @@
     document.querySelectorAll('input[name="patient-location"]').forEach((r) => { r.checked = r.value === location; });
     $('location-pick').classList.remove('missing');
     $('location-saved').textContent = '';
+    fillApptTimes();
   }
 
   /** If a request is already open, a change is saved straight away. */
@@ -182,7 +213,7 @@
   function requireLocation() {
     if (currentLocation()) return true;
     $('location-pick').classList.add('missing');
-    $('ticket-error').textContent = 'Choose whether the patient is in the exam room or the waiting room.';
+    $('ticket-error').textContent = 'Choose where the patient is: exam room, waiting room or not here yet.';
     return false;
   }
 
@@ -948,6 +979,8 @@
 
   $('patient-search').addEventListener('input', renderList);
   // "Show sent patients" (remembered per computer)
+  // "Not here yet": a test ticked afterwards gets the appointment time too.
+  $('order-form').addEventListener('change', (e) => { if (e.target.type === 'checkbox') fillApptTimes(); });
   $('show-sent').checked = MEC.store('mec-show-sent') === 'on';
   $('show-sent').addEventListener('change', () => {
     MEC.store('mec-show-sent', $('show-sent').checked ? 'on' : 'off');
