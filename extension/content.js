@@ -680,7 +680,7 @@
       if (!r || !r.ok) { const now = examValues(); rktLast = { exam: true, filled: true, helper: false, error: r && r.error, ...(now ? { read: rktDetail(now, []).read } : {}) }; return; }
       const now = examValues();
       const f = now && rktPick(now, r.data || []);
-      rktLast = { exam: true, filled: true, helper: true, files: (r.data || []).length, match: f ? f.file : null, ...(now ? rktDetail(now, r.data || []) : {}) };
+      rktLast = { exam: true, filled: true, helper: true, helperVersion: r.version || 1, files: (r.data || []).length, match: f ? f.file : null, ...(now ? rktDetail(now, r.data || []) : {}) };
       if (!f || rktOffered.has(f.file)) { if (rktCard && (!f || rktCard.dataset.mecRkt !== f.file)) { rktCard.remove(); rktCard = null; } return; }
       if (rktCard && rktCard.isConnected && rktCard.dataset.mecRkt === f.file) return;
       // Already in the note (e.g. filled in before a page reload): don't offer again.

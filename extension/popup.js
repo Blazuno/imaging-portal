@@ -137,6 +137,7 @@ coRetry.addEventListener('click', () => checkoutCheck(true));
 checkoutCheck(false);
 
 // RKT runs on the exam screen: does the extension see the exam boxes, the RKT Helper, a matching file?
+const RKT_HELPER_LATEST = 2; // tools/rkt-helper VERSION
 const rktBox = document.getElementById('rkt-box');
 const rktStatus = document.getElementById('rkt-status');
 const rktDetailEl = document.getElementById('rkt-detail');
@@ -156,6 +157,7 @@ function rktCheck(retry) {
       if (!r.filled) return say('Exam screen found, but the Keratometry / Auto 1 boxes are empty. Import the XML first.');
       if (!r.helper) return say(`${r.error || 'RKT Helper not reachable'}. Open the RKT Helper on this computer.`, 'error');
       if (retry) { say('Checking again…'); setTimeout(() => rktCheck(false), 3000); return; }
+      if ((r.helperVersion || 1) < RKT_HELPER_LATEST) return say(`The RKT Helper on this computer is an older version (v${r.helperVersion || 1}); its notes use the old layout. Replace it with the latest rkt_helper (v${RKT_HELPER_LATEST}) and restart it.${r.match ? ` Matched ${r.match}.` : ''}`, 'error');
       if (r.match) return say(`Matched ${r.match}. The card was offered ("Check again" shows it again).`, 'ok');
       say(`None of the ${r.files} newest RKT files matches the values on screen (a file needs 3+ matching boxes and few that differ).`, 'error');
     });

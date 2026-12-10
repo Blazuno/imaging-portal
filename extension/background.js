@@ -174,7 +174,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
       try {
         const res = await fetch(`http://127.0.0.1:${RKT_HELPER_PORT}/rkt/recent`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
         const body = await res.json();
-        reply(body.ok ? { ok: true, data: body.data } : { ok: false, error: body.error || 'no files' });
+        reply(body.ok ? { ok: true, data: body.data, version: body.version || 1 } : { ok: false, error: body.error || 'no files', version: body.version || 1 });
       } catch (e) { reply({ ok: false, error: 'RKT Helper isn\'t running on this computer' }); }
     })();
     return true;

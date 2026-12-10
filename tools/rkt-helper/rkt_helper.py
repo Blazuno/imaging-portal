@@ -25,6 +25,9 @@ import threading
 import xml.etree.ElementTree as ET
 
 APP_NAME = "RKT Helper"
+# Shown in the window title and sent to the extension (its popup warns about an older helper).
+# 2: AR / KM runs laid out as a grid, one run per line.
+VERSION = 2
 DEFAULT_FOLDER = r"C:/DATA/RKT/TXT"
 DEFAULT_COUNT = 5
 CHECK_EVERY_MS = 3000  # how often the folder is checked for new files
@@ -302,9 +305,9 @@ def start_server(folder, port=SERVER_PORT):
                 return
             try:
                 data = latest_extras(folder) if route == "/rkt/latest" else recent_extras(folder)
-                body, code = json.dumps({"ok": bool(data), "data": data}).encode("utf-8"), 200
+                body, code = json.dumps({"ok": bool(data), "data": data, "version": VERSION}).encode("utf-8"), 200
             except Exception as e:  # folder missing etc.
-                body, code = json.dumps({"ok": False, "error": str(e)}).encode("utf-8"), 200
+                body, code = json.dumps({"ok": False, "error": str(e), "version": VERSION}).encode("utf-8"), 200
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -336,7 +339,7 @@ class App:
         self.seen_newest = None  # (path, mtime) of the newest file last time we looked
 
         self.root = tk.Tk()
-        self.root.title(f"{APP_NAME} - {folder}")
+        self.root.title(f"{APP_NAME} v{VERSION} - {folder}")
         self.root.geometry("980x560")
         self.build_window()
 

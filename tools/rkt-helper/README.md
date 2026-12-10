@@ -33,6 +33,8 @@ eVisionCare's built-in XML import fills in the medians (AR and K) and the PD, bu
 - `http://127.0.0.1:47321/rkt/recent`: the 5 newest readable files. Each comes with its notes, plus the values eVisionCare's own import fills in (AR and K medians, PD). The extension compares those to what eVisionCare shows for the patient on screen, to pick the file that was actually imported.
 - `/rkt/latest`: just the newest file. It's reachable from this computer only, and ordinary web pages can't read it. If the status line says the port is in use, another copy of the helper is already open.
 
+**Version:** the window title shows it, e.g. `RKT Helper v2`. v2 lays the runs out as a grid. With an older helper, the extension's popup (RKT runs) says so: replace the helper (or rebuild the exe) and restart it.
+
 ## Run it with Python (to test)
 
 ```
