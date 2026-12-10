@@ -68,7 +68,7 @@
         const pick = { type: '', in: '' };
         setTimeout(() => {
           for (const [box, list, key] of [['#sv-types', window.fakeRecallTypes || ['IOP Check', 'Routine Exam', 'Follow Up', 'Myopia Follow Up', 'CL Recheck'], 'type'],
-            ['#sv-in', ['1 Weeks', '3 Months', '6 Months', '12 Months', '18 Months', '24 Months'], 'in']]) {
+            ['#sv-in', window.fakeRecallIn || ['1 Weeks', '3 Months', '6 Months', '12 Months', '18 Months', '24 Months'], 'in']]) {
             for (const t of list) {
               const d = document.createElement('div'); d.className = 'btn btn-primary btn-sm col-rel-5'; d.textContent = t;
               d.onclick = () => { pick[key] = t; if (key === 'type') w.querySelector('#sv-name').value = t; };

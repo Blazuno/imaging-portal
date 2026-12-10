@@ -332,6 +332,15 @@
   const CUSTOM = 'Custom reason…'; // type the reason into eVisionCare's own box instead of a preset type
   // Portal follow-up "when" -> eVisionCare "Recall In".
   const WHEN_TO_RECALL = { '1w': '1 Weeks', '3m': '3 Months', '6m': '6 Months', '1y': '12 Months', '18m': '18 Months', '2y': '24 Months' };
+  /** A time in the doctor's own words ("2 weeks", "10 days", "1.5 years") -> eVisionCare's "Recall In", if it has it. */
+  function recallInFrom(text) {
+    const m = String(text || '').toLowerCase().match(/(\d+(?:\.\d+)?)\s*(d|day|days|w|wk|wks|week|weeks|m|mo|mos|month|months|y|yr|yrs|year|years)\b/);
+    if (!m) return '';
+    let n = parseFloat(m[1]); let unit = { d: 'Days', w: 'Weeks', m: 'Months', y: 'Months' }[m[2][0]];
+    if (m[2][0] === 'y') n *= 12;
+    const v = `${n} ${unit}`;
+    return RECALL_IN.includes(v) ? v : '';
+  }
   // Quick buttons in the Ready For Checkout window (they add a Routine Exam recall).
   const QUICK = { '12 Months': '1 Year', '18 Months': '18 Months', '24 Months': '2 Years' };
   /**
@@ -369,8 +378,12 @@
     const w = t && t.closest('.modal, .modal-dialog, clr-modal');
     return w && w.getClientRects().length ? w : null;
   }
-  /** Adds the recall: a quick button for a Routine Exam at 1 year / 18 months / 2 years, else Add New -> type -> time -> Ok. */
-  async function addRecall(modal, type, recallIn, custom = '') {
+  /**
+   * Adds the recall: a quick button for a Routine Exam at 1 year / 18 months / 2 years, else Add New -> type -> time -> Ok.
+   * A custom reason (CL2, CL3, the doctor's own words) is typed into the box under the preset types, exactly as the portal
+   * has it. With no time eVisionCare has (next available, an unusual time), the window is left open to pick the time.
+   */
+  async function addRecall(modal, type, recallIn, custom = '', whenLabel = '') {
     const quick = !custom && type === 'Routine Exam' && QUICK[recallIn] && buttonIn(modal.querySelector('.recall') || modal, QUICK[recallIn]);
     if (quick) {
       if (quick.disabled) return `the ${type} (${recallIn}) recall was already added`;
@@ -386,15 +399,15 @@
     // Custom reason: typed into the "Type of Recall" text box (eVisionCare uses it as the recall's name).
     const nameBox = () => w.querySelector('input.input-tag');
     let typeBtn = null; let inBtn = null;
-    for (let i = 0; i < 30 && !((custom ? nameBox() : typeBtn) && inBtn); i++) { // the choices load from eVisionCare's server
+    const ready = () => (custom ? nameBox() : typeBtn) && (inBtn || !recallIn);
+    for (let i = 0; i < 30 && !ready(); i++) { // the choices load from eVisionCare's server
       const choices = [...w.querySelectorAll('.recall-grid .btn, .recall-grid clr-dg-row, clr-dg-row')];
       if (!custom) typeBtn = choices.find((b) => clean(b.textContent) === type);
-      inBtn = choices.find((b) => clean(b.textContent) === recallIn);
-      if (!((custom ? nameBox() : typeBtn) && inBtn)) await sleep(100);
+      if (recallIn) inBtn = choices.find((b) => clean(b.textContent) === recallIn);
+      if (!ready()) await sleep(100);
     }
     if (custom && !nameBox()) return 'couldn\'t find the recall reason box; the recall window is open for you to fill in';
     if (!custom && !typeBtn) return `couldn't find "${type}" in eVisionCare's recall choices; the recall window is open for you to pick`;
-    if (!inBtn) return `couldn't find "${recallIn}" in eVisionCare's recall choices; the recall window is open for you to pick`;
     if (custom) {
       const box = nameBox();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, custom);
@@ -404,6 +417,9 @@
       typeBtn.click();
     }
     await sleep(50);
+    const name = custom || type;
+    if (!recallIn) return `${name} typed in the recall window; pick the time${whenLabel ? ` (${whenLabel})` : ''} there and press Ok`;
+    if (!inBtn) return `${name} typed in the recall window, but "${recallIn}" isn't in eVisionCare's times; pick the time there and press Ok`;
     inBtn.click(); await sleep(50);
     const ok = buttonIn(w, 'Ok');
     if (!ok) return 'the recall window is open with your choices; press Ok';
@@ -424,7 +440,7 @@
     }
     // Recalls one at a time: each Add New window has to close before the next opens.
     for (const rc of opts.recalls || []) {
-      const res = await addRecall(cur.modal, rc.type, rc.in, rc.custom);
+      const res = await addRecall(cur.modal, rc.type, rc.in, rc.custom, rc.whenLabel);
       done.push(res);
       if (/couldn't|didn't|yourself|press Ok|open for you/.test(res)) break; // a window is left open for the doctor
       for (let i = 0; i < 30 && selectValuesWindow(); i++) await sleep(100);
@@ -452,17 +468,19 @@
     const sel = (opts, value, label) => {
       const x = document.createElement('select'); x.setAttribute('aria-label', label);
       x.style.cssText = 'font:12px system-ui,sans-serif;padding:2px;border:1px solid #c7cad6;border-radius:5px;max-width:140px';
-      for (const o of ['', ...opts]) { const op = document.createElement('option'); op.value = o; op.textContent = o || (label === 'Recall in' ? 'When?' : 'Type?'); x.append(op); }
+      for (const o of ['', ...opts]) { const op = document.createElement('option'); op.value = o; op.textContent = o || (label === 'Recall in' ? 'Pick in eVisionCare' : 'Type?'); x.append(op); }
       x.value = value || ''; return x;
     };
     // One row per recall on the ticket (the doctor can add several); older portals send only `recall`.
     const fus = (Array.isArray(r.recalls) ? r.recalls : r.recall ? [r.recall] : []).filter((x) => x && x.when !== 'none');
     const recalls = fus.map((fu, i) => {
-      const inValue = WHEN_TO_RECALL[fu.when] || '';
+      const inValue = WHEN_TO_RECALL[fu.when] || recallInFrom(fu.whenLabel);
       const typeValue = recallTypeFor(fu.reasons);
       // No direct match (CL, Other, ...): the reason goes in eVisionCare's own reason box instead.
       const customValue = typeValue ? '' : (fu.reasonLabels || []).join(', ').slice(0, 60);
-      const recall = tick(fus.length > 1 ? `Add recall ${i + 1}:` : 'Add recall:', !!(inValue && (typeValue || customValue)));
+      // Ticked once there's a type or reason; without a time eVisionCare has, its window is left open to pick one.
+      const recall = tick(fus.length > 1 ? `Add recall ${i + 1}:` : 'Add recall:', !!(typeValue || customValue));
+      recall.whenLabel = fu.whenLabel || '';
       recall.type = sel([...RECALL_TYPES, CUSTOM], customValue ? CUSTOM : typeValue, 'Recall type');
       recall.custom = document.createElement('input');
       recall.custom.type = 'text'; recall.custom.maxLength = 60; recall.custom.placeholder = 'Reason';
@@ -472,7 +490,7 @@
       recall.in = sel(RECALL_IN, inValue, 'Recall in');
       const tickOn = () => {
         recall.custom.hidden = recall.type.value !== CUSTOM;
-        recall.c.checked = !!((recall.type.value === CUSTOM ? recall.custom.value.trim() : recall.type.value) && recall.in.value);
+        recall.c.checked = !!(recall.type.value === CUSTOM ? recall.custom.value.trim() : recall.type.value);
       };
       recall.type.addEventListener('change', tickOn); recall.in.addEventListener('change', tickOn); recall.custom.addEventListener('input', tickOn);
       recall.custom.hidden = recall.type.value !== CUSTOM;
@@ -492,8 +510,8 @@
     yes.addEventListener('click', () => {
       const chosen = recalls.map((recall) => {
         const custom = recall.type.value === CUSTOM ? recall.custom.value.trim() : '';
-        return recall.c.checked && recall.in.value && (custom || (recall.type.value && recall.type.value !== CUSTOM))
-          ? { type: custom ? '' : recall.type.value, in: recall.in.value, custom } : null;
+        return recall.c.checked && (custom || (recall.type.value && recall.type.value !== CUSTOM))
+          ? { type: custom ? '' : recall.type.value, in: recall.in.value, custom, whenLabel: recall.in.value ? '' : recall.whenLabel } : null;
       }).filter(Boolean);
       close(); fillCheckout(r, { notes: notes.c.checked, recalls: chosen });
     });

@@ -834,11 +834,13 @@ function checkoutNoteLines(checkout) {
       const paperwork = (it.paperwork || []).map((id) => label(F.paperwork, id, 'paperwork')).join(', ');
       const text = [recallsText, paperwork ? `Paperwork: ${paperwork}` : '', it.detail].filter(Boolean).join(' - ');
       if (text) lines.push(`Follow-up: ${text}`);
-      // For the extension: when + reasons of each recall. reasonLabels: "CL2", or the doctor's
+      // For the extension: when + reasons of each recall. whenLabel: "1 year", or the doctor's own words
+      // for an "Other" time ("2 weeks"). reasonLabels: "CL2", or the doctor's
       // own words for "Other" (for a custom recall name). `recall` is the first (older extensions).
       const forExt = (x) => {
         const o = x.other || {};
-        return { when: x.when || '', reasons: x.reasons || [], reasonLabels: (x.reasons || []).map((id) => (id === 'other' && o.reasons ? o.reasons : label(F.reasons, id, 'reasons'))) };
+        const whenLabel = !x.when ? '' : x.when === 'other' ? (o.when || '') : label(F.when, x.when, 'when');
+        return { when: x.when || '', whenLabel, reasons: x.reasons || [], reasonLabels: (x.reasons || []).map((id) => (id === 'other' && o.reasons ? o.reasons : label(F.reasons, id, 'reasons'))) };
       };
       recalls = [it, ...(it.more || [])].map(forExt);
       recall = recalls[0];
