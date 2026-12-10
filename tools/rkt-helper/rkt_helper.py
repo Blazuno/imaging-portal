@@ -1,18 +1,17 @@
 """
-RKT Helper (test version)
+RKT Helper
 
-A small window that keeps an eye on the RKT export folder (C:/DATA/RKT/TXT).
-It reads the newest 5 files there (they're XML) and shows what's inside each
-one. What to pull out of the XML will be added next; for now it shows the
-whole XML tree so we can see the layout. (The tray icon comes back at the end.)
+Sits in the Windows tray and lets the eVisionCare extension read the newest
+RKT (Nidek ARK-1) files in C:/DATA/RKT/TXT: the individual AR / KM runs and
+pupil sizes that eVisionCare's own XML import leaves out. No window.
 
-The folder is checked every few seconds; a new file shows up at the top of
-the list by itself.
+It does nothing until the extension asks (on the exam screen); files are only
+read then, and kept in memory until they change, so it stays light.
 
-Run:     python rkt_helper.py
-Options: python rkt_helper.py --folder "D:/somewhere/else" --count 5
+Run:     pythonw rkt_helper.py            (tray icon)
+Options: --folder "D:/somewhere/else"  --dump (print and exit)  --serve (no tray, console)
 Build:   see README.md (auto-py-to-exe, one file, window based)
-Needs:   Python 3 only (no extra packages)
+Needs:   Python 3, plus pystray and Pillow for the tray icon (pip install pystray pillow)
 """
 
 import argparse
@@ -25,12 +24,11 @@ import threading
 import xml.etree.ElementTree as ET
 
 APP_NAME = "RKT Helper"
-# Shown in the window title and sent to the extension (its popup warns about an older helper).
-# 2: AR / KM runs laid out as a grid, one run per line.
-VERSION = 2
+# Shown in the tray menu and sent to the extension (its popup warns about an older helper).
+# 2: AR / KM runs laid out as a grid, one run per line. 3: tray only, no window.
+VERSION = 3
 DEFAULT_FOLDER = r"C:/DATA/RKT/TXT"
 DEFAULT_COUNT = 5
-CHECK_EVERY_MS = 3000  # how often the folder is checked for new files
 
 
 # ---------------------------------------------------------------------------
@@ -266,24 +264,43 @@ def match_values(root):
     return out
 
 
+_cache = {}  # path -> ((mtime, size), extras): a file is only read again when it changes
+_cache_lock = threading.Lock()
+
+
+def file_extras(path):
+    """One file's extras and values to match on (None if it can't be read), from memory if unchanged."""
+    st = os.stat(path)
+    key = (st.st_mtime, st.st_size)
+    with _cache_lock:
+        hit = _cache.get(path)
+        if hit and hit[0] == key:
+            return hit[1]
+    info = parse_file(path)
+    out = None if info["error"] else {"file": info["name"], "modified": info["modified"].isoformat(timespec="seconds"),
+                                      **rkt_extras(info["root"]), "match": match_values(info["root"])}
+    with _cache_lock:
+        _cache[path] = (key, out)
+        for old in [k for k in _cache if not os.path.exists(k)]:  # files moved / deleted
+            del _cache[old]
+    return out
+
+
 def recent_extras(folder, count=DEFAULT_COUNT):
     """The newest `count` readable files, newest first, each with its notes and the values to match on."""
-    out = []
-    for path in latest_files(folder, count):
-        info = parse_file(path)
-        if not info["error"]:
-            out.append({"file": info["name"], "modified": info["modified"].isoformat(timespec="seconds"),
-                        **rkt_extras(info["root"]), "match": match_values(info["root"])})
-    return out
+    return [x for x in (file_extras(p) for p in latest_files(folder, count)) if x]
 
 
 def latest_extras(folder):
     """The newest file in the folder that can be read, with its extras (or None)."""
     for path in latest_files(folder, DEFAULT_COUNT):
-        info = parse_file(path)
-        if not info["error"]:
-            return {"file": info["name"], "modified": info["modified"].isoformat(timespec="seconds"), **rkt_extras(info["root"])}
+        x = file_extras(path)
+        if x:
+            return {k: v for k, v in x.items() if k != "match"}
     return None
+
+
+STATUS = {"asked": None}  # when the extension last asked (shown in the tray menu)
 
 
 def start_server(folder, port=SERVER_PORT):
@@ -303,6 +320,7 @@ def start_server(folder, port=SERVER_PORT):
             if route not in ("/rkt/latest", "/rkt/recent"):
                 self.send_error(404)
                 return
+            STATUS["asked"] = dt.datetime.now()
             try:
                 data = latest_extras(folder) if route == "/rkt/latest" else recent_extras(folder)
                 body, code = json.dumps({"ok": bool(data), "data": data, "version": VERSION}).encode("utf-8"), 200
@@ -324,161 +342,116 @@ def start_server(folder, port=SERVER_PORT):
 
 
 # ---------------------------------------------------------------------------
-# Window (tkinter)
+# Tray icon (Windows)
 # ---------------------------------------------------------------------------
 
-class App:
-    def __init__(self, folder, count):
-        import tkinter as tk
-        from tkinter import ttk
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
-        self.tk, self.ttk = tk, ttk
-        self.folder = folder
-        self.count = count
-        self.files = []          # parsed infos, newest first
-        self.seen_newest = None  # (path, mtime) of the newest file last time we looked
 
-        self.root = tk.Tk()
-        self.root.title(f"{APP_NAME} v{VERSION} - {folder}")
-        self.root.geometry("980x560")
-        self.build_window()
+def message(text, error=False):
+    """A message box (the exe has no console)."""
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, str(text), APP_NAME, 0x10 if error else 0x40)
+    else:
+        print(text, file=sys.stderr if error else sys.stdout)
 
-    # ---- window -----------------------------------------------------------
-    def build_window(self):
-        tk, ttk = self.tk, self.ttk
-        top = ttk.Frame(self.root, padding=6)
-        top.pack(fill="x")
-        ttk.Button(top, text="Refresh", command=self.refresh).pack(side="left")
-        ttk.Button(top, text="Open folder", command=self.open_folder).pack(side="left", padx=4)
-        ttk.Button(top, text="Copy as text", command=self.copy_selected).pack(side="left")
-        self.status = ttk.Label(top, text="")
-        self.status.pack(side="left", padx=10)
 
-        body = ttk.PanedWindow(self.root, orient="horizontal")
-        body.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+def start_command(folder):
+    """The command Windows runs at sign-in: this exe (or pythonw + this script), with the folder if not the default."""
+    if getattr(sys, "frozen", False):
+        cmd = f'"{sys.executable}"'
+    else:
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        cmd = f'"{pyw if os.path.exists(pyw) else sys.executable}" "{os.path.abspath(__file__)}"'
+    return cmd + (f' --folder "{folder}"' if os.path.normcase(folder) != os.path.normcase(DEFAULT_FOLDER) else "")
 
-        left = ttk.Frame(body)
-        ttk.Label(left, text=f"Latest {self.count} files").pack(anchor="w")
-        self.file_list = tk.Listbox(left, width=42, exportselection=False)
-        self.file_list.pack(fill="both", expand=True)
-        self.file_list.bind("<<ListboxSelect>>", lambda e: self.show_selected())
-        body.add(left, weight=1)
 
-        right = ttk.Frame(body)
-        # What the extension will add in eVisionCare (the parts its own import leaves out).
-        ttk.Label(right, text="For eVisionCare: note next to Keratometry, then note next to PD").pack(anchor="w")
-        self.preview = tk.Text(right, height=7, wrap="word", font=("Consolas", 9))
-        self.preview.pack(fill="x", pady=(0, 6))
-        self.tree = ttk.Treeview(right, columns=("value",), show="tree headings")
-        self.tree.heading("#0", text="Element")
-        self.tree.heading("value", text="Value")
-        self.tree.column("#0", width=320)
-        self.tree.column("value", width=420)
-        scroll = ttk.Scrollbar(right, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scroll.set)
-        self.tree.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        body.add(right, weight=3)
+def starts_with_windows():
+    if os.name != "nt":
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, APP_NAME)
+            return True
+    except OSError:
+        return False
 
-    def refresh(self):
-        try:
-            paths = latest_files(self.folder, self.count)
-            self.files = [parse_file(p) for p in paths]
-            bad = sum(1 for f in self.files if f["error"])
-            self.status.config(text=f"{len(self.files)} file(s) read at {dt.datetime.now():%H:%M:%S}"
-                                    + (f" - {bad} couldn't be read" if bad else ""))
-        except Exception as e:  # folder missing, no permission, ...
-            self.files = []
-            self.status.config(text=str(e))
-        self.file_list.delete(0, "end")
-        for f in self.files:
-            mark = "  (!)" if f["error"] else ""
-            self.file_list.insert("end", f"{f['modified']:%m-%d %H:%M:%S}  {f['name']}{mark}")
-        if self.files:
-            self.file_list.selection_set(0)
-        self.show_selected()
 
-    def selected(self):
-        sel = self.file_list.curselection()
-        return self.files[sel[0]] if sel and sel[0] < len(self.files) else None
-
-    def show_selected(self):
-        self.tree.delete(*self.tree.get_children())
-        self.preview.delete("1.0", "end")
-        info = self.selected()
-        if not info:
-            return
-        if not info["error"]:
-            e = rkt_extras(info["root"])
-            self.preview.insert("1.0", f"{e['kmNote']}\n\n{e['pdNote']}")
-        if info["error"]:
-            self.tree.insert("", "end", text="Error", values=(info["error"],))
-            return
-
-        def add(parent, el):
-            text = (el.text or "").strip()
-            node = self.tree.insert(parent, "end", text=local(el.tag), values=(text,), open=True)
-            for k, v in el.attrib.items():
-                self.tree.insert(node, "end", text=f"@{local(k)}", values=(v,))
-            for child in el:
-                add(node, child)
-
-        add("", info["root"])
-
-    def copy_selected(self):
-        info = self.selected()
-        if info:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(as_text(info))
-            self.status.config(text=f"Copied {info['name']}")
-
-    def open_folder(self):
-        if os.path.isdir(self.folder):
-            if hasattr(os, "startfile"):  # Windows
-                os.startfile(self.folder)
+def set_start_with_windows(on, folder):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, start_command(folder))
         else:
-            self.status.config(text=f"Folder not found: {self.folder}")
+            try:
+                winreg.DeleteValue(k, APP_NAME)
+            except FileNotFoundError:
+                pass
 
-    # ---- watching for new files ------------------------------------------
-    def check_folder(self):
-        try:
-            paths = latest_files(self.folder, 1)
-            newest = (paths[0], os.stat(paths[0]).st_mtime) if paths else None
-        except Exception:
-            newest = None
-        if newest and self.seen_newest is not None and newest != self.seen_newest:
-            self.refresh()  # the new file goes to the top of the list
-            self.status.config(text=f"New file: {os.path.basename(newest[0])} ({dt.datetime.now():%H:%M:%S})")
-            self.root.bell()
-        if newest:
-            self.seen_newest = newest
-        self.root.after(CHECK_EVERY_MS, self.check_folder)
 
-    def run(self):
-        self.refresh()
+def tray_image():
+    """A small eye on a blue square, drawn here (no icon file to ship)."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((2, 2, 62, 62), radius=12, fill=(51, 135, 197, 255))
+    d.ellipse((8, 18, 56, 46), fill=(255, 255, 255, 255))
+    d.ellipse((22, 20, 42, 44), fill=(34, 36, 74, 255))
+    d.ellipse((28, 26, 34, 32), fill=(255, 255, 255, 255))
+    return img
+
+
+def run_tray(folder):
+    import pystray
+
+    def folder_line(_item):
         try:
-            start_server(self.folder)
-            self.server_note = f"Extension link on port {SERVER_PORT}"
-        except OSError:  # already running (another copy open?)
-            self.server_note = f"Port {SERVER_PORT} is in use: is another RKT Helper open?"
-        self.status.config(text=f"{self.status.cget('text')}  ·  {self.server_note}")
-        self.root.after(CHECK_EVERY_MS, self.check_folder)
-        self.root.mainloop()
+            n = len(latest_files(folder, DEFAULT_COUNT))
+            return f"Folder: {folder} ({n} newest files)"
+        except FileNotFoundError:
+            return f"Folder not found: {folder}"
+
+    def asked_line(_item):
+        t = STATUS["asked"]
+        return f"Extension last asked: {t:%H:%M:%S}" if t else "Extension hasn't asked yet"
+
+    def open_folder(_icon, _item):
+        if os.path.isdir(folder):
+            os.startfile(folder)
+        else:
+            message(f"Folder not found: {folder}", error=True)
+
+    def toggle_start(_icon, _item):
+        try:
+            set_start_with_windows(not starts_with_windows(), folder)
+        except OSError as e:
+            message(f"Couldn't change Start with Windows: {e}", error=True)
+
+    def quit_(icon, _item):
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(f"{APP_NAME} v{VERSION} - running", None, enabled=False),
+        pystray.MenuItem(folder_line, None, enabled=False),
+        pystray.MenuItem(asked_line, None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Open folder", open_folder),
+        pystray.MenuItem("Start with Windows", toggle_start, checked=lambda _i: starts_with_windows()),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Quit", quit_),
+    )
+    pystray.Icon("rkt-helper", tray_image(), f"{APP_NAME} v{VERSION}", menu).run()
 
 
 def main():
     p = argparse.ArgumentParser(description=APP_NAME)
     p.add_argument("--folder", default=DEFAULT_FOLDER, help=f"folder to read (default {DEFAULT_FOLDER})")
-    p.add_argument("--count", type=int, default=DEFAULT_COUNT, help="how many of the newest files to read")
-    p.add_argument("--dump", action="store_true", help="print the newest files as text and exit (no window)")
-    p.add_argument("--serve", action="store_true", help="only the link for the extension, no window (for testing)")
+    p.add_argument("--count", type=int, default=DEFAULT_COUNT, help="how many of the newest files to print with --dump")
+    p.add_argument("--dump", action="store_true", help="print the newest files as text and exit")
+    p.add_argument("--serve", action="store_true", help="no tray icon: serve the extension from the console (for testing)")
     args = p.parse_args()
-
-    if args.serve:
-        start_server(args.folder)
-        print(f"Serving {args.folder} on http://127.0.0.1:{SERVER_PORT}/rkt/recent (Ctrl+C to stop)")
-        threading.Event().wait()
-        return
 
     if args.dump:
         for path in latest_files(args.folder, args.count):
@@ -490,16 +463,22 @@ def main():
             print()
         return
 
-    App(args.folder, args.count).run()
+    try:
+        start_server(args.folder)
+    except OSError:  # the port is taken: almost always a copy that's already running
+        message(f"{APP_NAME} is already running (look for its icon in the tray, near the clock).")
+        return
+
+    if args.serve:
+        print(f"Serving {args.folder} on http://127.0.0.1:{SERVER_PORT}/rkt/recent (Ctrl+C to stop)")
+        threading.Event().wait()
+        return
+    run_tray(args.folder)
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as e:  # a windowed exe has no console: show the error instead of vanishing
-        try:
-            import tkinter.messagebox as mb
-            mb.showerror(APP_NAME, str(e))
-        except Exception:
-            print(e, file=sys.stderr)
+        message(e, error=True)
         sys.exit(1)
