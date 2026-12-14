@@ -357,6 +357,85 @@ def message(text, error=False):
         print(text, file=sys.stderr if error else sys.stdout)
 
 
+def ask_yes_no(text):
+    """Yes / No message box. Off Windows (testing) the answer is always No."""
+    if os.name != "nt":
+        print(text, file=sys.stderr)
+        return False
+    import ctypes
+    return ctypes.windll.user32.MessageBoxW(None, str(text), APP_NAME, 0x04 | 0x20) == 6  # MB_YESNO | question; 6 = Yes
+
+
+def load_tray():
+    """(pystray, None), or (None, the error) when pystray or Pillow can't be loaded."""
+    try:
+        import pystray  # noqa: F401  (pystray also loads Pillow)
+        from PIL import Image, ImageDraw  # noqa: F401
+        return pystray, None
+    except Exception as e:  # ModuleNotFoundError, or a broken / mismatched install
+        return None, e
+
+
+def console_python():
+    """python.exe next to the running pythonw.exe (pip needs the console one)."""
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        py = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.exists(py):
+            return py
+    return exe
+
+
+def pip_install_tray():
+    """Installs pystray and Pillow into THIS Python. Returns (ok, last lines of pip's output)."""
+    import subprocess
+    try:
+        r = subprocess.run([console_python(), "-m", "pip", "install", "--upgrade", "pystray", "pillow"],
+                           capture_output=True, text=True, timeout=600,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = (r.stdout + r.stderr).strip()
+        ok = r.returncode == 0
+    except Exception as e:  # no pip, no network, timeout...
+        ok, out = False, str(e)
+    if ok:  # pip may have made the per-user folder just now: let this run see it
+        import importlib
+        import site
+        user_site = site.getusersitepackages()
+        if os.path.isdir(user_site) and user_site not in sys.path:
+            site.addsitedir(user_site)
+        importlib.invalidate_caches()
+    return ok, "\n".join(out.splitlines()[-8:])
+
+
+def tray_or_explain():
+    """pystray, or None after telling the user why there's no tray icon (and offering to fix it)."""
+    pystray, err = load_tray()
+    if pystray:
+        return pystray
+    fix = f'"{console_python()}" -m pip install pystray pillow'
+    if getattr(sys, "frozen", False):
+        message(f"{APP_NAME} can't show its tray icon: this .exe was built without pystray / Pillow.\n({err})\n\n"
+                f"It keeps running in the background and the extension still works.\n\n"
+                f"To fix: in the Python that runs auto-py-to-exe, run  pip install pystray pillow,  "
+                f"add the hidden import pystray._win32, and build the .exe again.", error=True)
+        return None
+    if ask_yes_no(f"{APP_NAME} can't load its tray icon library:\n{type(err).__name__}: {err}\n\n"
+                  f"It's running with this Python:\n{sys.executable}\n"
+                  f"(pystray has to be installed into this one; it may be in another Python on this computer.)\n\n"
+                  f"Install pystray and Pillow into it now? (needs internet, takes a minute)"):
+        ok, out = pip_install_tray()
+        if ok:
+            pystray, err = load_tray()
+            if pystray:
+                return pystray
+            out = f"Installed, but it still won't load: {type(err).__name__}: {err}"
+        message(f"Couldn't set up the tray icon.\n\n{out}\n\nYou can try it yourself in a Command Prompt:\n{fix}", error=True)
+    message(f"{APP_NAME} is running WITHOUT a tray icon. The extension still works.\n\n"
+            f"To get the icon back, run this in a Command Prompt, then restart the helper:\n{fix}\n\n"
+            f"(To stop this one: Task Manager > {os.path.basename(sys.executable)}.)", error=True)
+    return None
+
+
 def start_command(folder):
     """The command Windows runs at sign-in: this exe (or pythonw + this script), with the folder if not the default."""
     if getattr(sys, "frozen", False):
@@ -403,8 +482,7 @@ def tray_image():
     return img
 
 
-def run_tray(folder):
-    import pystray
+def run_tray(folder, pystray):
 
     def folder_line(_item):
         try:
@@ -473,7 +551,11 @@ def main():
         print(f"Serving {args.folder} on http://127.0.0.1:{SERVER_PORT}/rkt/recent (Ctrl+C to stop)")
         threading.Event().wait()
         return
-    run_tray(args.folder)
+    pystray = tray_or_explain()
+    if pystray is None:
+        threading.Event().wait()  # keep answering the extension without an icon
+        return
+    run_tray(args.folder, pystray)
 
 
 if __name__ == "__main__":

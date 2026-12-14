@@ -49,13 +49,15 @@ pythonw rkt_helper.py
 - `--dump`: print the newest files and their notes in the console, then exit (no tray). `--count 10` prints more files.
 - `--serve`: no tray icon; answer the extension from the console until Ctrl+C. Handy for testing.
 
+**"No module named pystray" / no tray icon:** the helper keeps running without the icon (the extension still works) and says why. Usually pystray was installed into a different Python than the one running the helper (e.g. `pip` belongs to one Python, `pythonw` to another). The message shows which Python is running it and offers to install pystray and Pillow into that one. To do it yourself, run the command it shows, e.g. `"C:\...\Python312\python.exe" -m pip install pystray pillow`, then start the helper again.
+
 ## Make the .exe (auto-py-to-exe)
 
 1. `pip install auto-py-to-exe pystray pillow`, then run `auto-py-to-exe`.
 2. **Script location:** `rkt_helper.py`.
 3. **Onefile:** One File.
 4. **Console window:** Window Based (hide the console).
-5. **Advanced → --hidden-import:** add `pystray._win32` (pystray picks its Windows part at run time, so the packager can miss it).
+5. **Advanced → --hidden-import:** add `pystray._win32` (pystray picks its Windows part at run time, so the packager can miss it). Install pystray and Pillow into the **same Python that runs auto-py-to-exe**, or the .exe is built without them (it then says so when it starts).
 6. **Convert .py to .exe.** The exe is in the `output` folder.
 7. Copy it to the exam computer, run it once, then right-click the tray icon and tick **Start with Windows**.
 
