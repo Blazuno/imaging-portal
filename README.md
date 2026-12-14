@@ -309,7 +309,8 @@ The imaging room page (`/tech`) and the optical page (`/optical`) can show **Win
 **Imaging booked for later:** a patient counts as booked for later when every imaging test on their ticket has a requested time and the earliest hasn't come yet. On a machine tab, only that machine's tests count.
 - **Queue position:** booked patients sit at the back of the imaging queue, in time order, with their time shown ("at 2:30 PM") instead of the waiting time. They have no move arrows and can't be dragged, because their place follows the clock.
 - **When their time comes:** they move up on their own, back to the place they'd have had from when they were sent. The usual "is due" alert fires.
-- **Repeat reminders** leave them out until their time comes.
+- **Repeat reminders** leave them out until their time comes, on the imaging, optician and checkout pages alike.
+- **Not here yet:** a patient marked Not here yet counts as booked for the earliest time on their imaging, even if some tests have no time. With no time at all (e.g. added by hand), they're left out of repeat reminders until they're marked as here.
 - **Everyone else** can still be reordered as before.
 - **Hide booked for later:** tick it at the top of the imaging queue (next to the Doctor filter) to hide booked tickets. Each one shows up as a regular ticket when its time comes, within half a minute. The label shows how many are hidden, and the machine-tab counts leave them out. Each computer remembers the choice.
 

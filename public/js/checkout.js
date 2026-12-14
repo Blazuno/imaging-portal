@@ -131,7 +131,7 @@
     storageKey: 'mec-repeat-checkout',
     what: 'checkout',
     getWaiting: () => patients
-      .filter((p) => p.checkout && p.checkout.status === 'queued')
+      .filter((p) => p.checkout && p.checkout.status === 'queued' && !MEC.laterTicket(p))
       .map((p) => ({ name: p.name, since: p.checkout.requestedAt })),
   });
 

@@ -312,14 +312,41 @@
   /**
    * Imaging booked for later today: when every test on the ticket (for this
    * machine tab, or all) has a requested time and the earliest hasn't come
-   * yet, that time as minutes after midnight; otherwise null.
+   * yet, that time as minutes after midnight; otherwise null. For a patient
+   * who's "Not here yet", tests without a time don't count: the earliest
+   * time given is when they're expected.
    */
   function bookedLater(p, machine = 'all', now = new Date()) {
     if (!p.order || p.order.status !== 'queued') return null;
     const tests = p.order.sections.filter((sec) => machine === 'all' || sec.id === machine).flatMap((sec) => sec.tests);
-    if (!tests.length || tests.some((t) => !t.time)) return null;
-    const first = Math.min(...tests.map((t) => { const [h, m] = t.time.split(':').map(Number); return h * 60 + m; }));
+    const timed = tests.filter((t) => t.time);
+    if (!timed.length || (timed.length < tests.length && p.location !== 'not-here')) return null;
+    const first = Math.min(...timed.map((t) => { const [h, m] = t.time.split(':').map(Number); return h * 60 + m; }));
     return first > now.getHours() * 60 + now.getMinutes() ? first : null;
+  }
+
+  /**
+   * Leave out of repeat reminders: imaging booked for later, or a patient who's
+   * "Not here yet" with no time to go by (they're reminded about once they're
+   * marked as here, or when a requested time comes).
+   */
+  const nowMinutes = (now = new Date()) => now.getHours() * 60 + now.getMinutes();
+
+  /**
+   * Optician / checkout pages (they don't see imaging times): the server's
+   * `laterAt` is when the ticket is booked for (minutes after midnight). Not
+   * due yet before then, or while "Not here yet" with no time.
+   */
+  function laterTicket(p) {
+    if (p.laterAt != null) return p.laterAt > nowMinutes();
+    return p.location === 'not-here';
+  }
+
+  function notDueYet(p, machine = 'all') {
+    if (bookedLater(p, machine) != null) return true;
+    if (p.location !== 'not-here') return false;
+    const tests = p.order ? p.order.sections.flatMap((sec) => sec.tests) : [];
+    return !tests.some((t) => t.time); // with a time that has passed, they're due like anyone else
   }
 
   /**
@@ -1355,7 +1382,7 @@
 
   window.MEC = {
     $, el, api, store, initHeader, connect, sectionById, destinationLabel, opticalLabel, opticalItemText, checkoutItemText, retailText, byName,
-    testLabel, formatTime, minutesSince, queueOrder, bookedLater, createQueue, queueCounts,
+    testLabel, formatTime, minutesSince, queueOrder, bookedLater, notDueYet, laterTicket, createQueue, queueCounts,
     buildImagingSections, readImagingSections, resetImagingSections, fillImagingTimes, apptTime,
     chime, alertUser, setupNotifyButton, setupChimeButton, setupRepeat, deskLabels, alertsOn, alertKinds, setAlertsFor, QUEUE_PAGES,
     THEME_PRESETS, applyTheme, rememberTheme, textOn, doctorChip, renderOpticians, renderOpticianDuty, pickOptician, locationLabel,

@@ -83,7 +83,7 @@
     storageKey: 'mec-repeat-optical',
     what: 'optical',
     getWaiting: () => patients
-      .filter((p) => p.optical && p.optical.status === 'queued')
+      .filter((p) => p.optical && p.optical.status === 'queued' && !MEC.laterTicket(p))
       .map((p) => ({ name: p.name, since: p.optical.requestedAt })),
   });
 

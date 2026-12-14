@@ -363,6 +363,15 @@ function snapshotFor(user) {
   };
   // Where a waiting patient is right now (status only, no details).
   const statusOf = (step) => (step ? { status: step.status, doctor: step.doctor } : null);
+  // When the ticket is booked for (minutes after midnight): the earliest imaging time, if every
+  // test has one (or the patient is "Not here yet"); else null. For the optician / checkout
+  // pages' repeat reminders, which don't see imaging times.
+  const laterAtOf = (p) => {
+    const tests = p.order && p.order.status === 'queued' ? p.order.sections.flatMap((s) => s.tests) : [];
+    const timed = tests.filter((t) => t.time);
+    if (!timed.length || (timed.length < tests.length && p.location !== 'not-here')) return null;
+    return Math.min(...timed.map((t) => { const [h, m] = t.time.split(':').map(Number); return h * 60 + m; }));
+  };
   const doctorNames = Object.fromEntries(auth.accountsWithRole('doctor').map((d) => [d.username, d.displayName]));
   for (const p of all) {
     if (hasRole(user, 'tech')) {
@@ -389,10 +398,10 @@ function snapshotFor(user) {
     }
     if (hasRole(user, 'checkout') && p.desk) add(p, { desk: p.desk });
     if (hasRole(user, 'optician') && p.optical) {
-      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold, afterImaging: p.after || null });
+      add(p, { optical: withNext(p, 'optical'), imaging: statusOf(p.order), held: !!p.hold, afterImaging: p.after || null, laterAt: laterAtOf(p) });
     }
     if (hasRole(user, 'checkout') && p.checkout) {
-      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical), held: !!p.hold, afterImaging: p.after || null });
+      add(p, { checkout: withNext(p, 'checkout'), imaging: statusOf(p.order), opticalStep: statusOf(p.optical), held: !!p.hold, afterImaging: p.after || null, laterAt: laterAtOf(p) });
     }
   }
   return { ...extras, patients: [...seen.values()] };

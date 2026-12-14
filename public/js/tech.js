@@ -131,7 +131,7 @@
     // not patients booked for later: they're reminded about when their time comes.
     // None at all while someone's imaging is in progress (co-op is busy; new tickets still alert once).
     getWaiting: () => (patients.some((p) => p.order && p.order.status === 'in-progress' && relevant(p)) ? [] : patients
-      .filter((p) => p.order && p.order.status === 'queued' && relevant(p) && MEC.bookedLater(p, queueView.machine()) == null)
+      .filter((p) => p.order && p.order.status === 'queued' && relevant(p) && !MEC.notDueYet(p, queueView.machine()))
       .map((p) => ({ name: p.name, since: p.order.requestedAt }))),
   });
   setInterval(checkDueTimes, 15000);
