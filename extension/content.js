@@ -790,13 +790,13 @@
     return [...all.filter((p) => !recall.skipped.has(p.name)), ...all.filter((p) => recall.skipped.has(p.name))];
   };
   function fetchRecallList(force) {
-    if (recall.busy || (!force && Date.now() - recall.at < RECALL_POLL_MS)) return;
+    if (recall.busy || (!force && Date.now() - recall.at < (recall.list ? RECALL_POLL_MS : 5000))) return;
     recall.at = Date.now();
     chrome.runtime.sendMessage({ type: 'recall-pending' }, (r) => {
       void chrome.runtime.lastError;
       const before = JSON.stringify([recall.list, recall.error]);
       if (r && r.ok) { recall.list = r.patients || []; recall.error = ''; } else { recall.list = null; recall.error = (r && r.error) || 'no answer'; }
-      if (!recall.busy && JSON.stringify([recall.list, recall.error]) !== before) drawRecallPanel(); // don't redraw under the user's typing
+      if (!recall.busy && (force || JSON.stringify([recall.list, recall.error]) !== before)) drawRecallPanel(); // don't redraw under the user's typing
     });
   }
   function drawRecallPanel() {
@@ -820,7 +820,14 @@
     panel.append(head);
     if (recall.hidden) return;
     if (!recall.list) {
-      panel.append(mk('div', 'color:#6b6f9e', 'Open the Recall app on this computer to add "Recall sent" notes here.'));
+      panel.append(mk('div', 'color:#1d2140;margin-bottom:4px', 'Can\'t reach the Recall app.'));
+      panel.append(mk('div', 'color:#c62828;font-size:12px;margin-bottom:6px', recall.error ? `Why: ${recall.error}.` : 'Checking\u2026'));
+      panel.append(mk('div', 'color:#6b6f9e;font-size:12px;margin-bottom:8px;line-height:1.4',
+        'The Recall app must be open on this same computer, and be the new version: its window shows "Chrome extension link: ready" under the totals. '
+        + 'If you run it as an .exe, rebuild the .exe from the new recall_app.py.'));
+      const row = mk('div', 'display:flex;justify-content:flex-end');
+      row.append(btn('Check again', true, () => { recall.error = ''; drawRecallPanel(); fetchRecallList(true); }));
+      panel.append(row);
       return;
     }
     if (!queue.length) {

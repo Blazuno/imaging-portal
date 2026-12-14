@@ -184,10 +184,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === 'recall-pending') {
     (async () => {
       try {
-        const res = await fetch(`http://127.0.0.1:${RECALL_APP_PORT}/recall/pending`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
-        const body = await res.json();
-        reply(body.ok ? { ok: true, patients: body.patients || [], version: body.version || 1 } : { ok: false, error: body.error || 'error' });
-      } catch (e) { reply({ ok: false, error: 'the Recall app isn\'t open on this computer' }); }
+        const res = await fetch(`http://127.0.0.1:${RECALL_APP_PORT}/recall/pending`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        let body = null;
+        try { body = await res.json(); } catch { /* not the Recall app */ }
+        if (!body) reply({ ok: false, error: `something else is using port ${RECALL_APP_PORT} (HTTP ${res.status}), not the Recall app` });
+        else reply(body.ok ? { ok: true, patients: body.patients || [], version: body.version || 1 } : { ok: false, error: `the Recall app said: ${body.error || res.status}` });
+      } catch (e) {
+        const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+        reply({ ok: false, error: timeout ? 'the Recall app didn\'t answer in time' : `nothing answered on 127.0.0.1:${RECALL_APP_PORT} (${String(e && e.message || e)})`, offline: !timeout });
+      }
     })();
     return true;
   }

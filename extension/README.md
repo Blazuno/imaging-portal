@@ -93,6 +93,7 @@ The **Recall app** (`recall_app.py`, the PatientEngage texting app) records the 
 - **Add note** finds the patient's row (typing their name in the page's Search box if needed), opens their profile, opens **Notes**, adds `Recall sent: YYYY-MM-DD` and closes both windows. It then tells the app, which ticks the patient's **eVC note** column, and moves to the next patient. A patient who already has that exact note doesn't get it twice.
 - **Skip** moves a patient to the end of the list, for example when they aren't in the list on screen (check the Month / Year / Status filters).
 - **–** hides the panel for this tab.
+- **Can't reach the Recall app?** The panel says why and has **Check again**. The app's window shows **Chrome extension link: ready … last asked HH:MM:SS** under the totals; if it never says "last asked", the extension isn't reaching it (different computer, or an old copy or old .exe of the app still running).
 
 The app answers only on this computer (`http://127.0.0.1:47322`), and only the extension can use it.
 
