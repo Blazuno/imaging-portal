@@ -167,6 +167,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 const RKT_HELPER_PORT = 47321; // RKT Helper (tools/rkt-helper) listens here, this computer only
+const RECALL_APP_PORT = 47322; // the Recall app (recall_app.py) listens here, this computer only
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   // RKT Helper (a small app on this computer): the newest RKT files, for the exam screen.
   if (msg && msg.type === 'rkt-recent') {
@@ -176,6 +177,30 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         const body = await res.json();
         reply(body.ok ? { ok: true, data: body.data, version: body.version || 1 } : { ok: false, error: body.error || 'no files', version: body.version || 1 });
       } catch (e) { reply({ ok: false, error: 'RKT Helper isn\'t running on this computer' }); }
+    })();
+    return true;
+  }
+  // Recall app (on this computer): who was texted and still needs "Recall sent" in eVisionCare's notes.
+  if (msg && msg.type === 'recall-pending') {
+    (async () => {
+      try {
+        const res = await fetch(`http://127.0.0.1:${RECALL_APP_PORT}/recall/pending`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+        const body = await res.json();
+        reply(body.ok ? { ok: true, patients: body.patients || [], version: body.version || 1 } : { ok: false, error: body.error || 'error' });
+      } catch (e) { reply({ ok: false, error: 'the Recall app isn\'t open on this computer' }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === 'recall-noted' && msg.name) {
+    (async () => {
+      try {
+        const res = await fetch(`http://127.0.0.1:${RECALL_APP_PORT}/recall/noted`, {
+          method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(3000),
+          headers: { 'Content-Type': 'application/json', 'X-Recall-Notes': '1' },
+          body: JSON.stringify({ name: String(msg.name), date: String(msg.date || '') }),
+        });
+        reply(await res.json());
+      } catch (e) { reply({ ok: false, error: 'the Recall app isn\'t open on this computer' }); }
     })();
     return true;
   }

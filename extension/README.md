@@ -85,6 +85,17 @@ eVisionCare's own XML import from the Nidek ARK-1 already fills in the **medians
 - **Matching (0.9.15+):** a file needs at least 3 matching boxes, and at most 1 in 4 may differ (eVisionCare can round a box its own way). The PD boxes may hold the full PD or half of it per eye. If several files qualify, the one with the most matches wins.
 - **No card?** On the exam screen, click the extension's icon. The **RKT runs** section says whether the RKT Helper answered, which values were read from the screen, and how many boxes matched or differed for each of the 5 files. **Check again** looks again and shows the card again.
 
+## "Recall sent" notes on the Recall Reminder page (0.9.18+)
+
+The **Recall app** (`recall_app.py`, the PatientEngage texting app) records the day each patient was texted. While it's open on the same computer, eVisionCare's **Recall Reminder** page shows a **Recall notes** panel in the bottom-left corner, listing everyone texted who doesn't have the note yet:
+
+- It shows the next patient and the day they were texted, already filled in as the date. Patients texted before this version of the app have no saved date, so the date box shows today; change it if needed.
+- **Add note** finds the patient's row (typing their name in the page's Search box if needed), opens their profile, opens **Notes**, adds `Recall sent: YYYY-MM-DD` and closes both windows. It then tells the app, which ticks the patient's **eVC note** column, and moves to the next patient. A patient who already has that exact note doesn't get it twice.
+- **Skip** moves a patient to the end of the list, for example when they aren't in the list on screen (check the Month / Year / Status filters).
+- **–** hides the panel for this tab.
+
+The app answers only on this computer (`http://127.0.0.1:47322`), and only the extension can use it.
+
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 
@@ -124,4 +135,4 @@ eVisionCare's "Dr Name" column uses first names (e.g. `Dr. Keren`). Each portal 
 
 ## Testing without eVisionCare
 
-`test/fake-dashboard.html` copies the dashboard's grid structure with made-up patients. It's used for automated testing, served in place of the eVisionCare address.
+`test/fake-dashboard.html` copies the dashboard's grid structure with made-up patients. It's used for automated testing, served in place of the eVisionCare address. `test/fake-recall.html` does the same for the Recall Reminder page, with its profile and Notes windows.

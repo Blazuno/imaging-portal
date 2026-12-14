@@ -691,6 +691,176 @@
   }
   setInterval(watchRkt, 1000);
 
+  // -----------------------------------------------------------------------
+  // Recall notes. On eVisionCare's Recall Reminder page: goes through everyone
+  // the Recall app (on this computer) has texted and, one click each, adds
+  // "Recall sent: <date>" to their eVisionCare notes (row -> profile -> Notes).
+  // The list comes from the app on 127.0.0.1 through the background script;
+  // nothing from the page is sent anywhere except the app's own patient name
+  // back to it ("note added").
+  // -----------------------------------------------------------------------
+  const RECALL_POLL_MS = 15000;
+  const recall = { list: null, error: '', at: 0, busy: false, idx: 0, skipped: new Set(), status: '', ok: true, panel: null, hidden: false };
+  try { recall.hidden = sessionStorage.getItem('mecRecallHidden') === '1'; } catch { /* storage off */ }
+  const recallPage = () => document.querySelector('app-recall-reminder');
+  const visible = (el) => !!(el && el.getClientRects().length);
+  const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const nameWords = (s) => clean(String(s || '').replace(/[,.]/g, ' ')).toLowerCase().split(' ').filter(Boolean);
+  /** Same person: every word of the shorter name is in the longer one ("Doe, Jane" = "Jane Mary Doe"); at least first + last. */
+  function sameName(a, b) {
+    const A = nameWords(a); const B = nameWords(b);
+    const [s, l] = A.length <= B.length ? [A, B] : [B, A];
+    return s.length >= 2 && s.every((w) => l.includes(w));
+  }
+  async function waitFor(fn, ms) {
+    for (let t = 0; t < ms; t += 100) { const v = fn(); if (v) return v; await sleep(100); }
+    return fn() || null;
+  }
+  function recallGrid() { const p = recallPage(); return p && (p.querySelector('.recallRemindarDatagrid') || p.querySelector('clr-datagrid')); }
+  /** Grid rows as { row, name }: "First Last" from the First Name / Last Name columns. */
+  function recallRows() {
+    const grid = recallGrid(); if (!grid) return [];
+    const heads = [...grid.querySelectorAll('clr-dg-column')].map((c) => clean(c.textContent).toLowerCase());
+    let fi = heads.indexOf('first name'); let li = heads.indexOf('last name');
+    if (fi < 0 || li < 0) { fi = 0; li = 1; }
+    return [...grid.querySelectorAll('clr-dg-row')].map((row) => {
+      const cells = row.querySelectorAll('clr-dg-cell');
+      return { row, name: clean(`${cells[fi] ? cells[fi].textContent : ''} ${cells[li] ? cells[li].textContent : ''}`) };
+    }).filter((r) => r.name);
+  }
+  const rowFor = (name) => { const r = recallRows().find((x) => sameName(x.name, name)); return r ? r.row : null; };
+  /** Shows the patient's row, using the page's Search box if it isn't on screen. */
+  async function findRecallRow(name) {
+    let row = rowFor(name); if (row) return row;
+    const page = recallPage(); const box = page && page.querySelector('input.pat-name, input[placeholder="Search"]');
+    if (!box) return null;
+    const words = [...new Set(nameWords(name))].sort((a, b) => b.length - a.length).slice(0, 3); // last name is usually the longest
+    for (const w of words) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, w);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+      row = await waitFor(() => rowFor(name), 1500); if (row) return row;
+      const go = buttonIn(page, 'GO'); if (go) go.click();
+      row = await waitFor(() => rowFor(name), 4000); if (row) return row;
+    }
+    return null;
+  }
+  function profileModal() {
+    return [...document.querySelectorAll('app-patient-profile-modal clr-modal')].find((m) => !m.closest('app-note-modal')
+      && !m.classList.contains('confirm-dialog') && visible(m.querySelector('.modal-dialog'))) || null;
+  }
+  function noteModal() {
+    return [...document.querySelectorAll('app-note-modal clr-modal')].find((m) => !m.classList.contains('confirm-dialog')
+      && visible(m.querySelector('.modal-dialog')) && m.querySelector('textarea')) || null;
+  }
+  const closeModal = (m) => { const x = m && m.querySelector('.modal-dialog button.close'); if (x) x.click(); };
+  async function closeRecallWindows() {
+    for (let i = 0; i < 2; i++) { closeModal(noteModal()); await sleep(150); closeModal(profileModal()); await sleep(150); }
+  }
+  /** Adds the note for one patient. Returns { ok, already, msg }. */
+  async function addRecallNote(p, text) {
+    await closeRecallWindows(); // never write into a window that's open for someone else
+    const row = await findRecallRow(p.name);
+    if (!row) return { ok: false, msg: `Couldn't find ${p.name} in the Recall Reminder list (check the Month / Year / Status filters), or skip them.` };
+    row.scrollIntoView({ block: 'center' });
+    const prof = [...row.querySelectorAll('button')].find((b) => b.querySelector('[shape="user"]'));
+    if (!prof) return { ok: false, msg: 'Couldn\'t find the profile button on their row.' };
+    prof.click();
+    const pm = await waitFor(profileModal, 8000);
+    if (!pm) return { ok: false, msg: 'Their profile didn\'t open; try again.' };
+    const notesBtn = await waitFor(() => [...pm.querySelectorAll('button')].find((b) => clean(b.textContent) === 'Notes'), 5000);
+    if (!notesBtn) return { ok: false, msg: 'Couldn\'t find the Notes button in their profile.' };
+    notesBtn.click();
+    const nm = await waitFor(noteModal, 8000);
+    if (!nm) return { ok: false, msg: 'The notes window didn\'t open; try again.' };
+    await sleep(400); // let the saved notes load
+    const hasIt = () => [...nm.querySelectorAll('.note-text')].some((n) => clean(n.textContent).includes(text));
+    if (hasIt()) { await closeRecallWindows(); return { ok: true, already: true }; }
+    const box = nm.querySelector('textarea[placeholder="Note"]') || nm.querySelector('textarea');
+    const add = buttonIn(nm, 'Add Note');
+    if (!add) return { ok: false, msg: 'Couldn\'t find "Add Note" in the notes window; add it yourself.' };
+    setBox(box, text); await sleep(100);
+    add.click();
+    if (!await waitFor(hasIt, 8000)) return { ok: false, msg: 'The note didn\'t show up in their notes; check the notes window (it\'s left open).' };
+    await closeRecallWindows();
+    return { ok: true };
+  }
+  const recallQueue = () => {
+    const all = recall.list || [];
+    return [...all.filter((p) => !recall.skipped.has(p.name)), ...all.filter((p) => recall.skipped.has(p.name))];
+  };
+  function fetchRecallList(force) {
+    if (recall.busy || (!force && Date.now() - recall.at < RECALL_POLL_MS)) return;
+    recall.at = Date.now();
+    chrome.runtime.sendMessage({ type: 'recall-pending' }, (r) => {
+      void chrome.runtime.lastError;
+      const before = JSON.stringify([recall.list, recall.error]);
+      if (r && r.ok) { recall.list = r.patients || []; recall.error = ''; } else { recall.list = null; recall.error = (r && r.error) || 'no answer'; }
+      if (!recall.busy && JSON.stringify([recall.list, recall.error]) !== before) drawRecallPanel(); // don't redraw under the user's typing
+    });
+  }
+  function drawRecallPanel() {
+    if (!recallPage() || !alive()) { if (recall.panel) { recall.panel.remove(); recall.panel = null; } return; }
+    if (!recall.panel || !recall.panel.isConnected) {
+      recall.panel = document.createElement('div');
+      recall.panel.dataset.mecRecall = '1';
+      recall.panel.style.cssText = `position:fixed;z-index:2147483646;left:16px;bottom:16px;width:320px;padding:12px 14px;border-radius:10px;
+        font:13px system-ui,sans-serif;color:#1d2140;background:#fff;border:2px solid #3387c5;box-shadow:0 6px 20px rgba(0,0,0,.25)`;
+      document.body.appendChild(recall.panel);
+    }
+    const panel = recall.panel; panel.textContent = '';
+    const mk = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; };
+    const btn = (label, primary, fn) => { const b = mk('button', `font:600 13px system-ui,sans-serif;padding:6px 10px;border-radius:6px;cursor:pointer;border:1px solid #3387c5;${primary ? 'background:#3387c5;color:#fff' : 'background:#fff;color:#3387c5'}`, label); b.type = 'button'; b.disabled = recall.busy; b.addEventListener('click', fn); return b; };
+    const head = mk('div', 'display:flex;justify-content:space-between;align-items:center;font-weight:700;color:#393c7f;margin-bottom:6px');
+    const queue = recallQueue();
+    const x = mk('button', 'border:0;background:none;font-size:18px;line-height:1;cursor:pointer;color:#6b6f9e', recall.hidden ? '+' : '–');
+    x.type = 'button'; x.title = recall.hidden ? 'Show' : 'Hide';
+    x.addEventListener('click', () => { recall.hidden = !recall.hidden; try { sessionStorage.setItem('mecRecallHidden', recall.hidden ? '1' : '0'); } catch { /* */ } drawRecallPanel(); });
+    head.append(mk('span', '', recall.list ? `Recall notes – ${queue.length} to do` : 'Recall notes'), x);
+    panel.append(head);
+    if (recall.hidden) return;
+    if (!recall.list) {
+      panel.append(mk('div', 'color:#6b6f9e', 'Open the Recall app on this computer to add "Recall sent" notes here.'));
+      return;
+    }
+    if (!queue.length) {
+      panel.append(mk('div', 'color:#2e7d5b;font-weight:600', 'Every texted patient has their "Recall sent" note ✓'));
+    } else {
+      const p = queue[0];
+      panel.append(mk('div', 'font-size:16px;font-weight:700;margin:2px 0', p.name));
+      panel.append(mk('div', 'color:#6b6f9e;margin-bottom:6px', p.sent ? `Texted ${p.sent}${recall.skipped.has(p.name) ? ' · skipped before' : ''}` : 'Text date not saved by the app; check the date'));
+      const line = mk('label', 'display:flex;align-items:center;gap:6px;margin-bottom:8px');
+      const date = mk('input', 'font:13px system-ui,sans-serif;padding:2px 4px'); date.type = 'date'; date.value = p.sent || isoDay();
+      line.append(mk('span', '', 'Recall sent:'), date);
+      panel.append(line);
+      const row = mk('div', 'display:flex;gap:6px;justify-content:flex-end');
+      row.append(btn('Skip', false, () => { recall.skipped.add(p.name); recall.status = `Skipped ${p.name}.`; recall.ok = true; drawRecallPanel(); }));
+      row.append(btn(recall.busy ? 'Adding…' : 'Add note', true, async () => {
+        if (recall.busy) return;
+        const day = /^\d{4}-\d{2}-\d{2}$/.test(date.value) ? date.value : (p.sent || isoDay());
+        recall.busy = true; recall.status = `Adding the note for ${p.name}…`; recall.ok = true; drawRecallPanel();
+        let r;
+        try { r = await addRecallNote(p, `Recall sent: ${day}`); } catch (e) { r = { ok: false, msg: String(e && e.message || e) }; }
+        if (r.ok) {
+          await new Promise((res) => chrome.runtime.sendMessage({ type: 'recall-noted', name: p.name, date: day }, (a) => { void chrome.runtime.lastError; if (!a || !a.ok) r.msg = 'Note added, but the Recall app didn\'t save that (is it still open?).'; res(); }));
+          recall.list = (recall.list || []).filter((q) => q !== p); recall.skipped.delete(p.name);
+          recall.status = r.msg || `${r.already ? 'Already had' : 'Added'} "Recall sent: ${day}" for ${p.name}.`; recall.ok = !r.msg;
+        } else { recall.status = r.msg; recall.ok = false; }
+        recall.busy = false; recall.at = Date.now(); drawRecallPanel();
+        const next = recallQueue()[0];
+        if (r.ok && next) findRecallRow(next.name).then((nr) => { if (nr) nr.scrollIntoView({ block: 'center' }); });
+      }));
+      panel.append(row);
+    }
+    if (recall.status) panel.append(mk('div', `margin-top:8px;font-size:12px;color:${recall.ok ? '#2e7d5b' : '#c62828'}`, recall.status));
+  }
+  setInterval(() => {
+    if (!alive()) return;
+    if (!recallPage()) { if (recall.panel) { recall.panel.remove(); recall.panel = null; } return; }
+    if (!recall.panel || !recall.panel.isConnected) drawRecallPanel();
+    fetchRecallList(false);
+  }, 1000);
+
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (!alive()) return false;
     if (msg && msg.type === 'get-selected') {

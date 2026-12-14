@@ -1,0 +1,94 @@
+<!--
+  Test fixture: the parts of eVisionCare's Recall Reminder page the "Recall notes"
+  panel uses, copied from a saved page (every patient is made up): the Search box
+  and GO button, the recall grid (First Name / Last Name columns, profile and
+  note buttons in Action), the patient profile window with its Notes button, and
+  the notes window (saved notes, "Note" box, Add Note).
+  window.searchNeedsGo = true makes the Search box filter only on GO.
+  window.notesAdded lists every note added, as { patient, text }.
+-->
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>eVisionCare Recall Reminder (test)</title>
+<style>
+  clr-modal .modal { display: none; } clr-modal.open .modal { display: block; }
+  clr-dg-row, clr-dg-column { display: block; } clr-dg-cell { display: inline-block; width: 110px; }
+</style></head>
+<body>
+<app-recall-reminder><div class="recall-reminder">
+  <h3 class="recall-heading">Recall Reminder</h3>
+  <input autocomplete="off" type="text" placeholder="Search" class="pat-name mt-3" id="search">
+  <div class="btn_top_group display-inline-block"><button class="btn btn-success" id="go"><i class="fa fa-search"></i> GO</button><button class="btn btn-danger"><i class="fa fa-repeat"></i> Reset</button></div>
+  <clr-datagrid class="datagrid-height min-datagrid recallRemindarDatagrid">
+    <div class="datagrid-header">
+      <clr-dg-column>First Name</clr-dg-column><clr-dg-column>Last Name</clr-dg-column><clr-dg-column>Pref Name</clr-dg-column>
+      <clr-dg-column>Age</clr-dg-column><clr-dg-column>Reason</clr-dg-column><clr-dg-column>Action</clr-dg-column>
+    </div>
+    <div id="rows"></div>
+  </clr-datagrid>
+  <app-patient-profile-modal>
+    <clr-modal class="patientmodal" id="profile"><div class="modal"><div class="modal-dialog modal-xl">
+      <div class="modal-header--accessible"><div class="modal-title-wrapper"></div><button type="button" class="close" aria-label="Close" id="profile-close">x</button></div>
+      <div class="modal-body patient-profile"><div id="profile-name"></div>
+        <button class="btn btn-primary btn-info-section"><span>Documents</span></button>
+        <button class="btn btn-primary btn-info-section" id="notes-btn"><span>Notes</span></button>
+      </div>
+    </div></div></clr-modal>
+    <app-note-modal>
+      <clr-modal id="notes"><div class="modal"><div class="modal-dialog">
+        <div class="modal-header--accessible"><div class="modal-title-wrapper"><h4 class="modal-title">Notes</h4></div><button type="button" class="close" aria-label="Close" id="notes-close">x</button></div>
+        <div class="modal-body"><div class="note-display-area" id="note-list"></div></div>
+        <div class="modal-footer row" id="note-footer"></div>
+      </div></div></clr-modal>
+      <app-confirm-dialog><clr-modal class="confirm-dialog"><div class="modal-backdrop"></div></clr-modal></app-confirm-dialog>
+    </app-note-modal>
+  </app-patient-profile-modal>
+</div></app-recall-reminder>
+<script>
+  const PATIENTS = [
+    { first: 'Avery', last: 'Testerson', notes: ['Called, left message'] },
+    { first: 'Blake', last: 'Fakeman', notes: [] },
+    { first: 'Casey', last: 'Mockford', notes: ['Recall sent: 2026-12-10'] },
+    { first: 'Drew', last: 'Samplewood', notes: [] },
+  ];
+  window.searchNeedsGo = false;
+  window.notesAdded = [];
+  let filter = '';
+  let current = null;
+  function draw() {
+    const rows = document.getElementById('rows'); rows.innerHTML = '';
+    PATIENTS.filter((p) => !filter || `${p.first} ${p.last}`.toLowerCase().includes(filter.toLowerCase())).forEach((p) => {
+      const r = document.createElement('clr-dg-row'); r.className = 'datagrid-row';
+      r.innerHTML = `<div class="datagrid-row-scrollable"><clr-dg-cell></clr-dg-cell><clr-dg-cell></clr-dg-cell><clr-dg-cell></clr-dg-cell><clr-dg-cell>40</clr-dg-cell><clr-dg-cell>Routine Exam</clr-dg-cell>
+        <clr-dg-cell class="column-action"><button class="btn btn-primary btn-sm btn-icon"><clr-icon shape="user"></clr-icon></button><button class="btn btn-primary btn-sm btn-icon noicon-green"><clr-icon shape="note"></clr-icon></button></clr-dg-cell></div>`;
+      const c = r.querySelectorAll('clr-dg-cell'); c[0].textContent = p.first; c[1].textContent = p.last;
+      r.querySelector('[shape=user]').parentElement.addEventListener('click', () => setTimeout(() => { current = p; document.getElementById('profile-name').textContent = `${p.first} ${p.last}`; document.getElementById('profile').classList.add('open'); }, 200));
+      rows.appendChild(r);
+    });
+  }
+  function drawNotes() {
+    const list = document.getElementById('note-list'); list.innerHTML = '';
+    current.notes.forEach((n) => { const d = document.createElement('div'); d.className = 'no-alert'; d.innerHTML = '<div class="note-card"><div class="note-content"><p class="note-text"></p></div></div>'; d.querySelector('p').textContent = n; list.appendChild(d); });
+  }
+  const search = document.getElementById('search');
+  search.addEventListener('input', () => { if (!window.searchNeedsGo) { filter = search.value; setTimeout(draw, 300); } });
+  document.getElementById('go').addEventListener('click', () => { filter = search.value; setTimeout(draw, 600); });
+  document.getElementById('profile-close').addEventListener('click', () => document.getElementById('profile').classList.remove('open'));
+  document.getElementById('notes-btn').addEventListener('click', () => setTimeout(() => {
+    drawNotes();
+    // like eVisionCare, the Note box only exists while the window is open
+    document.getElementById('note-footer').innerHTML = '<div class="col-md-8"><textarea type="text" rows="4" placeholder="Note" class="form-control"></textarea></div><div class="col-md-3"><div class="row"><button class="btn btn-primary"><i class="fa fa-paper-plane-o"></i> Add Note</button></div></div>';
+    const box = document.querySelector('#note-footer textarea'); let typed = '';
+    box.addEventListener('input', () => { typed = box.value; });
+    document.querySelector('#note-footer button').addEventListener('click', () => setTimeout(() => {
+      if (!typed.trim()) return; // eVisionCare only saves what it saw typed
+      current.notes.unshift(typed); window.notesAdded.push({ patient: `${current.first} ${current.last}`, text: typed });
+      box.value = ''; typed = ''; drawNotes();
+    }, 300));
+    document.getElementById('notes').classList.add('open');
+  }, 200));
+  document.getElementById('notes-close').addEventListener('click', () => { document.getElementById('notes').classList.remove('open'); document.getElementById('note-footer').innerHTML = ''; });
+  draw();
+</script>
+</body>
+</html>
