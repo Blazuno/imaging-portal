@@ -590,12 +590,13 @@
       dialog.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
       const choices = working.map((o) => {
         const b = el('button', { type: 'button', class: 'pick-name' }, el('strong', { textContent: o.name }),
-          o.with.length ? el('span', { class: 'pick-busy', textContent: `with ${o.with.join(', ')}` }) : null);
+          o.with.length ? el('span', { class: 'pick-busy', textContent: `also with ${o.with.join(', ')}` }) : el('span', { class: 'pick-busy', textContent: 'free' }));
         b.addEventListener('click', () => done(o.id));
         return b;
       });
       dialog.append(
         el('h2', { textContent: `Who is handling ${p.name}?` }),
+        working.some((o) => o.with.length) ? el('p', { class: 'pick-hint', textContent: 'An optician who is already with someone can take more patients at once.' }) : null,
         working.length
           ? el('div', { class: 'pick-names' }, ...choices)
           : el('p', { class: 'pick-none', textContent: 'No one is ticked as working. Tick your name at the top of the optical page first.' }),
@@ -1289,7 +1290,7 @@
         // Waiting patients can be dragged, or nudged with the arrow buttons.
         let mover = null;
         // Booked for later: kept in time order at the back, so no moving them by hand.
-        if (status === 'queued' && !opts.readOnly && !isLater) {
+        if (status === 'queued' && !opts.readOnly && !opts.startOnly && !isLater) {
           card.draggable = true;
           card.addEventListener('dragstart', (e) => {
             dragId = p.id;
@@ -1355,7 +1356,8 @@
         // labels.start: null = no Start step (checkout: just Complete)
         if (status === 'queued' && opts.labels.start) actions.append(actionButton(opts.labels.start, () => setStatus(p, 'in-progress', field)));
         if (status === 'in-progress') actions.append(actionButton(opts.labels.back, () => setStatus(p, 'queued', field), 'secondary'));
-        actions.append(actionButton(opts.labels.complete(p), () => completePatient(p, field), 'done'));
+        // startOnly: start for someone else (co-op on the optical queue), no Complete
+        if (!opts.startOnly) actions.append(actionButton(opts.labels.complete(p), () => completePatient(p, field), 'done'));
         card.append(actions);
         listEl.append(card);
       }

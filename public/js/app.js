@@ -752,12 +752,14 @@
 
   const STATUS_LABEL = { queued: 'Waiting for imaging', 'in-progress': 'In imaging' };
 
-  /** × to take a hand-added patient off the list (only when nothing is open for them). */
+  /** × to take a patient off the list (only when nothing is open for them). From
+   * eVisionCare: they stay off for the rest of the day. */
   function removeButton(p) {
-    const b = el('button', { type: 'button', class: 'remove-patient', textContent: '×', title: 'Remove this patient from your list' });
+    const b = el('button', { type: 'button', class: 'remove-patient', textContent: '×', title: 'Remove this patient from the list' });
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!confirm(`Remove ${p.name} from your list?`)) return;
+      const note = p.manual ? '' : '\n\nThey won\'t come back from eVisionCare today (use the extension\'s "Add to portal" if you need them again).';
+      if (!confirm(`Remove ${p.name} from the list?${note}`)) return;
       try { await api('DELETE', `/api/patients/${p.id}`); } catch (err) { alert(err.message); }
     });
     return b;
@@ -807,7 +809,7 @@
         el('strong', { textContent: p.name },
           p.unassigned ? el('span', { class: 'unassigned', textContent: 'Unassigned', title: 'eVisionCare doctor not matched to an account' }) : null,
           p.manual ? el('span', { class: 'unassigned manual-tag', textContent: 'Added manually', title: 'Added on the imaging room page, not from eVisionCare' }) : null,
-          p.manual && !isOpen(p) ? removeButton(p) : null),
+          !isOpen(p) && !p.desk ? removeButton(p) : null),
         el('span', { class: 'badges' },
           p.doctorName ? MEC.doctorChip(p.doctorName) : null,
           p.hold ? el('span', { class: 'badge badge-back', textContent: `Back · ${holdLabel(p)}` }) : null,

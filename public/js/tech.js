@@ -27,13 +27,17 @@
     root: $('optical-bar'),
     layout: 'row',
     field: 'optical',
-    readOnly: true,
+    startOnly: true, // co-op can Start for an optician (asks who), not Complete
     storageKey: 'mec-coop-optical',
     getPatients: () => patients,
     getSelectedId: () => selectedId,
     emptyText: 'No one is waiting for the optician.',
     onSelect: (id) => { selectPatient(id); showFormTab('disp-form'); },
-    labels: { inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician') },
+    labels: {
+      start: 'Start for optician',
+      back: 'Return to queue',
+      inProgress: (p) => (p.optical.ackName ? `With ${p.optical.ackName}` : 'With optician'),
+    },
   });
 
   function render() {
@@ -339,7 +343,10 @@
   function updatePanel(p) {
     $('sel-name').textContent = p.name;
     $('sel-doctor').textContent = p.doctorName ? `Seeing ${p.doctorName}` : (p.manual ? 'Not seeing a doctor' : '');
-    $('manual-tools').hidden = !p.manual;
+    // Remove from list: anyone; Edit details: hand-added patients only.
+    $('manual-tools').hidden = false;
+    $('manual-note').hidden = !p.manual;
+    $('manual-edit').hidden = !p.manual;
     $('sel-status').replaceChildren(
       ...(p.location ? [el('span', { class: `loc-chip loc-${p.location}`, textContent: MEC.locationLabel[p.location] })] : []),
       ...stepBadges(p));
@@ -501,10 +508,11 @@
     const open = Object.entries(p.steps || {}).filter(([, st]) => st).map(([k]) => ({ imaging: 'imaging', optical: 'optical', checkout: 'checkout' }[k]));
     if (p.desk) open.push('a checkout-desk message');
     const warn = open.length ? `\n\nThey still have ${open.join(', ')} open; that will be cleared too.` : '';
-    if (!confirm(`Delete ${p.name} from the list?${warn}`)) return;
+    const evc = p.manual ? '' : '\n\nThey won\'t come back from eVisionCare today (use the extension\'s "Add to portal" if you need them again).';
+    if (!confirm(`Remove ${p.name} from the list?${warn}${evc}`)) return;
     try {
       await MEC.api('DELETE', `/api/patients/${p.id}${open.length ? '?force=1' : ''}`);
-      done(`${p.name} deleted.`);
+      done(`${p.name} removed from the list.`);
     } catch (err) { alert(err.message); }
   });
 

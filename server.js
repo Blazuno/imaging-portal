@@ -1566,18 +1566,24 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true });
   }
 
-  // DELETE /api/patients/:id  -> remove a hand-added patient (their doctor, or co-op).
-  // Co-op can also delete one who still has something open (e.g. added by
-  // mistake): ?force=1 clears it all.
+  // DELETE /api/patients/:id  -> take a patient off the list (their doctor, or co-op).
+  // From eVisionCare: they stay off for the rest of the day (the extension doesn't
+  // bring them back), like after the daily wipe. Co-op can also remove one who
+  // still has something open (e.g. a no-show): ?force=1 clears it all.
   if (req.method === 'DELETE' && parts.length === 3) {
-    if (!patient.manual) return sendJson(res, 400, { error: 'Only patients added by hand can be removed.' });
     const coop = hasRole(user, 'tech');
     if (!coop && !canEdit(user, patient)) return sendJson(res, 403, { error: 'Only the patient\'s doctor or co-op can remove them.' });
     const open = hasRequest(patient) || !!patient.desk;
     const force = new URL(req.url, 'http://localhost').searchParams.get('force') === '1';
     if (open && !(coop && force)) return sendJson(res, 400, { error: 'Cancel or complete their requests first.' });
+    if (!patient.manual) {
+      const until = Date.now() + BLOCK_AFTER_WIPE_MS;
+      for (const r of refsOf(patient)) blockedRefs[store.refHash(r)] = until;
+    }
     patients.delete(patient.id);
-    audit.log('patient.removed-manually', { user: user.username, ip, patient: patient.id, details: open ? { clearedOpenRequests: true } : null });
+    audit.log(patient.manual ? 'patient.removed-manually' : 'patient.removed-from-list', {
+      user: user.username, ip, patient: patient.id, details: open ? { clearedOpenRequests: true } : null,
+    });
     broadcast();
     return sendJson(res, 200, { ok: true });
   }
@@ -1733,8 +1739,9 @@ async function handleApi(req, res, pathname) {
   }
 
   // PATCH { status } -> acknowledge (in-progress) or back to the queue
+  // Co-op can start an optical patient for an optician (and put them back), not complete them.
   if (req.method === 'PATCH') {
-    if (!canWork(user, kind)) return sendJson(res, 403, { error: 'Not allowed.' });
+    if (!canWork(user, kind) && !(kind === 'optical' && hasRole(user, 'tech'))) return sendJson(res, 403, { error: 'Not allowed.' });
     if (!patient[field]) return sendJson(res, 400, { error: none });
     if (patient[field].status === 'pending') return sendJson(res, 400, { error: 'This patient isn\'t at this step yet.' });
     const body = await readJson(req);
@@ -1750,7 +1757,8 @@ async function handleApi(req, res, pathname) {
     if (patient[field].status !== body.status) {
       audit.log(body.status === 'in-progress' ? `${what}.started` : `${what}.returned-to-queue`, {
         user: user.username, ip, patient: patient.id,
-        details: kind === 'optical' && body.status === 'in-progress' ? { by: starter.name } : null,
+        details: kind === 'optical' && body.status === 'in-progress'
+          ? { by: starter.name, ...(canWork(user, kind) ? {} : { startedFor: true }) } : null,
       });
     }
     patient[field].status = body.status;

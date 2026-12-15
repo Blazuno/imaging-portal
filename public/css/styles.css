@@ -733,6 +733,7 @@ button.link-button:hover { text-decoration: underline; filter: none; }
 .duty-box.optician-offline { opacity: 0.7; }
 .duty-empty { color: var(--mec-sky); font-size: 0.85rem; }
 .pick-dialog { width: min(460px, 94vw); }
+.pick-hint { margin: -0.4rem 0 0.8rem; color: var(--muted, #6b6f9e); font-size: 0.9rem; }
 .pick-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
 .pick-name { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.7rem 0.9rem; font-size: 1.05rem; text-align: left; }
 .pick-busy { font-size: 0.78rem; font-weight: 500; opacity: 0.85; }
