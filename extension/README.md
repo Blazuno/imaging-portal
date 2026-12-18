@@ -97,6 +97,10 @@ The **Recall app** (`recall_app.py`, the PatientEngage texting app) records the 
 
 The app answers only on this computer (`http://127.0.0.1:47322`), and only the extension can use it.
 
+## eVisionCare API setup (0.9.20+)
+
+The portal is moving to talk to eVisionCare through eVisionCare's own API, so things done on the portal don't have to be done again in eVisionCare. See `docs/evc-integration.md`. On an eVisionCare tab, the popup's **eVisionCare API (setup)** section has **Test API** (does the API answer from this tab, and which fields a dashboard row has), and **Record eVisionCare's calls while you work** (off by default), which keeps only the field names and types of the calls eVisionCare's screens make, never values. **Copy for Claude** copies them. Refresh open eVisionCare tabs (F5) after updating, so the recorder starts.
+
 **Several computers:** the extension can run on several computers at once (version 0.9.0 and later). Every computer gives a patient the same ID, made from the shared extension token, and the portal merges their lists. Each computer must use the same extension token. When upgrading from an older version, reload it on every computer, ideally at the start of a day. Until all of them are on 0.9.0, the old ones can still cause duplicates.
 5. Open the eVisionCare dashboard. Within a few seconds, the icon's popup should say **Portal received N patients**.
 

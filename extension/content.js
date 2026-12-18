@@ -692,6 +692,78 @@
   setInterval(watchRkt, 1000);
 
   // -----------------------------------------------------------------------
+  // eVisionCare's own API (what its screens use), for the portal integration.
+  // Same login as the page: the browser sends eVisionCare's cookie. Calls go to
+  // https://<clinic>.api.2on-myevc.com/ws/..., like eVisionCare's screens.
+  // -----------------------------------------------------------------------
+  const EVC_API = (() => {
+    const parts = location.hostname.split('.');
+    let clinic = parts.shift();
+    if (clinic === 'www') clinic = parts.shift();
+    return `https://${clinic}.api.2on-myevc.com/ws`;
+  })();
+  /** Calls eVisionCare's API. Resolves to its reply ({ status_code, data, ... }); throws on HTTP / login errors. */
+  async function evcApi(path, { method = 'GET', body } = {}) {
+    const res = await fetch(EVC_API + path, {
+      method, credentials: 'include', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 401) throw Object.assign(new Error('Not logged in to eVisionCare'), { code: 'login' });
+    if (!res.ok) throw Object.assign(new Error(`eVisionCare said HTTP ${res.status}`), { code: 'http', status: res.status });
+    const reply = await res.json();
+    if (reply && reply.status_code != null && Number(reply.status_code) !== 200) {
+      throw Object.assign(new Error(`eVisionCare refused it (${reply.status_code})`), { code: 'refused', status: reply.status_code });
+    }
+    return reply;
+  }
+  const evcDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** Today's dashboard appointments, as eVisionCare's Dashboard loads them (open ones only). */
+  async function evcDashboard(day = evcDay()) {
+    const filter = { page_size: 500, case_date: day, doc_id: '', patient_name: '', hide_no_show: 1, hide_closed: 1, hide_cancel: 1, hide_optical_adj_pu: 1, from: 0, sortfield: '', sortorder: '', needPagination: 1 };
+    const r = await evcApi(`/appointment/dashboardappointmentsbetween/${day}/and/${day}`, { method: 'POST', body: filter });
+    const d = r && r.data;
+    return Array.isArray(d) ? d : (d && Array.isArray(d.data) ? d.data : []);
+  }
+  /** Field names and value types only (no values), for the setup check. */
+  function typesOf(row) {
+    return Object.fromEntries(Object.keys(row || {}).slice(0, 150).map((k) => {
+      const v = row[k];
+      const t = v === null ? 'null' : Array.isArray(v) ? 'list' : typeof v === 'string'
+        ? (/^\d{4}-\d{2}-\d{2}/.test(v) ? 'date-string' : /^\d{1,2}:\d{2}/.test(v) ? 'time-string' : /^-?\d+(\.\d+)?$/.test(v) ? 'number-string' : 'string')
+        : typeof v;
+      return [k, t];
+    }));
+  }
+
+  // Setup recorder (evc-recorder.js, in the page): shapes of eVisionCare's own
+  // calls, kept only while "Record" is on in the popup.
+  let evcRecording = false;
+  chrome.storage.local.get({ evcRecord: false }, (s) => { evcRecording = !!s.evcRecord; });
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.evcRecord) evcRecording = !!ch.evcRecord.newValue; });
+  let shapeBuffer = [];
+  let shapeTimer = null;
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || !e.data.__mecEvcShape || !evcRecording || !alive()) return;
+    shapeBuffer.push(e.data.__mecEvcShape);
+    if (shapeTimer) return;
+    shapeTimer = setTimeout(() => {
+      shapeTimer = null;
+      const batch = shapeBuffer; shapeBuffer = [];
+      chrome.storage.local.get({ evcApiMap: {} }, ({ evcApiMap }) => {
+        for (const s of batch) {
+          const key = `${s.method} ${s.path}`;
+          const old = evcApiMap[key];
+          if (!old && Object.keys(evcApiMap).length >= 400) continue;
+          const bigger = (a, b) => (JSON.stringify(a || '').length >= JSON.stringify(b || '').length ? a : b);
+          evcApiMap[key] = { count: (old ? old.count : 0) + 1, status: s.status, req: bigger(s.req, old && old.req), res: bigger(s.res, old && old.res), page: location.pathname.replace(/\d+/g, ':n').slice(0, 80) };
+        }
+        chrome.storage.local.set({ evcApiMap });
+      });
+    }, 1500);
+  });
+
+  // -----------------------------------------------------------------------
   // Recall notes. On eVisionCare's Recall Reminder page: goes through everyone
   // the Recall app (on this computer) has texted and, one click each, adds
   // "Recall sent: <date>" to their eVisionCare notes (row -> profile -> Notes).
@@ -883,6 +955,13 @@
       if (rktLast && rktLast.exam) { reply(rktLast); return false; }
       if (window !== window.top) return false;
       setTimeout(() => reply({ exam: false }), 200);
+      return true;
+    }
+    // Popup's "eVisionCare API" check: can this tab call eVisionCare's API? (field names only)
+    if (msg && msg.type === 'evc-api-test') {
+      if (window !== window.top) return false;
+      evcDashboard().then((rows) => reply({ ok: true, api: EVC_API, rows: rows.length, fields: typesOf(rows[0]) }),
+        (e) => reply({ ok: false, api: EVC_API, error: e.message, code: e.code || '' }));
       return true;
     }
     if (msg && msg.type === 'checkout-name') { const c = doctorCheckout(); reply({ name: c ? c.name : '' }); return false; }

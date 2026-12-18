@@ -19,6 +19,16 @@
     <pre id="rkt-detail" class="small" hidden></pre>
     <button type="button" id="rkt-retry" hidden>Check again</button>
   </section>
+  <section class="add-box" id="evc-box" hidden>
+    <h2>eVisionCare API (setup)</h2>
+    <p class="msg small">For setting up the portal link. It records only field names and types, never patient data.</p>
+    <button type="button" id="evc-test">Test API</button>
+    <pre id="evc-test-out" class="small" hidden></pre>
+    <label class="small"><input type="checkbox" id="evc-record"> Record eVisionCare's calls while you work</label>
+    <p id="evc-count" class="msg small"></p>
+    <button type="button" id="evc-copy">Copy for Claude</button>
+    <button type="button" id="evc-clear" class="secondary">Clear</button>
+  </section>
   <section class="add-box" id="add-box" hidden>
     <h2>Add a patient</h2>
     <p id="add-hint" class="msg small"></p>

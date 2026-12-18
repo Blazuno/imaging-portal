@@ -165,3 +165,46 @@ function rktCheck(retry) {
 }
 rktRetry.addEventListener('click', () => rktCheck(true));
 rktCheck(false);
+
+// eVisionCare API (setup): test the API from this tab, and record the shape of
+// eVisionCare's own calls (field names / types only) to send for the integration.
+const evcBox = document.getElementById('evc-box');
+const evcOut = document.getElementById('evc-test-out');
+const evcRecord = document.getElementById('evc-record');
+const evcCount = document.getElementById('evc-count');
+let evcLastTest = null;
+function evcRefresh() {
+  chrome.storage.local.get({ evcApiMap: {}, evcRecord: false, evcLastTest: null }, (s) => {
+    evcRecord.checked = !!s.evcRecord;
+    evcLastTest = s.evcLastTest;
+    const n = Object.keys(s.evcApiMap).length;
+    const calls = Object.values(s.evcApiMap).reduce((t, c) => t + c.count, 0);
+    evcCount.textContent = n ? `${n} kinds of call recorded (${calls} calls).` : (s.evcRecord ? 'Recording: nothing yet. Use eVisionCare as usual.' : 'Not recording.');
+  });
+}
+chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+  if (!tab || !/^https:\/\/miltoneyecare\.2on-myevc\.com\//.test(tab.url || '')) return;
+  evcBox.hidden = false;
+  evcRefresh();
+  document.getElementById('evc-test').addEventListener('click', () => {
+    evcOut.hidden = false; evcOut.textContent = 'Asking eVisionCare…';
+    chrome.tabs.sendMessage(tab.id, { type: 'evc-api-test' }, (r) => {
+      if (chrome.runtime.lastError || !r) { evcOut.textContent = 'No answer: refresh the eVisionCare tab (F5) and try again.'; return; }
+      evcOut.textContent = r.ok
+        ? `API answered: ${r.rows} open appointment(s) today.\nFields: ${Object.entries(r.fields || {}).map(([k, t]) => `${k}:${t}`).join(', ') || '(no rows)'}`
+        : `API didn't answer: ${r.error}`;
+      chrome.storage.local.set({ evcLastTest: { at: new Date().toISOString(), ok: r.ok, rows: r.rows, error: r.error || null, fields: r.fields || null } }, evcRefresh);
+    });
+  });
+});
+evcRecord.addEventListener('change', () => chrome.storage.local.set({ evcRecord: evcRecord.checked }, evcRefresh));
+document.getElementById('evc-copy').addEventListener('click', () => {
+  chrome.storage.local.get({ evcApiMap: {}, evcLastTest: null }, (s) => {
+    const text = JSON.stringify({ extension: chrome.runtime.getManifest().version, test: s.evcLastTest, calls: s.evcApiMap }, null, 1);
+    navigator.clipboard.writeText(text).then(() => { evcCount.textContent = `Copied (${Math.round(text.length / 1024)} KB). Paste it into the chat with Claude.`; },
+      () => { evcCount.textContent = 'Couldn\'t copy.'; });
+  });
+});
+document.getElementById('evc-clear').addEventListener('click', () => {
+  if (confirm('Clear the recorded eVisionCare calls?')) chrome.storage.local.set({ evcApiMap: {}, evcLastTest: null }, evcRefresh);
+});
